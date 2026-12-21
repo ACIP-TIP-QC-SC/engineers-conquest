@@ -69,6 +69,7 @@ src/
   render/            Three.js scene: instanced tanks, shells, flashes, explosions
   ui/                Panel, 15-minute test run, offline registration
 data/                Rules values (stress-test.json); whole numbers only
+docs/                Development plan (02-DEVELOPMENT-PLAN.md)
 scripts/             Icon and angle-table generators, rules lint
 public/icons/        App icons (made by scripts/make_icons.py)
 tests/unit/          Rules tests
