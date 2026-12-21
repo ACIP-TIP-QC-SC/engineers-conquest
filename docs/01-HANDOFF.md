@@ -1,17 +1,17 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 2 · Last updated: 2026-12-21 (Phase 1 passed on the iPad at 300 and 500 tanks and was approved; battle size 500; every open question answered; plan and hand-off moved into the repository's `docs/` folder). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
+Hand-off 3 · Last updated: 2026-12-21 (Phase 2, camera and controls, approved, built and published as v0.3.0; waiting for the owner's 10-minute iPad test). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
-| Current phase | **Phase 1 (stress test) passed and approved** on 2026-12-21 |
-| Next task | **Phase 2: camera and controls.** Claude plans it first and waits for the owner's approval |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.2.1) |
+| Current phase | **Phase 2 (camera and controls) built and published** as v0.3.0 on 2026-12-21. Phase 1 passed and was approved the same day |
+| Next task | The owner's 10-minute controls test (checklist below). After approval: **plan Phase 3 (base and economy)** and wait for approval |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.3.0) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | Confirm the dark strip under the Home indicator is gone in v0.2.1 (view height 820 in the panel) |
+| Waiting on the owner | The Phase 2 test results; confirm the dark strip under the Home indicator is gone (Menu > Stress panel shows view height 820) |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -92,21 +92,24 @@ None. Every question in the plan was answered on 2026-12-21.
 
 ## What is in the repository now
 
-Built in Phases 0 and 1, on `main` (v0.2.1):
+Built in Phases 0 to 2, on `main` (v0.3.0):
 
 | Part | What it does |
 | --- | --- |
 | `index.html`, `src/style.css`, `vite.config.ts` | Page shell with iPad Home Screen settings and the full-height fix; build, manifest and offline caching |
-| `src/main.ts` | Starts the rules worker and draw loop; buttons, test run, repeat check, wake lock. `?units=` and `?testMinutes=` link options |
+| `src/main.ts` | Starts the rules worker and draw loop; wires touch, buttons, groups, menus and the test run; `window.__ec` hook for browser tests. `?units=` and `?testMinutes=` link options |
 | `src/sim/fixed.ts`, `angle.ts`, `angle-tables.ts` | Whole-number math: 1,024 sub-tiles per tile, square root, sine, cosine and atan2 from tables (4,096 steps a turn) |
 | `src/sim/map.ts`, `flowfield.ts`, `spatial.ts` | Tile map with rock, flow-field pathfinding with a fixed cache, map buckets for neighbour searches |
-| `src/sim/world.ts` | Stress-test rules: tank squads that drive, keep apart, aim, fire shells and respawn; FNV-1a checksum |
-| `src/sim/sim.worker.ts`, `verify.worker.ts`, `protocol.ts` | Rules thread at 15 updates a second; repeat check in its own thread |
-| `data/stress-test.json` | All stress-test values, whole numbers |
-| `src/render/scene.ts` | Instanced tanks (hull, turret, barrel), shells, flashes, explosions, rocks, shadows, resolution scale |
-| `src/ui/` | Panel, 15-minute test run and report, offline registration |
+| `src/sim/world.ts` | Rules: tank squads that drive, keep apart, aim, fire shells and respawn; in play mode team 0 follows player orders (move with formation, attack, attack move, force move, force fire, guard, escort, scatter, stop, waypoints and patrol); every command logged with its tick; FNV-1a checksum |
+| `src/sim/commands.ts` | Command and order numbers shared by the screen and the rules |
+| `src/sim/sim.worker.ts`, `verify.worker.ts`, `protocol.ts` | Rules thread at 15 updates a second (start with a mode, commands, pause); repeat check in its own thread |
+| `data/stress-test.json` | All rules values, including the `orders` block, whole numbers |
+| `src/render/scene.ts`, `camera-rig.ts` | Instanced tanks (hull, turret, barrel), shells, flashes, explosions, rocks, shadows, selection rings, health bars, order markers; camera with anchored scroll and pinch, three view sizes and map-edge stops |
+| `src/ui/gestures/recognizer.ts` | Every touch rule in one pure state machine (tap, double-tap, box, hold, hold-tap, scroll, pinch threshold, mouse) |
+| `src/ui/controls.ts` | What taps, boxes, holds, the command bar and groups mean, without the DOM |
+| `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 36 rule and test-run tests; 7 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 116 unit tests (rules, orders and replay, gestures, camera, controls, test run); 18 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `docs/` | This hand-off and the development plan |
 
@@ -125,17 +128,29 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ## Next task in detail
 
-### Phase 2: camera and controls
+### Phase 2 test on the iPad (owner, about 10 minutes)
 
-Turn the stress-test map into something you can steer by touch: the map, camera, gestures and commands, using the Phase 1 tanks as test units. Claude writes a plan for the owner's approval before building.
+Open the app from the Home Screen while online so it updates to v0.3.0 (Menu > Stress panel shows the version). Then:
 
-- Camera: scroll with two or three fingers, pinch to zoom with the 10% start threshold, close, normal and wide view sizes, map edges.
-- Gestures in one place (`src/ui/gestures/`): tap, drag box, hold to cancel with a filling ring, two-finger hold-and-tap, double-tap for same type; the rules in the plan's "Touch controls" prevent accidental orders.
-- Selecting and moving the test tanks; unit groups 1 to 9; side buttons; the command bar as far as it applies to plain tanks (Stop, Scatter, Guard, Attack move, Force move, Force fire, Queue moves, Same type, All on screen, Next unit, Home).
-- Mouse: left to select and order, right to cancel, wheel to zoom.
-- 30 fps battery-saver setting.
-- A "turn your iPad" screen in portrait.
-- **Pass:** the owner plays with the controls for 10 minutes: no accidental orders, pinch and scroll never fight, and every gesture rule has an automatic test. Frame rate stays at the Phase 1 level.
+1. Tap one orange tank: a green ring and health bar appear. Tap the ground: it drives there and a marker flashes.
+2. Drag one finger to box a group; tap the ground: they spread out around the spot.
+3. Hold one finger still: the ring fills and the selection clears.
+4. Scroll with two fingers in every direction, then with three. The map follows your fingers and never zooms.
+5. Pinch in and out; then scroll again. Zoom starts only after a clear pinch. Tap View to cycle close, normal and wide.
+6. Start a box, then put a second finger down: the box disappears and the map moves. Lift: nothing is ordered.
+7. Select tanks, tap an enemy (blue): they attack. Try Attack move, Force move, Force fire, Move & guard (spot, and on a friendly tank to escort), Guard, Stop and Scatter.
+8. Queue moves: tap three spots, then the first one again: they patrol. Hold to cancel a waiting command.
+9. Double-tap a tank, then Same type and All on screen (tap twice for the whole map), Next unit, Home and Last alert.
+10. Groups: select tanks, hold 1 until the ring fills, deselect, tap 1 (it turns green), tap twice to jump.
+11. Hold one finger anywhere and tap a selected tank with a second finger: only that tank leaves the selection.
+12. Menu: the battle pauses; try 30 fps battery saver and Resume. Turn the iPad upright: the "turn your iPad" screen shows.
+13. Optional: with 500 tanks (Menu), turn on Stress panel and play for a minute: it should stay at 60 fps.
+
+**Pass:** no accidental orders, pinch and scroll never fight, every gesture rule has an automatic test (done: `tests/unit/gestures.test.ts`), and 60 fps with 500 tanks.
+
+### After approval: Phase 3 (base and economy)
+
+As in the plan's phase table: Scrap, salvage fields, harvesters, refineries, power, builders, construction, build radius, three tiers and saving, with Civil and Mechanical buildings first; also Map 1 (city in the centre, snow at the borders), the minimap and the separate factory queues. Claude plans it first and waits for approval.
 
 ## Known iPad and web app pitfalls
 
@@ -192,11 +207,11 @@ Kept elsewhere, out of the public repository: the owner's reference guide, the f
 
 ```text
 Read docs/01-HANDOFF.md and docs/02-DEVELOPMENT-PLAN.md in the repository
-ACIP-TIP-QC-SC/engineers-conquest. Phase 1 has passed and is approved.
-Plan Phase 2 (camera and controls), wait for my approval, build it, publish
-it to GitHub Pages and tell me how to test it on my iPad. Nothing we use may
-cost money, and all content must be original. Do not start Phase 3 until I
-report the results and approve them.
+ACIP-TIP-QC-SC/engineers-conquest. Phase 2 (camera and controls) is
+published as v0.3.0. Once I report my iPad results and approve Phase 2, plan
+Phase 3 (base and economy), wait for my approval, build it, publish it to
+GitHub Pages and tell me how to test it on my iPad. Nothing we use may cost
+money, and all content must be original.
 ```
 
 ## Reference app for the controls

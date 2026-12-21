@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0: Phase 2 camera and controls
+
+- You command the orange tanks; the blue tanks keep fighting in computer-run squads.
+- Gestures: tap, double-tap (same type on screen), 10-point drag box, 500 ms hold with
+  a filling ring (deselect or cancel), hold-tap with a second finger, two- and
+  three-finger scroll, pinch with a 10% start threshold. A second finger cancels a box;
+  lifting fingers after moving the map never gives an order.
+- Camera: anchored scroll and pinch, close, normal and wide views (View button), stops
+  at the map edges.
+- Orders in the rules: move (tanks spread into a formation; spots on rock move to open
+  ground), attack, attack move, force move, force fire, guard, escort, scatter, stop,
+  and queued moves with patrol loops. Each order is stamped with its rules update, so
+  a recorded game replays to the same checksum.
+- Left side column, 14-button command bar (Ability greyed out), unit groups 1 to 9,
+  Main menu, pause Menu with a 30 fps battery saver and the stress panel, Help, a
+  turn-your-iPad screen, selection rings, health bars and order markers.
+- Short confirmation tones made by the app; a mouse works too.
+- The Phase 1 stress test moved into the Menu.
+
 ## 0.2.1
 
 - Home Screen app fills the whole screen on iPadOS 26 and later, which opens these

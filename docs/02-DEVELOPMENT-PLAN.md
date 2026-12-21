@@ -30,7 +30,7 @@ Four factions, each built on an engineering discipline, fight over Scrap:
 
 Version 1 is one player against one computer opponent at four difficulty levels, on three maps, with the approved faction design built in playable stages. It is single-player only. Anyone with the link can install and play it.
 
-Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21; Phase 2 (camera and controls) is next.
+Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21. Phase 2 (camera and controls) was approved and built on 2026-12-21 (v0.3.0) and is waiting for your 10-minute iPad test.
 
 ## What is needed from you
 
@@ -496,7 +496,10 @@ The biggest risk is scope, not the iPad.
 - [x] Claude: publish the fix for the dark strip under the Home indicator (v0.2.1)
 - [ ] You: confirm the dark strip is gone (the panel should show a view height of 820)
 - [x] You: approve Phase 1 (2026-12-21)
-- [ ] Claude: plan Phase 2 (camera and controls) for your approval
+- [x] Claude: plan Phase 2 (camera and controls) for your approval (approved 2026-12-21)
+- [x] Claude: build and publish Phase 2 (v0.3.0)
+- [ ] You: play with the controls on the iPad for 10 minutes, using the checklist in the hand-off
+- [ ] You: approve Phase 2, then Claude plans Phase 3 (base and economy)
 
 ## Appendix A: faction design (approved)
 

@@ -4,10 +4,10 @@ An original, free, fully offline real-time strategy game for **iPad (10th genera
 It is a web app: open the link once in Safari, add it to the Home Screen, and it
 plays in Airplane Mode from then on. No App Store, no Mac, no account, no payments.
 
-**Status:** Phase 1 (stress test) passed on the iPad at 300 and 500 tanks; Phase 2 (camera and controls) is next. Two teams of simple tanks drive in squads along
-flow-field paths, keep apart, aim and fire, while a panel measures fps, rules time,
-draw calls, triangles and memory. A 15-minute test reports pass or fail against the
-iPad budget.
+**Status:** Phase 2 (camera and controls) is built and waiting for the iPad test.
+You command the orange tanks by touch: tap, box, hold, two-finger scroll and pinch,
+a 14-button command bar and unit groups. The blue tanks fight in computer-run squads.
+Phase 1 (stress test) passed on the iPad at 300 and 500 tanks; the test is in the Menu.
 
 ## Tech stack
 
@@ -29,17 +29,26 @@ Every tool is free and open source. The project uses no paid services.
 3. Open it from the Home Screen once while online; a "Ready to play offline" note appears.
 4. From then on it opens in Airplane Mode.
 
+### Controls
+
+Tap a tank to select it, drag one finger to box a group, tap the ground to move and
+an enemy to attack. Hold one finger still to deselect or cancel; hold one finger and
+tap a tank with a second to take it out of the selection. Two or three fingers move
+the map; pinch zooms (only after the gap changes by 10%, so scrolls never zoom).
+**Help** lists every control. A mouse works too: left selects and orders, right
+cancels, the wheel zooms.
+
 ### Running the 15-minute stress test
 
 1. Set **Settings > Display & Brightness > Auto-Lock** to **Never** for the test.
 2. Leave your usual apps open in the background.
-3. Open the app, choose **300** tanks, resolution **2** and shadows **On**.
-4. Tap **Start 15-minute test** and leave the iPad alone. Switching apps or locking the
-   screen ends the run.
+3. Open the app, tap **Menu**, choose **300** tanks, resolution **2** and shadows **On**.
+4. Tap **Start 15-minute test** and leave the iPad alone. The computer plays both
+   sides. Switching apps or locking the screen ends the run.
 5. When it finishes, tap **Copy results** and paste them into a message.
 
 If a run is cut short (crash, reload or leaving the app), its results appear the next
-time the app opens. **Last results** shows the most recent run again; **Repeat check**
+time the app opens. In the Menu, **Last results** shows the most recent run again; **Repeat check**
 plays the same seed twice and compares the checksums.
 
 Link options: `?units=500` sets the tank count (up to 2,000); `?testMinutes=1` shortens
@@ -66,14 +75,14 @@ vite.config.ts       Build, offline caching (service worker) and web app manifes
 src/
   main.ts            Starts the rules worker, draw loop and offline support
   sim/               Game rules: fixed-point math, angle tables, flow fields, world, workers
-  render/            Three.js scene: instanced tanks, shells, flashes, explosions
-  ui/                Panel, 15-minute test run, offline registration
+  render/            Three.js scene (instanced tanks, effects, selection) and camera rig
+  ui/                Gestures, controls, sound, panel, 15-minute test run, offline registration
 data/                Rules values (stress-test.json); whole numbers only
 docs/                Hand-off (01-HANDOFF.md) and development plan (02-DEVELOPMENT-PLAN.md)
 scripts/             Icon and angle-table generators, rules lint
 public/icons/        App icons (made by scripts/make_icons.py)
-tests/unit/          Rules tests
-e2e/                 Browser tests, including an offline reload
+tests/unit/          Rules, gesture, camera and controls tests
+e2e/                 Browser tests: touch controls, stress test, offline reload
 .github/workflows/   Tests on every push; publishes main to GitHub Pages
 ```
 
