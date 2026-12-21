@@ -15,8 +15,9 @@ Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 t
 9. How we work together
 10. Risks
 11. Phase 3 plan: base and economy
-12. Next steps
-13. Appendix A: faction design (approved)
+12. Phase 4 plan: combat (waiting for your approval)
+13. Next steps
+14. Appendix A: faction design (approved)
 
 ## Summary
 
@@ -526,6 +527,62 @@ The biggest risk is scope, not the iPad.
 
 Start a match as each faction, build to Tier 3, let harvesters run, build too few power plants on purpose and watch production slow, then close the app and Continue.
 
+## Phase 4 plan: combat (waiting for your approval)
+
+**Goal:** every unit, defense and Capstone of the four factions fights by the rules in Appendix A, with fog of war, veterancy, crushing, garrisons, transports and abilities, all by touch. Each stage ends with a match you can win or lose against a simple scripted opponent, and a Battle lab for set battles. The real computer opponent (building, scouting, difficulty levels) is Phase 5.
+
+**Pass (from the phase table):** every unit has a job and a counter, every command works by touch, and the stress test still passes with faction effects.
+
+### What gets built
+
+| Part | Details |
+| --- | --- |
+| Weapons and armor | Each unit and defense gets one or two weapons in `data/` (damage, damage type, range, reload, shot speed, splash radius, targets ground and/or air). Damage lands by the damage-and-armor table above, in whole numbers. Shells fly as now; splash hurts enemies only (your own units are safe except from Force fire and Capstones) |
+| Buildings in the fight | Buildings and walls take damage and are destroyed (wrecks block for a moment, then clear). Defenses aim and fire. Below 100% power, powered defenses fire at half rate; at 0 they shut off. Your units fire back at defenses automatically |
+| Winning and losing | Destroy every enemy building except walls to win. A victory or defeat screen shows match time, units lost and built, and buttons for a new match or the main menu. Losing all your buildings loses, even with units left |
+| Infantry | Smaller units that stand closer together, five per tile at most. They can't be crushed by other infantry; tanks with the crush rule (Compactor, Colossus Walker) drive over them |
+| Veterancy | Units earn rank from the value of what they destroy: Veteran (+10% damage, +10% HP), Elite (+20%, +20%, slow self-heal). A chevron shows over the health bar |
+| Fog of war | Each side sees only around its own units and buildings. Unseen ground shows as last seen, without enemy units; enemy buildings show as last seen. Minimap towers reveal a wide area. Fog lives in the rules, so the Phase 5 opponent can't cheat. The Battle lab can switch it off |
+| Abilities | The command bar's Ability button runs the selected units' action: dig in, Demolition charge, Overdrive, Stim, decon shower, EMP pulse, brace, leap and others, each with its cooldown shown on the button |
+| Garrisons and transports | Pillbox holds two infantry who add their fire; Fume Carrier, Sky Crane and Tunnel Boring Machine carry units. Load by selecting units and tapping the carrier; unload with Ability. A destroyed carrier drops or loses its load as the design says |
+| Faction rules | Everything in "Rules the factions add to the engine" above, each with its own tests: regeneration, upgrades, timed buffs, power surplus, chain damage, disable, linked fences, gas clouds and masks, Corrode, slows and rubble, burrowing, piercing shots, crushing, deployed stances, wreck salvage |
+| Air | Aircraft fly over walls, water and cliffs at their own height; only weapons that hit air can hit them; Flak defenses come alive. Each aircraft lands at its own pad or factory to rearm where the design says so |
+| Maps 2 and 3 | Desert lake and island city with bridges. Water blocks ground units; bridges carry them (they can't be destroyed in Version 1). Laid out as plain shapes; finished looks in Phase 6. The main menu picks the map and both factions |
+| Scripted opponent | A stand-in until Phase 5: the other base starts built up, trains a fixed mix of its faction's units and attacks your base along the shortest lane every few minutes, larger each time. It rebuilds nothing and never uses the Capstone before stage D |
+| Battle lab | A menu screen for set battles: pick each side's faction and units (up to 250 a side), fog on or off, then fight on open ground or a map. Used for your tests and to check every counter in the matchups table |
+| Look | Plain placeholder shapes in faction colours, as now: infantry as small figures, mechs on legs, aircraft as flat shapes with a shadow, gas as see-through green discs, lightning as bright lines, Capstones as a big flash and a marked area. Finished art is Phase 6 |
+| Sound | Simple tones for firing, hits and explosions, kept quiet; real sound is Phase 6 |
+
+### Build order and test points
+
+The four build stages already agreed (A to D), with stage A split in two because it brings in the shared combat systems. Each step is published for a short iPad check before the next starts.
+
+1. **4A1, combat core (Civil and Mechanical, Tier 1):** weapons, damage table, infantry, Hardhat, Demolition Crew, Compactor, Rivetman, Exo Trooper, Strider, Bulwark; barracks train infantry instead of builders (the HQ keeps training builders); defenses fire; buildings are destroyed; victory and defeat; the scripted opponent; the Battle lab; the test tank leaves the build menu.
+2. **4A2, battle systems:** fog of war, veterancy, crushing, the Pillbox garrison, the Ability button with dig in, Demolition charge and Overdrive, Field Maintenance, Fitters repairing vehicles in the field.
+3. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; Maps 2 and 3 with water and bridges, including a crowd test of armies crossing bridges; the main menu picks any faction and map. Stress test rerun with gas and lightning.
+4. **4C, Tier 2 for all four factions:** labs unlock artillery, support vehicles, aircraft and heavy defenses; air movement and Flak; Machine Shop upgrades, Thick Wall, Capacitor Bank, EMP Van, Recovery Rig wreck salvage, Concrete Pumper, Sky Crane (with the prefab Pillbox drop), brace, Crop Duster gas lines, Catalyzed Bruiser.
+5. **4D, Tier 3 and Capstones:** Tunnel Boring Machine, Colossus Walker, Railgun Carriage, Apex Mutant, Catalyst Vats; the four Capstones with a 6-minute charge and a countdown every player sees, and a match setting to switch Capstones off. Final stress test with every effect.
+
+### Checks
+
+- Unit tests: damage by type and armor for every pair, splash, range and reload, building destruction and victory, veterancy, fog (what each side sees), crushing, garrisons, transports, each ability, each faction rule, aircraft against ground and Flak, bridges, Capstones; replays and saves still give the same checksum.
+- A balance check in the rules tests: set battles of equal Scrap from the Battle lab run without the screen; each counter in the matchups table must win its fight, and no unit may be useless against every target.
+- Browser tests: attack by touch, use an ability, load and unload a transport, win a short match, start a Battle lab fight.
+- Stress test with faction effects (gas, chain lightning, splash, aircraft) at each stage: 500 units must still pass the frame-rate limits in the performance budget.
+
+### Your tests in Phase 4
+
+- **After each step (about 15 minutes):** a short list in the hand-off, such as fighting the scripted opponent with one faction and trying the new units and abilities in the Battle lab.
+- **End of Phase 4 (about 40 minutes):** win a match with each faction against the scripted opponent, try every command and ability by touch, run each matchup once in the Battle lab, and run the 15-minute stress test with effects.
+
+### Decisions for you (proposed answers in brackets)
+
+1. **Winning:** destroy every enemy building except walls? (Yes. Units left over don't count, so a match can't drag on hunting one hidden unit.)
+2. **Unit limit:** the match holds 512 units. Split it as 250 per side, builders and harvesters included? (Yes; it keeps a full battle inside the 500 tested in Phase 1.)
+3. **Splash on your own units:** should splash from your own weapons hurt your units? (No, except Force fire and Capstones, so crowded armies stay usable on a small screen.)
+4. **Scripted opponent:** first attack after 4 minutes, then every 3 minutes, each wave larger? (Yes; tune after your first test.)
+5. **The Phase 1 test tank:** remove it from matches once real units arrive in 4A1, keeping it for the stress test and tank battle? (Yes.)
+
 ## Next steps
 
 - [x] Claude: remove Godot, set up the web app and publish it on GitHub Pages
@@ -551,7 +608,7 @@ Start a match as each faction, build to Tier 3, let harvesters run, build too fe
 - [x] Claude: build and publish step 3b: production, rally points, repair, sell, walls, minimap (v0.5.0)
 - [x] Claude: build and publish step 3c: autosave, Continue and the reload check (v0.6.0)
 - [ ] You: run the full Phase 3 test on the iPad (steps in the hand-off), and send feedback
-- [ ] Claude: plan Phase 4 (combat) for your approval (see "Phase 4 plan" below)
+- [x] Claude: plan Phase 4 (combat) for your approval (see "Phase 4 plan" above)
 - [ ] You: approve Phase 4 plan
 
 ## Appendix A: faction design (approved)
