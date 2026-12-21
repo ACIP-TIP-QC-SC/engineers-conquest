@@ -1,29 +1,28 @@
 /// <reference lib="webworker" />
-import { World } from './world';
+import { EVENT_STRIDE, UNIT_STRIDE, World } from './world';
 import { TICK_MS } from './protocol';
 import type { FromWorker, ToWorker } from './protocol';
 
 /**
  * Runs the game rules in a background thread at a fixed 15 updates a second,
- * so a large battle can never freeze touch input or drawing.
+ * so a large battle can never freeze touch input or drawing. This file only
+ * drives the clock and messages; it may time the rules but never feeds the
+ * clock into them.
  */
 
 declare const self: DedicatedWorkerGlobalScope;
 
 let world: World | null = null;
+let run = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 self.onmessage = (event: MessageEvent<ToWorker>) => {
   const msg = event.data;
-  switch (msg.type) {
-    case 'start':
-      world = new World(msg.seed, msg.unitCount);
-      if (timer !== null) clearInterval(timer);
-      timer = setInterval(tick, TICK_MS);
-      break;
-    case 'set-unit-count':
-      world?.setUnitCount(msg.unitCount);
-      break;
+  if (msg.type === 'start') {
+    world = new World(msg.seed, msg.unitCount);
+    run++;
+    if (timer !== null) clearInterval(timer);
+    timer = setInterval(tick, TICK_MS);
   }
 };
 
@@ -33,18 +32,20 @@ function tick(): void {
   world.step();
   const stepMs = performance.now() - started;
 
-  const positions = new Float32Array(world.unitCount * 2);
-  const headings = new Float32Array(world.unitCount);
-  world.writePositions(positions);
-  world.writeHeadings(headings);
+  const units = new Int32Array(world.unitCount * UNIT_STRIDE);
+  world.writeUnits(units);
+  const events = world.events.slice(0, world.eventCount * EVENT_STRIDE);
   const message: FromWorker = {
     type: 'snapshot',
+    run,
     tick: world.tick,
-    positions,
-    headings,
+    unitCount: world.unitCount,
+    units,
+    events,
     stepMs,
     checksum: world.checksum(),
+    shells: world.shellsInFlight,
   };
   // Transfer the buffers instead of copying them.
-  self.postMessage(message, [positions.buffer, headings.buffer]);
+  self.postMessage(message, [units.buffer, events.buffer]);
 }

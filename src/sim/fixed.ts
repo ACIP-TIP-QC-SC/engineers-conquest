@@ -44,25 +44,40 @@ export function div(a: Fixed, b: Fixed): Fixed {
   return Math.floor((a * ONE) / b) | 0;
 }
 
-/** Integer square root of a fixed value (result is fixed). Deterministic, no Math.sqrt. */
-export function sqrt(a: Fixed): Fixed {
-  if (a < 0) throw new RangeError('fixed-point sqrt of a negative number');
-  // sqrt(a / ONE) * ONE = sqrt(a * ONE), found with integer Newton steps.
-  const n = BigInt(a) << BigInt(FRACTION_BITS);
-  if (n < 2n) return Number(n);
-  let x = n;
-  let y = (x + 1n) >> 1n;
-  while (y < x) {
-    x = y;
-    y = (x + n / x) >> 1n;
+/**
+ * Whole-number square root: the largest r with r * r <= n, for 0 <= n < 2^53.
+ * Integer Newton steps; each division is exact after Math.floor because every
+ * value stays below 2^53. Deterministic, no Math.sqrt.
+ */
+export function isqrt(n: number): number {
+  if (n < 0) throw new RangeError('square root of a negative number');
+  if (n < 2) return n;
+  // Start from a power of two at or above the root.
+  let x = 1;
+  let m = n;
+  while (m >= 4) {
+    m = Math.floor(m / 4);
+    x *= 2;
   }
-  return Number(x) | 0;
+  x *= 2;
+  for (;;) {
+    const y = Math.floor((x + Math.floor(n / x)) / 2);
+    if (y >= x) return x;
+    x = y;
+  }
 }
 
-/** Distance between two points, in fixed units. */
+/** Square root of a fixed value (result is fixed). */
+export function sqrt(a: Fixed): Fixed {
+  if (a < 0) throw new RangeError('fixed-point sqrt of a negative number');
+  // sqrt(a / ONE) * ONE = sqrt(a * ONE)
+  return isqrt(a * ONE) | 0;
+}
+
+/** Distance between two points, in fixed units (rounded down). */
 export function distance(ax: Fixed, ay: Fixed, bx: Fixed, by: Fixed): Fixed {
   const dx = ax - bx;
   const dy = ay - by;
-  // Square in float64: exact while |dx|,|dy| < 2^26 (65,536 tiles), then scale down.
-  return sqrt(Math.floor((dx * dx + dy * dy) / ONE));
+  // Squares are exact in float64 while |dx|, |dy| < 2^26 sub-tiles (65,536 tiles).
+  return isqrt(dx * dx + dy * dy) | 0;
 }

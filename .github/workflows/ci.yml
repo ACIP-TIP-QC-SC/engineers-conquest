@@ -23,6 +23,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Rules lint (whole-number math only in src/sim)
+        run: npm run lint
       - name: Type check and build
         run: npm run build
       - name: Rules tests

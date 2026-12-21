@@ -1,0 +1,41 @@
+import raw from '../../data/stress-test.json';
+
+/** Stress-test values from data/stress-test.json. Every number must be whole. */
+
+export type Rect = readonly [x: number, y: number, w: number, h: number];
+
+export interface StressConfig {
+  map: { tiles: number; spawns: readonly [Rect, Rect]; goalArea: Rect; rocks: readonly Rect[] };
+  tank: {
+    radius: number;
+    speed: number;
+    hullTurnRate: number;
+    turretTurnRate: number;
+    barrelLength: number;
+    range: number;
+    aimTolerance: number;
+    targetScanTicks: number;
+    reloadTicks: number;
+    reloadJitterTicks: number;
+    shellSpeed: number;
+    hitRadius: number;
+    hp: number;
+    damage: number;
+    respawnTicks: number;
+  };
+  squad: { size: number; arriveRadius: number; retargetMinTicks: number; retargetMaxTicks: number };
+  pathfinding: { cacheSize: number; buildsPerTick: number };
+}
+
+function checkWhole(value: unknown, path: string): void {
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value)) throw new Error(`${path} must be a whole number`);
+  } else if (Array.isArray(value)) {
+    value.forEach((v, i) => checkWhole(v, `${path}[${i}]`));
+  } else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) checkWhole(v, `${path}.${k}`);
+  }
+}
+
+checkWhole(raw, 'stress-test');
+export const CONFIG = raw as unknown as StressConfig;
