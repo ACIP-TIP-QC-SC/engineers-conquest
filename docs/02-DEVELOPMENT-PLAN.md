@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
+Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
 ## Contents
 
@@ -30,11 +30,11 @@ Four factions, each built on an engineering discipline, fight over Scrap:
 
 Version 1 is one player against one computer opponent at four difficulty levels, on three maps, with the approved faction design built in playable stages. It is single-player only. Anyone with the link can install and play it.
 
-Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps. Phase 2 (camera and controls) starts once you approve Phase 1.
+Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21; Phase 2 (camera and controls) is next.
 
 ## What is needed from you
 
-All questions were answered on 2026-12-21, except the battle size (question 17), which waits for your confirmation.
+All questions were answered on 2026-12-21.
 
 ### Device and schedule
 
@@ -71,7 +71,7 @@ All questions were answered on 2026-12-21, except the battle size (question 17),
 
 | # | Question | Default | Your answer |
 | --- | --- | --- | --- |
-| 17 | How many tanks should the largest battle allow? | 300, or 500 if the 500-tank run passes | 500-tank run passed at 60 fps. Proposed: plan for 500, rechecked in Phase 4 with faction effects and Phase 6 with finished models; 300 is the fallback. Waiting for your confirmation |
+| 17 | How many tanks should the largest battle allow? | 300, or 500 if the 500-tank run passes | 500 (confirmed 2026-12-21, after the 500-tank run held 60 fps). Rechecked in Phase 4 with faction effects and Phase 6 with finished models; 300 is the fallback |
 | 18 | Where should this plan be kept? | A file kept outside the repository | In the public repository, `docs/` |
 
 ### Throughout
@@ -372,7 +372,7 @@ The limits are set for an iPad 10th gen running 20% slower than new. That reserv
 | Time per rules update | 15 ms | 30 ms | 24 ms or less |
 | Memory in use | 350 MB | 500 MB | 400 MB or less |
 | Slowdown from heat, first to last minute of a 15-minute run | None | 20% | Under 20% (the reserve) |
-| Units on the map | 300 | 500 | 300 at the battle pass rate |
+| Units on the map | 300 | 500 | 500 at the battle pass rate (confirmed after Phase 1) |
 | Download size | 60 MB | 100 MB | 100 MB or less |
 
 Frame rates count only when measured in the last minute of a 15-minute run, when the iPad is warm. A 30 fps battery-saver setting is added in Phase 2 for long sessions.
@@ -492,10 +492,10 @@ The biggest risk is scope, not the iPad.
 - [x] You: run it on the iPad for 15 minutes (passed 2026-12-21: 300 tanks at 60 fps)
 - [x] You: answer questions 1 to 16 (answered 2026-12-21)
 - [x] You: run the 500-tank test (passed 2026-12-21: 60 fps)
-- [ ] You: confirm the battle size (question 17)
+- [x] You: confirm the battle size: 500 tanks (2026-12-21)
 - [x] Claude: publish the fix for the dark strip under the Home indicator (v0.2.1)
 - [ ] You: confirm the dark strip is gone (the panel should show a view height of 820)
-- [ ] You: approve Phase 1
+- [x] You: approve Phase 1 (2026-12-21)
 - [ ] Claude: plan Phase 2 (camera and controls) for your approval
 
 ## Appendix A: faction design (approved)

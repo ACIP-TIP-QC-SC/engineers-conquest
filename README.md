@@ -4,7 +4,7 @@ An original, free, fully offline real-time strategy game for **iPad (10th genera
 It is a web app: open the link once in Safari, add it to the Home Screen, and it
 plays in Airplane Mode from then on. No App Store, no Mac, no account, no payments.
 
-**Status:** Phase 1 (stress test). Two teams of simple tanks drive in squads along
+**Status:** Phase 1 (stress test) passed on the iPad at 300 and 500 tanks; Phase 2 (camera and controls) is next. Two teams of simple tanks drive in squads along
 flow-field paths, keep apart, aim and fire, while a panel measures fps, rules time,
 draw calls, triangles and memory. A 15-minute test reports pass or fail against the
 iPad budget.
@@ -69,7 +69,7 @@ src/
   render/            Three.js scene: instanced tanks, shells, flashes, explosions
   ui/                Panel, 15-minute test run, offline registration
 data/                Rules values (stress-test.json); whole numbers only
-docs/                Development plan (02-DEVELOPMENT-PLAN.md)
+docs/                Hand-off (01-HANDOFF.md) and development plan (02-DEVELOPMENT-PLAN.md)
 scripts/             Icon and angle-table generators, rules lint
 public/icons/        App icons (made by scripts/make_icons.py)
 tests/unit/          Rules tests
