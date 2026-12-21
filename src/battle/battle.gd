@@ -5,7 +5,8 @@ extends Node2D
 
 const PLAYER_TEAM := 0
 const ENEMY_TEAM := 1
-const MAP_SIZE := Vector2i(32, 24)
+# Same shape as the iPad screen (about 1.44:1), so the map frames well when zoomed out.
+const MAP_SIZE := Vector2i(36, 25)
 const TILE := 64
 const UNIT_DIR := "res://data/units/"
 
@@ -37,7 +38,7 @@ func _ready() -> void:
 	EventBus.unit_died.connect(_on_unit_died)
 
 	_spawn_group(PLAYER_TEAM, Vector2i(4, 18), {"rivetman": 4, "bulwark": 1, "surveyor": 1})
-	_spawn_group(ENEMY_TEAM, Vector2i(26, 5), {"rivetman": 5, "bulwark": 1})
+	_spawn_group(ENEMY_TEAM, Vector2i(30, 5), {"rivetman": 5, "bulwark": 1})
 
 
 ## Sends units to a world position, each along its own A* path.
@@ -65,10 +66,10 @@ func _spawn_group(team: int, origin: Vector2i, counts: Dictionary) -> void:
 
 func _place_rocks() -> void:
 	# A hand-placed ridge with two passes; real maps will come from map files.
-	for y in range(4, 20):
-		if y in [8, 9, 15, 16]:
+	for y in range(4, 21):
+		if y in [8, 9, 16, 17]:
 			continue
-		grid.set_blocked(Vector2i(16, y))
+		grid.set_blocked(Vector2i(18, y))
 
 
 func _on_tapped(world_position: Vector2) -> void:

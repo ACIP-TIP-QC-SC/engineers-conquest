@@ -1,6 +1,7 @@
 # Engineer's Conquest
 
-An original, free, fully offline real-time strategy game for iOS and Android.
+An original, free, fully offline real-time strategy game, optimized for
+**iPad (10th generation)**.
 Build a forward base, haul scrap, and push your engineers' war machines across
 the map. No account, no ads, no network connection required.
 
@@ -11,9 +12,10 @@ select units, move them with A* pathfinding, fight a simple AI, win or lose.
 
 | Piece | Choice | Why |
 | --- | --- | --- |
-| Engine | [Godot 4.8](https://godotengine.org) (MIT licence) | Free, no royalties, one codebase exports to iOS and Android |
+| Target device | iPad 10th gen (A14 Bionic, 10.9" 2360x1640, 60 Hz, 4 GB RAM) | Primary device; tuned and tested for it first |
+| Engine | [Godot 4.8](https://godotengine.org) (MIT licence) | Free, no royalties, exports to iPadOS (Metal); Android stays possible later |
 | Language | GDScript | Fast to iterate, first-class in Godot, no extra toolchain |
-| Renderer | Godot "Mobile" renderer | Tuned for phone GPUs (Vulkan / Metal) |
+| Renderer | Godot "Mobile" renderer | Tuned for tablet GPUs; runs on Metal on iPad |
 | Save data | `user://` (ConfigFile + JSON) | On-device only, works offline |
 | Tests | Headless runner in `tests/` | Runs in CI without a GPU |
 | CI | GitHub Actions | Imports the project and runs tests on every push |
@@ -33,6 +35,7 @@ select units, move them with A* pathfinding, fight a simple AI, win or lose.
 - **One-finger drag:** pan the camera
 - **Pinch:** zoom
 - **Select army** button: select every combat unit
+- **Trackpad** (Magic Keyboard Folio): two-finger scroll pans, pinch zooms
 
 ### Run the tests
 
@@ -44,8 +47,8 @@ godot --headless --path . -s res://tests/run_tests.gd
 ## Project layout
 
 ```
-project.godot        Engine settings (mobile renderer, landscape, touch)
-export_presets.cfg   Android and iOS export settings (no secrets)
+project.godot        Engine settings (1180x820 iPad layout, landscape, 60 fps, touch)
+export_presets.cfg   iPad (iOS) export settings, plus an optional Android preset (no secrets)
 scenes/              Scenes: main menu, battle, HUD
 src/
   core/              Autoloads: EventBus, GameSettings, SaveSystem
@@ -61,9 +64,9 @@ tests/               Headless test runner and test suites
 docs/                Game design and architecture notes
 ```
 
-## Building for phones
+## Building for iPad
 
-Exporting needs a few one-time installs on your computer; see
+Exporting needs a Mac with Xcode; see
 [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Originality

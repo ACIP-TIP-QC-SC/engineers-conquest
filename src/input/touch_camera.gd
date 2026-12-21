@@ -4,6 +4,7 @@ extends Camera2D
 ##  - one-finger drag: pan
 ##  - two-finger pinch: zoom
 ##  - quick tap: emits `tapped` with the world position (select / command)
+## Trackpad (iPad Magic Keyboard Folio, Mac): two-finger scroll pans, pinch zooms.
 ## Mouse works too in the editor: emulate_touch_from_mouse is on, wheel zooms.
 
 signal tapped(world_position: Vector2)
@@ -11,6 +12,7 @@ signal tapped(world_position: Vector2)
 @export var min_zoom: float = 0.5
 @export var max_zoom: float = 2.5
 @export var tap_move_threshold: float = 14.0
+@export var trackpad_pan_speed: float = 12.0
 @export var map_bounds: Rect2 = Rect2(0, 0, 2048, 2048)
 
 var _touches: Dictionary = {} # finger index -> current screen position
@@ -25,6 +27,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_touch(event)
 	elif event is InputEventScreenDrag:
 		_handle_drag(event)
+	elif event is InputEventMagnifyGesture:
+		set_zoom_level(zoom.x * event.factor)
+	elif event is InputEventPanGesture:
+		position += event.delta * trackpad_pan_speed / zoom
+		_clamp_to_bounds()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			set_zoom_level(zoom.x * 1.1)

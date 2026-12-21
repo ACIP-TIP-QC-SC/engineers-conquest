@@ -1,6 +1,7 @@
 # Engineer's Conquest: notes for AI assistants
 
 - Godot 4.8, GDScript, Mobile renderer. Landscape, touch-first.
+- Target device: iPad 10th gen (A14, 2360x1640 = 1180x820 pt, 60 Hz, 4 GB RAM, iPadOS 16+). Tune for it first.
 - Original game: never add names, art, audio, or content from other games.
 - Fully offline: no network calls, no analytics, no ads. `permissions/internet=false`.
 - Game data goes in `data/` as `.tres` Resources; logic in `src/`; scenes in `scenes/`.
