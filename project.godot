@@ -1,0 +1,42 @@
+; Engine configuration file.
+; Edit in the Godot editor (Project > Project Settings) where possible.
+
+config_version=5
+
+[application]
+
+config/name="Engineer's Conquest"
+config/description="An original, free, offline real-time strategy game for iOS and Android."
+config/version="0.1.0"
+run/main_scene="res://scenes/main_menu.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://icon.svg"
+
+[autoload]
+
+EventBus="*res://src/core/event_bus.gd"
+GameSettings="*res://src/core/game_settings.gd"
+SaveSystem="*res://src/core/save_system.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[physics]
+
+common/physics_ticks_per_second=30
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.11, 0.12, 0.1, 1)

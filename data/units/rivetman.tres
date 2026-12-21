@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UnitDef" format=3]
+
+[ext_resource type="Script" path="res://src/data/unit_def.gd" id="1_unitdef"]
+
+[resource]
+script = ExtResource("1_unitdef")
+id = "rivetman"
+display_name = "Rivetman"
+description = "Cheap line infantry with a rivet carbine. Strong in numbers."
+role = 1
+cost = 100
+build_time = 4.0
+max_health = 100
+move_speed = 85.0
+attack_damage = 8
+attack_range = 140.0
+attack_cooldown = 0.8
+radius = 11.0
