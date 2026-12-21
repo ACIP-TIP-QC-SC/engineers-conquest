@@ -1,14 +1,14 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 3 · Last updated: 2026-12-21 (Phase 2, camera and controls, approved, built and published as v0.3.0; waiting for the owner's 10-minute iPad test). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
+Hand-off 3 · Last updated: 2026-12-21 (Phase 2, camera and controls, published as v0.3.0; the owner's first iPad test found five issues, fixed in v0.3.1; waiting for a re-test). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
-| Current phase | **Phase 2 (camera and controls) built and published** as v0.3.0 on 2026-12-21. Phase 1 passed and was approved the same day |
-| Next task | The owner's 10-minute controls test (checklist below). After approval: **plan Phase 3 (base and economy)** and wait for approval |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.3.0) |
+| Current phase | **Phase 2 (camera and controls)**: v0.3.0 tested on the iPad on 2026-12-21. Steps 1 to 6, 12 and 13 passed; Scatter, queued moves with large groups, group membership after respawn and hold-tap needed fixes, now in v0.3.1 with a black strip under the status bar |
+| Next task | The owner re-tests steps 7 to 11 of the checklist below on v0.3.1. After approval: **plan Phase 3 (base and economy)** and wait for approval |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.3.1) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
 | Waiting on the owner | The Phase 2 test results; confirm the dark strip under the Home indicator is gone (Menu > Stress panel shows view height 820) |
@@ -92,7 +92,7 @@ None. Every question in the plan was answered on 2026-12-21.
 
 ## What is in the repository now
 
-Built in Phases 0 to 2, on `main` (v0.3.0):
+Built in Phases 0 to 2, on `main` (v0.3.1):
 
 | Part | What it does |
 | --- | --- |
@@ -109,7 +109,7 @@ Built in Phases 0 to 2, on `main` (v0.3.0):
 | `src/ui/controls.ts` | What taps, boxes, holds, the command bar and groups mean, without the DOM |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 116 unit tests (rules, orders and replay, gestures, camera, controls, test run); 18 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 120 unit tests (rules, orders and replay, large-group routes, gestures, camera, controls, test run); 20 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `docs/` | This hand-off and the development plan |
 
@@ -130,11 +130,11 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ### Phase 2 test on the iPad (owner, about 10 minutes)
 
-Open the app from the Home Screen while online so it updates to v0.3.0 (Menu > Stress panel shows the version). Then:
+Open the app from the Home Screen while online so it updates to the latest version (Menu > Stress panel shows the version). Then:
 
 1. Tap one orange tank: a green ring and health bar appear. Tap the ground: it drives there and a marker flashes.
 2. Drag one finger to box a group; tap the ground: they spread out around the spot.
-3. Hold one finger still: the ring fills and the selection clears.
+3. Hold one finger still until the ring fills, then lift it: the selection clears.
 4. Scroll with two fingers in every direction, then with three. The map follows your fingers and never zooms.
 5. Pinch in and out; then scroll again. Zoom starts only after a clear pinch. Tap View to cycle close, normal and wide.
 6. Start a box, then put a second finger down: the box disappears and the map moves. Lift: nothing is ordered.
@@ -153,6 +153,9 @@ Open the app from the Home Screen while online so it updates to v0.3.0 (Menu > S
 As in the plan's phase table: Scrap, salvage fields, harvesters, refineries, power, builders, construction, build radius, three tiers and saving, with Civil and Mechanical buildings first; also Map 1 (city in the centre, snow at the borders), the minimap and the separate factory queues. Claude plans it first and waits for approval.
 
 ## Known iPad and web app pitfalls
+
+- **Status bar blur:** in a Home Screen app, iPadOS blurs the picture under the status bar. The battlefield starts below a black strip (`--top-strip`, at least 24 points), so touch positions are measured from the canvas corner, not the page.
+- **Big groups and routes:** every unit of a group must route by the group's shared spot. One route per unit overflows the 32-route cache at 2 builds per update and units stand still waiting. Blocked units sidestep right (`blockedTicks`, `dodgeTicks`, `dodgeAngle` in `data/stress-test.json`).
 
 - **Fast shared memory:** `SharedArrayBuffer` needs server headers that GitHub Pages can't set. Pass transferable `ArrayBuffer`s between threads instead.
 - **Site address:** the game sits in the `/engineers-conquest/` subfolder. Keep Vite's relative `base` and the service worker scope relative, or set both to that subfolder.

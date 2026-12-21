@@ -98,14 +98,27 @@ export class Controls {
     return this.alert;
   }
 
-  /** Units that died since the last call are dropped from the selection. */
+  /**
+   * Units that died leave the selection and their groups for good: a unit that
+   * comes back later is a new tank, not a member. Call on every rules update.
+   */
   prune(): void {
+    let changed = false;
     const kept = this.sel.filter((u) => this.host.isAlive(u));
     if (kept.length !== this.sel.length) {
       this.sel = kept;
       if (kept.length === 0) this.clearMode();
-      this.onChange();
+      changed = true;
     }
+    for (const g of this.groups) {
+      const alive = g.filter((u) => this.host.isAlive(u));
+      if (alive.length !== g.length) {
+        g.length = 0;
+        g.push(...alive);
+        changed = true;
+      }
+    }
+    if (changed) this.onChange();
   }
 
   select(units: readonly number[]): void {

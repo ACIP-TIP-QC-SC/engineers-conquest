@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.1: fixes from the first Phase 2 iPad test
+
+- Queued moves with large groups no longer jam. Every stop now routes the whole group
+  by one shared route (before, each tank needed its own and the route cache ran out).
+  Blocked tanks sidestep to the right, so two meeting head-on pass each other. Tanks
+  drive straight to their spot only when no rock is in the way, and a tank whose slot
+  lies behind rock routes to it. Checked with groups of 20 to 250 tanks.
+- Scatter spreads the group 6 tiles out from its centre (it was 3 tiles in a random
+  direction).
+- A tank that dies leaves its groups and the selection, and is not a member when it
+  comes back.
+- Hold acts when you lift your finger after the ring fills, so there is time to tap
+  with a second finger (hold-tap). Sliding away after the ring fills calls the hold off.
+- A black strip under the status bar at the top, where iPadOS blurs the picture.
+
 ## 0.3.0: Phase 2 camera and controls
 
 - You command the orange tanks; the blue tanks keep fighting in computer-run squads.

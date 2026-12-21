@@ -40,6 +40,12 @@ export interface StressConfig {
     formationSpacing: number;
     /** Closer than this, units drive straight at a spot instead of using a flow field. */
     directSteerDistance: number;
+    /** Updates with hardly any movement before a blocked unit sidesteps. */
+    blockedTicks: number;
+    /** How long the sidestep lasts, in updates. */
+    dodgeTicks: number;
+    /** How far right of its route a sidestepping unit turns (4,096 a turn). */
+    dodgeAngle: number;
   };
 }
 

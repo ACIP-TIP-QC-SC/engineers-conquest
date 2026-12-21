@@ -4,7 +4,7 @@ import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/contro
 import { GestureRecognizer, type GestureEvent } from './ui/gestures/recognizer';
 import { Sound } from './ui/sound';
 import { CONFIG } from './sim/config';
-import { EV_ATTACKED, EVENT_STRIDE, FLAG_ALIVE, FLAG_TEAM, U_ORDER, U_X, U_Y, UNIT_STRIDE, type WorldMode } from './sim/world';
+import { EV_ATTACKED, EVENT_STRIDE, FLAG_ALIVE, FLAG_TEAM, U_FLAGS, U_ORDER, U_X, U_Y, UNIT_STRIDE, type WorldMode } from './sim/world';
 import { Hud } from './ui/hud';
 import { enableOffline } from './ui/offline';
 import { PerfMonitor } from './ui/perf';
@@ -111,9 +111,15 @@ const hud = new Hud($('#hud'));
 const perf = new PerfMonitor();
 const run = new StressRun(storage());
 
+/** Where the battlefield starts on screen: below the black strip under the status bar. */
+let viewLeft = 0;
+let viewTop = 0;
+
 function fit(): void {
   // Size the drawing to the canvas as laid out, which includes the Home indicator area.
   const rect = canvas.getBoundingClientRect();
+  viewLeft = rect.left;
+  viewTop = rect.top;
   scene.resize(Math.round(rect.width), Math.round(rect.height));
 }
 window.addEventListener('resize', fit);
@@ -135,6 +141,8 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   unitCount = msg.unitCount;
   lastSnapshotAt = now;
   scene.addEvents(msg.events, now);
+  // Every rules update, so a tank that dies (and later comes back) is never missed.
+  controls.prune();
   for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) {
     if (msg.events[e] === EV_ATTACKED) controls.attacked({ x: msg.events[e + 2]!, y: msg.events[e + 3]! }, now);
   }
@@ -240,7 +248,8 @@ const host: ControlsHost = {
     };
   },
   isMine,
-  isAlive: (u) => (scene.drawFlags[u]! & FLAG_ALIVE) !== 0,
+  // From the latest rules update rather than the drawing, which can skip frames.
+  isAlive: (u) => ((next[u * UNIT_STRIDE + U_FLAGS] ?? 0) & FLAG_ALIVE) !== 0,
   typeOf: () => 0,
   mineInRect: (x0, y0, x1, y1) =>
     mineWhere((x, y) => x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && y >= Math.min(y0, y1) && y <= Math.max(y0, y1)),
@@ -485,8 +494,16 @@ if (unseen) showResults(unseen);
 const boxEl = $('#box');
 const ringEl = $('#hold-ring');
 
+/** Pointer position on the battlefield, which starts below the status bar strip. */
 function pointerInput(e: PointerEvent) {
-  return { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp || performance.now(), type: e.pointerType, button: e.button };
+  return {
+    id: e.pointerId,
+    x: e.clientX - viewLeft,
+    y: e.clientY - viewTop,
+    t: e.timeStamp || performance.now(),
+    type: e.pointerType,
+    button: e.button,
+  };
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -511,7 +528,7 @@ canvas.addEventListener(
     e.preventDefault();
     if (paused) return;
     const lines = e.deltaMode === 1 ? 33 : 1;
-    handleGestures(recognizer.wheel(e.clientX, e.clientY, e.deltaY * lines));
+    handleGestures(recognizer.wheel(e.clientX - viewLeft, e.clientY - viewTop, e.deltaY * lines));
   },
   { passive: false },
 );
@@ -522,8 +539,8 @@ function handleGestures(events: GestureEvent[]): void {
       case 'boxStart':
       case 'boxMove':
         boxEl.hidden = false;
-        boxEl.style.left = `${Math.min(e.x0, e.x1)}px`;
-        boxEl.style.top = `${Math.min(e.y0, e.y1)}px`;
+        boxEl.style.left = `${viewLeft + Math.min(e.x0, e.x1)}px`;
+        boxEl.style.top = `${viewTop + Math.min(e.y0, e.y1)}px`;
         boxEl.style.width = `${Math.abs(e.x1 - e.x0)}px`;
         boxEl.style.height = `${Math.abs(e.y1 - e.y0)}px`;
         break;
@@ -533,8 +550,8 @@ function handleGestures(events: GestureEvent[]): void {
         break;
       case 'holdProgress':
         ringEl.hidden = false;
-        ringEl.style.left = `${e.x}px`;
-        ringEl.style.top = `${e.y}px`;
+        ringEl.style.left = `${viewLeft + e.x}px`;
+        ringEl.style.top = `${viewTop + e.y}px`;
         ringEl.style.setProperty('--p', e.progress.toFixed(3));
         break;
       case 'holdEnd':
@@ -744,8 +761,12 @@ $('#hud-btn').addEventListener('click', () => setHud(!settings.hud));
 hudEl.hidden = !settings.hud;
 
 // Hook for the browser tests: where units are drawn and what they are doing.
+// Positions here are page (client) points, as pointer events use.
 (window as unknown as { __ec: unknown }).__ec = {
-  unitScreen,
+  unitScreen(u: number) {
+    const p = unitScreen(u);
+    return p ? [p[0] + viewLeft, p[1] + viewTop] : null;
+  },
   mine: () => host.allMine(),
   onScreen: () => host.mineOnScreen(),
   enemiesOnScreen() {
@@ -755,7 +776,7 @@ hudEl.hidden = !settings.hud;
   },
   selection: () => [...controls.selection],
   order: (u: number) => next[u * UNIT_STRIDE + U_ORDER] ?? -1,
-  ground: (sx: number, sy: number) => host.ground(sx, sy),
+  ground: (sx: number, sy: number) => host.ground(sx - viewLeft, sy - viewTop),
   camera: () => ({ x: scene.rig.focusX, z: scene.rig.focusZ, distance: scene.rig.distance, view: scene.rig.viewSize }),
   groups: () => Array.from({ length: GROUP_COUNT }, (_, g) => controls.groupSize(g)),
   mode: () => controls.mode,

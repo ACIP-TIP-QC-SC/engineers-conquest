@@ -17,6 +17,7 @@ import {
   CMD_STOP,
   CMD_WAYPOINTS,
   MOVE_ATTACK,
+  MOVE_NORMAL,
   MOVE_FORCE,
   ORDER_AI,
   ORDER_ATTACK,
@@ -121,6 +122,16 @@ export class World {
   private readonly thenGuard: Uint8Array;
   private readonly stuck: Int32Array;
   private readonly lastDist: Int32Array;
+  /** Within this distance of its spot, a unit that stops getting closer counts as arrived. */
+  private readonly slack: Int32Array;
+  /** Where the unit was at its last steering update, to notice when it is blocked. */
+  private readonly seenX: Int32Array;
+  private readonly seenY: Int32Array;
+  /** Updates in a row with hardly any movement while trying to drive. */
+  private readonly blocked: Int32Array;
+  /** Updates left of sidestepping to the right after being blocked. */
+  private readonly dodge: Int32Array;
+  /** Stops as [slotX, slotY, groupX, groupY] per stop: drive to the slot, route by the group's spot. */
   private readonly waypoints: (number[] | null)[];
   private readonly wpIndex: Int32Array;
   private readonly wpLoop: Uint8Array;
@@ -185,6 +196,11 @@ export class World {
     this.thenGuard = new Uint8Array(n);
     this.stuck = new Int32Array(n);
     this.lastDist = new Int32Array(n);
+    this.slack = new Int32Array(n).fill(config.orders.stuckRadius);
+    this.seenX = new Int32Array(n);
+    this.seenY = new Int32Array(n);
+    this.blocked = new Int32Array(n);
+    this.dodge = new Int32Array(n);
     this.waypoints = new Array<number[] | null>(n).fill(null);
     this.wpIndex = new Int32Array(n);
     this.wpLoop = new Uint8Array(n);
@@ -611,16 +627,34 @@ export class World {
         }
         break;
       case CMD_SCATTER: {
+        // Each unit drives away from the group's centre, give or take 45 degrees;
+        // a unit at the centre (or alone) picks any direction.
         const dist = this.config.orders.scatterDistance;
+        let cx = 0;
+        let cy = 0;
         for (const u of units) {
-          const a = this.rng.nextInt(A.TURN);
-          const px = this.clampCoord(this.x[u]! + ((A.cos(a) * dist) >> 10));
-          const py = this.clampCoord(this.y[u]! + ((A.sin(a) * dist) >> 10));
+          cx += this.x[u]!;
+          cy += this.y[u]!;
+        }
+        cx = Math.trunc(cx / units.length);
+        cy = Math.trunc(cy / units.length);
+        for (const u of units) {
+          const dx = this.x[u]! - cx;
+          const dy = this.y[u]! - cy;
+          const away = units.length > 1 && (dx !== 0 || dy !== 0);
+          const base = away ? A.atan2(dy, dx) : this.rng.nextInt(A.TURN);
           this.resetOrder(u);
-          if (!this.map.reachable[this.map.cellAt(px, py)]) continue;
-          this.order[u] = ORDER_MOVE;
-          this.destX[u] = px;
-          this.destY[u] = py;
+          // Try a few directions until one lands on open ground.
+          for (let attempt = 0; attempt < 6; attempt++) {
+            const spread = away ? this.rng.nextInt(A.TURN >> 2) - (A.TURN >> 3) : 0;
+            const a = A.wrap(base + spread + attempt * (A.TURN / 6));
+            const px = this.clampCoord(this.x[u]! + ((A.cos(a) * dist) >> 10));
+            const py = this.clampCoord(this.y[u]! + ((A.sin(a) * dist) >> 10));
+            if (!this.map.reachable[this.map.cellAt(px, py)]) continue;
+            // Drives straight unless rock is in the way; then it follows a route.
+            this.startLeg(u, px, py, px, py, MOVE_NORMAL);
+            break;
+          }
         }
         break;
       }
@@ -665,20 +699,27 @@ export class World {
         if (spots.length === 0) return;
         const mode = cmd.mode === MOVE_ATTACK || cmd.mode === MOVE_FORCE ? cmd.mode : 0;
         const loop = cmd.kind === CMD_WAYPOINTS && cmd.loop === 1 && spots.length >= 4 ? 1 : 0;
+        // A crowd can't all reach their exact slots: the bigger the formation, the
+        // farther from its slot a blocked unit may stop and still count as arrived.
+        let cols = 1;
+        while (cols * cols < units.length) cols++;
+        const slack = this.config.orders.stuckRadius + ((cols * this.config.orders.formationSpacing) >> 1);
         units.forEach((u, k) => {
           this.resetOrder(u);
-          // Each unit gets its own slot around every spot, so the group spreads out.
+          // Each unit gets its own slot around every spot, so the group spreads out,
+          // but routes by the group's shared spot, so the whole group shares one route.
           const pts: number[] = [];
           for (let p = 0; p < spots.length; p += 2) {
             const [sx, sy] = this.formationSlot(spots[p]!, spots[p + 1]!, k, units.length);
-            pts.push(sx, sy);
+            pts.push(sx, sy, spots[p]!, spots[p + 1]!);
           }
-          this.waypoints[u] = pts.length > 2 ? pts : null;
+          this.waypoints[u] = pts.length > 4 ? pts : null;
           this.wpIndex[u] = 0;
           this.wpLoop[u] = loop;
           this.wpMode[u] = mode;
           this.thenGuard[u] = cmd.kind === CMD_MOVE && cmd.thenGuard === 1 ? 1 : 0;
-          this.startLeg(u, pts[0]!, pts[1]!, spots[0]!, spots[1]!, mode);
+          this.startLeg(u, pts[0]!, pts[1]!, pts[2]!, pts[3]!, mode);
+          this.slack[u] = slack;
         });
         break;
       }
@@ -694,6 +735,7 @@ export class World {
     this.thenGuard[i] = 0;
     this.stuck[i] = 0;
     this.lastDist[i] = 0;
+    this.slack[i] = this.config.orders.stuckRadius;
     this.waypoints[i] = null;
     this.wpIndex[i] = 0;
     this.wpLoop[i] = 0;
@@ -715,12 +757,11 @@ export class World {
     const pts = this.waypoints[i];
     if (pts) {
       let next = this.wpIndex[i]! + 1;
-      if (next * 2 >= pts.length && this.wpLoop[i]) next = 0;
-      if (next * 2 < pts.length) {
+      if (next * 4 >= pts.length && this.wpLoop[i]) next = 0;
+      if (next * 4 < pts.length) {
         this.wpIndex[i] = next;
-        const px = pts[next * 2]!;
-        const py = pts[next * 2 + 1]!;
-        this.startLeg(i, px, py, px, py, this.wpMode[i]!);
+        const o = next * 4;
+        this.startLeg(i, pts[o]!, pts[o + 1]!, pts[o + 2]!, pts[o + 3]!, this.wpMode[i]!);
         return;
       }
     }
@@ -919,7 +960,7 @@ export class World {
         }
         // Inside the stuck radius, a unit that stops getting closer has arrived
         // as near as the crowd allows.
-        if (d <= orders.stuckRadius) {
+        if (d <= this.slack[i]!) {
           this.stuck[i] = d >= this.lastDist[i]! - 8 ? this.stuck[i]! + 1 : 0;
           if (this.stuck[i]! > orders.stuckTicks) {
             this.onArrive(i);
@@ -967,11 +1008,31 @@ export class World {
     const y = this.y[i]!;
     let tx = px;
     let ty = py;
-    if (goalCell >= 0 && F.distance(x, y, px, py) > this.config.orders.directSteerDistance) {
-      const field = this.fieldFor(goalCell);
+    // Straight at the spot only when it is near and no rock is in the way.
+    const far = F.distance(x, y, px, py) > this.config.orders.directSteerDistance;
+    const clear = goalCell >= 0 ? this.clearLine(x, y, px, py) : true;
+    if (goalCell >= 0 && (far || !clear)) {
+      let field = this.fieldFor(goalCell);
       if (!field) return 0; // wait a moment for the route
       const cell = this.map.cellAt(x, y);
-      const d = field.dir[cell]!;
+      let d = field.dir[cell]!;
+      // At the group's spot but with rock between it and its own slot: route to the slot.
+      const slotCell = this.map.cellAt(px, py);
+      // At the group's spot, the group's route has done its job: from here on, drive
+      // straight to the unit's own slot, or route to it if rock is in the way.
+      // (Switching back would make the unit circle the group's spot.)
+      if ((d === DIR_GOAL || d === DIR_NONE) && slotCell !== goalCell) {
+        const own = this.goal[i] === goalCell;
+        if (clear) {
+          if (own) this.goal[i] = -1;
+          d = DIR_GOAL;
+        } else {
+          field = this.fieldFor(slotCell);
+          if (!field) return 0;
+          d = field.dir[cell]!;
+          if (own) this.goal[i] = slotCell;
+        }
+      }
       if (d !== DIR_GOAL && d !== DIR_NONE) {
         const cx = cell % size;
         const cy = (cell - cx) / size;
@@ -979,10 +1040,42 @@ export class World {
         ty = (cy + DIR_Y[d]!) * F.ONE + F.HALF;
       }
     }
-    const want = A.atan2(ty - y, tx - x);
+    // Traffic rule: a unit that has hardly moved for a while sidesteps to its right
+    // for a moment. Two units meeting head-on both go right and pass each other.
+    const orders = this.config.orders;
+    const moved = Math.abs(x - this.seenX[i]!) + Math.abs(y - this.seenY[i]!);
+    this.seenX[i] = x;
+    this.seenY[i] = y;
+    if (this.dodge[i]! > 0) {
+      this.dodge[i]!--;
+    } else if (moved < tank.speed >> 2) {
+      this.blocked[i]!++;
+      if (this.blocked[i]! > orders.blockedTicks) {
+        this.blocked[i] = 0;
+        this.dodge[i] = orders.dodgeTicks;
+      }
+    } else {
+      this.blocked[i] = 0;
+    }
+    let want = A.atan2(ty - y, tx - x);
+    // Map y points down the screen, so adding to the angle turns right.
+    if (this.dodge[i]! > 0) want = A.wrap(want + orders.dodgeAngle);
     this.hull[i] = A.turnToward(this.hull[i]!, want, tank.hullTurnRate);
     const off = A.diff(this.hull[i]!, want);
     return off > 512 || off < -512 ? tank.speed >> 2 : tank.speed;
+  }
+
+  /** True when the straight line between two spots crosses no rock (checked every half tile). */
+  private clearLine(x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed): boolean {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const steps = Math.ceil((Math.abs(dx) + Math.abs(dy)) / F.HALF);
+    for (let k = 1; k <= steps; k++) {
+      const sx = x0 + Math.trunc((dx * k) / steps);
+      const sy = y0 + Math.trunc((dy * k) / steps);
+      if (this.map.blocked[this.map.cellAt(sx, sy)]) return false;
+    }
+    return true;
   }
 
   // ---- output -----------------------------------------------------------
@@ -1077,6 +1170,11 @@ export class World {
         mix(this.thenGuard[i]!);
         mix(this.stuck[i]!);
         mix(this.lastDist[i]!);
+        mix(this.slack[i]!);
+        mix(this.blocked[i]!);
+        mix(this.dodge[i]!);
+        mix(this.seenX[i]!);
+        mix(this.seenY[i]!);
         mix(this.wpIndex[i]!);
         mix(this.wpLoop[i]!);
         mix(this.wpMode[i]!);

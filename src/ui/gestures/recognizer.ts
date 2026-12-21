@@ -7,9 +7,12 @@
  * - One finger that lifts before moving `dragThreshold` is a tap.
  *   A second tap within `doubleTapMs` and `doubleTapDistance` is also a double-tap.
  * - One finger that moves `dragThreshold` draws a selection box.
- * - One finger held still for `holdMs` is a hold (deselect or cancel). A ring shows
- *   the progress from `holdRingDelayMs` on.
+ * - One finger held still for `holdMs` fills a ring (shown from `holdRingDelayMs` on);
+ *   lifting it then is a hold (deselect or cancel). Sliding away after the ring fills
+ *   calls the hold off. The hold acts on lifting, not when the ring fills, so there
+ *   is time for a hold-tap.
  * - Hold one finger still, then tap with a second: a hold-tap at the second finger.
+ *   The held finger then no longer holds, but can hold-tap again.
  * - Two or three fingers move the camera. With two, zoom starts only once the gap
  *   changes by `pinchThreshold` from where the fingers landed, and is then measured
  *   from the gap at that moment, so the view never jumps. Three fingers never zoom.
@@ -60,6 +63,8 @@ export type GestureEvent =
   | { kind: 'boxCancel' }
   | { kind: 'holdProgress'; x: number; y: number; progress: number }
   | { kind: 'holdEnd' }
+  /** The ring is full: lifting the finger now gives a hold. */
+  | { kind: 'holdReady'; x: number; y: number }
   | { kind: 'hold'; x: number; y: number }
   | { kind: 'holdTap'; x: number; y: number }
   /** Move the camera: the ground under (x - dx, y - dy) should now sit under (x, y),
@@ -87,7 +92,10 @@ export class GestureRecognizer {
   private fingers = new Map<number, Finger>();
   /** Ids in landing order. */
   private order: number[] = [];
-  private holdFired = false;
+  /** The ring is full: lifting gives a hold. */
+  private armed = false;
+  /** This touch can no longer tap, box or hold (it hold-tapped or slid off a full ring). */
+  private spent = false;
   private ringShown = false;
   private lastTap: { x: number; y: number; t: number } | null = null;
   // Camera tracking.
@@ -123,7 +131,8 @@ export class GestureRecognizer {
     switch (this.state) {
       case 'idle':
         this.state = 'pending';
-        this.holdFired = false;
+        this.armed = false;
+        this.spent = false;
         this.ringShown = false;
         break;
       case 'pending': {
@@ -161,8 +170,13 @@ export class GestureRecognizer {
 
     switch (this.state) {
       case 'pending':
-        if (!this.holdFired && this.moved(f)) {
-          this.hideRing(out);
+        if (this.spent || !this.moved(f)) break;
+        this.hideRing(out);
+        if (this.armed) {
+          // Sliding off a full ring calls the hold off.
+          this.armed = false;
+          this.spent = true;
+        } else {
           this.state = 'box';
           out.push({ kind: 'boxStart', ...this.box(f) });
         }
@@ -196,7 +210,8 @@ export class GestureRecognizer {
     switch (this.state) {
       case 'pending':
         this.hideRing(out);
-        if (!this.holdFired) {
+        if (this.armed) out.push({ kind: 'hold', x: f.sx, y: f.sy });
+        else if (!this.spent) {
           if (this.moved(f)) out.push({ kind: 'boxEnd', ...this.box(f) });
           else this.tap(f.sx, f.sy, p.t, out);
         }
@@ -212,7 +227,8 @@ export class GestureRecognizer {
         } else if (p.t - f.t0 <= this.options.holdTapMaxMs && !this.anyMoved()) {
           out.push({ kind: 'holdTap', x: f.sx, y: f.sy });
           // The held finger stays down and can hold-tap again, but no longer holds.
-          this.holdFired = true;
+          this.armed = false;
+          this.spent = true;
           this.state = 'pending';
         } else {
           this.state = 'ignore';
@@ -255,13 +271,14 @@ export class GestureRecognizer {
   /** Call every frame: runs the hold timer and ring. */
   update(t: number): GestureEvent[] {
     const out: GestureEvent[] = [];
-    if (this.state === 'pending' && !this.holdFired && this.fingers.size === 1) {
+    if (this.state === 'pending' && !this.spent && !this.armed && this.fingers.size === 1) {
       const f = this.first();
       const held = t - f.t0;
       if (held >= this.options.holdMs) {
-        this.holdFired = true;
-        this.hideRing(out);
-        out.push({ kind: 'hold', x: f.sx, y: f.sy });
+        this.armed = true;
+        this.ringShown = true;
+        out.push({ kind: 'holdProgress', x: f.sx, y: f.sy, progress: 1 });
+        out.push({ kind: 'holdReady', x: f.sx, y: f.sy });
       } else if (held >= this.options.holdRingDelayMs) {
         this.ringShown = true;
         out.push({ kind: 'holdProgress', x: f.sx, y: f.sy, progress: held / this.options.holdMs });

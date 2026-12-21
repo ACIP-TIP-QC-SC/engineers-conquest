@@ -154,8 +154,11 @@
     "arriveRadius": 512,
     "stuckRadius": 4096,
     "stuckTicks": 15,
-    "scatterDistance": 3072,
+    "scatterDistance": 6144,
     "formationSpacing": 1843,
-    "directSteerDistance": 10240
+    "directSteerDistance": 10240,
+    "blockedTicks": 10,
+    "dodgeTicks": 15,
+    "dodgeAngle": 1024
   }
 }

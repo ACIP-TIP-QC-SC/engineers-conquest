@@ -74,24 +74,28 @@ describe('one finger', () => {
     expect(s.kinds()).not.toContain('tap');
   });
 
-  it('holding still for 500 ms fills a ring and then holds', () => {
+  it('holding still for 500 ms fills a ring; lifting then holds', () => {
     const s = make();
     s.down(1, 200, 200, 0);
     expect(s.tick(100)).toEqual([]); // no ring flash on a quick tap
     const ring = s.tick(250);
     expect(ring).toEqual([{ kind: 'holdProgress', x: 200, y: 200, progress: 0.5 }]);
-    expect(s.tick(500).map((e) => e.kind)).toEqual(['holdEnd', 'hold']);
-    expect(s.tick(600)).toEqual([]); // fires once
-    expect(s.up(1, 200, 200, 700)).toEqual([]); // no tap after a hold
+    expect(s.tick(500)).toEqual([
+      { kind: 'holdProgress', x: 200, y: 200, progress: 1 },
+      { kind: 'holdReady', x: 200, y: 200 },
+    ]);
+    expect(s.tick(900)).toEqual([]); // the full ring waits for the finger to lift
+    expect(s.up(1, 200, 200, 1000)).toEqual([{ kind: 'holdEnd' }, { kind: 'hold', x: 200, y: 200 }]);
+    expect(s.kinds()).not.toContain('tap');
   });
 
-  it('moving after a hold does nothing', () => {
+  it('sliding away after the ring fills calls the hold off', () => {
     const s = make();
     s.down(1, 200, 200, 0);
     s.tick(500);
-    s.move(1, 300, 300, 600);
+    expect(s.move(1, 300, 300, 600)).toEqual([{ kind: 'holdEnd' }]);
     s.up(1, 300, 300, 650);
-    expect(s.kinds()).toEqual(['hold']);
+    expect(s.kinds().some((k) => orders.has(k) || k === 'boxStart')).toBe(false);
   });
 
   it('lifting before 500 ms hides the ring and taps', () => {
@@ -121,6 +125,17 @@ describe('hold one finger, tap with a second', () => {
     s.tick(800);
     s.up(1, 100, 100, 900);
     expect(s.kinds()).toEqual(['holdProgress', 'holdEnd', 'holdTap']);
+  });
+
+  it('works after the ring has filled, and the hold is then called off', () => {
+    const s = make();
+    s.down(1, 100, 100, 0);
+    s.tick(600); // ring full
+    s.down(2, 400, 300, 900);
+    expect(s.up(2, 400, 300, 1000)).toEqual([{ kind: 'holdTap', x: 400, y: 300 }]);
+    s.tick(1500);
+    s.up(1, 100, 100, 1600);
+    expect(s.kinds().filter((k) => orders.has(k))).toEqual(['holdTap']);
   });
 
   it('can hold-tap several spots with the same held finger', () => {

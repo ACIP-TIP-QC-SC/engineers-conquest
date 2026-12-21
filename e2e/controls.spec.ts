@@ -244,6 +244,39 @@ test('the Menu pauses the battle and Resume carries on', async ({ page }) => {
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick'))).toBeGreaterThan(a);
 });
 
+test('on the Home Screen a black strip sits under the status bar and touches still land', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => {
+    document.documentElement.classList.add('home-screen');
+    window.dispatchEvent(new Event('resize'));
+  });
+  const top = await page.evaluate(() => document.getElementById('game')!.getBoundingClientRect().top);
+  expect(top).toBe(24);
+  await page.waitForTimeout(200); // a frame with the new camera size
+  const t = await ownTank(page);
+  await tap(page, t.x, t.y);
+  await expect.poll(() => ec(page, (e) => e.selection())).toEqual([t.u]);
+});
+
+test('hold one finger and tap a selected tank with a second: only that tank leaves', async ({ page }) => {
+  await ready(page);
+  await finger(page, 'down', 1, 120, 60);
+  await finger(page, 'move', 1, 1150, 740);
+  await finger(page, 'up', 1, 1150, 740);
+  const before = await ec(page, (e) => e.selection());
+  expect(before.length).toBeGreaterThan(2);
+  const u = before[0]!;
+  const p = (await page.evaluate((u) => window.__ec.unitScreen(u), u))!;
+  const spot = await emptySpot(page);
+  await finger(page, 'down', 1, spot.x, spot.y);
+  await page.waitForTimeout(700); // the ring fills; the hold waits for the lift
+  await finger(page, 'down', 2, p[0], p[1]);
+  await finger(page, 'up', 2, p[0], p[1]);
+  await finger(page, 'up', 1, spot.x, spot.y);
+  const after = await ec(page, (e) => e.selection());
+  expect(after).toEqual(before.filter((x) => x !== u));
+});
+
 test('help opens and closes', async ({ page }) => {
   await ready(page);
   await page.getByRole('button', { name: 'Help' }).click();

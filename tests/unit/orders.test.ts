@@ -111,6 +111,50 @@ describe('player orders', () => {
     expect(spread()).toBeGreaterThan(before);
   });
 
+  it('scatter spreads a packed group well apart', () => {
+    const w = quiet(30);
+    const units = mine(w, 16);
+    w.applyCommand({ kind: CMD_MOVE, units, x: T(60), y: T(70) });
+    steps(w, 600);
+    const avg = (): number => {
+      const [cx, cy] = centre(w, units);
+      return units.reduce((s, u) => s + Math.hypot(w.x[u]! / F.ONE - cx, w.y[u]! / F.ONE - cy), 0) / units.length;
+    };
+    const before = avg();
+    w.applyCommand({ kind: CMD_SCATTER, units });
+    steps(w, 150);
+    expect(avg()).toBeGreaterThan(before + 4);
+  });
+
+  it('a large group finishes a queued route without jamming', () => {
+    const w = quiet(80);
+    const units = mine(w, 60);
+    const route = [T(30), T(70), T(64), T(70), T(64), T(40)];
+    w.applyCommand({ kind: CMD_WAYPOINTS, units, points: route });
+    let done = -1;
+    for (let t = 0; t < 4500 && done < 0; t++) {
+      w.step();
+      if (units.every((u) => w.order[u] === ORDER_IDLE)) done = t;
+    }
+    expect(done).toBeGreaterThan(0);
+    const [cx, cy] = centre(w, units);
+    expect(Math.hypot(cx - 64, cy - 40)).toBeLessThan(6);
+  });
+
+  it('a very large group passes rocks on a queued route and every tank finishes', () => {
+    // 150 tanks make a formation 23 tiles wide; several slots sit behind rock.
+    const w = quiet(160);
+    const units = mine(w, 150);
+    const route = [T(20), T(50), T(60), T(20), T(100), T(60), T(60), T(100)];
+    w.applyCommand({ kind: CMD_WAYPOINTS, units, points: route });
+    let done = false;
+    for (let t = 0; t < 6000 && !done; t++) {
+      w.step();
+      done = units.every((u) => w.order[u] === ORDER_IDLE);
+    }
+    expect(done).toBe(true);
+  });
+
   it('follows waypoints and loops a patrol', () => {
     const w = quiet();
     const units = mine(w, 1);
@@ -250,7 +294,7 @@ describe('commands replay exactly', () => {
   });
 
   it('matches the recorded play-mode result', () => {
-    expect(session().world.checksum()).toMatchInlineSnapshot(`4191347273`);
+    expect(session().world.checksum()).toMatchInlineSnapshot(`4019199556`);
   });
 
   it('updates 500 tanks under orders well inside the budget', () => {

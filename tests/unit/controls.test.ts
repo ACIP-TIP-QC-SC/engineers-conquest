@@ -337,11 +337,15 @@ describe('groups', () => {
     expect(s.looked).toEqual([{ x: 2000, y: 500 }]);
   });
 
-  it('dead members are skipped', () => {
+  it('a member that dies leaves the group and is not back when it respawns', () => {
     const s = setup();
     s.c.select([1, 3]);
     s.c.assignGroup(2);
     s.alive.delete(3);
+    s.c.prune();
+    expect(s.c.groupSize(2)).toBe(1);
+    s.alive.add(3); // the same unit number comes back as a fresh tank
+    s.c.prune();
     expect(s.c.groupSize(2)).toBe(1);
     s.c.selectGroup(2);
     expect(s.c.selection).toEqual([1]);

@@ -1,5 +1,10 @@
 :root {
   color-scheme: dark;
+  /*
+   * Black strip under the status bar (clock and battery). iPadOS blurs the
+   * picture there in a Home Screen app, so the battlefield starts below it.
+   */
+  --top-strip: env(safe-area-inset-top, 0px);
   --ink: #e8ecdf;
   --accent: #e0a43a;
   --panel: rgb(20 24 18 / 0.72);
@@ -35,22 +40,36 @@ body {
 
 html.home-screen {
   min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+  /* The iPad status bar is 24 points tall, even when iPadOS reports no inset. */
+  --top-strip: max(env(safe-area-inset-top, 0px), 24px);
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--top-strip);
+  background: #000;
+  pointer-events: none;
 }
 
 #game {
   position: fixed;
-  top: 0;
+  top: var(--top-strip);
   left: 0;
   width: 100vw;
   /* Large viewport height reaches under the iPad Home indicator in a Home Screen app. */
-  height: 100vh;
-  height: 100lvh;
+  height: calc(100vh - var(--top-strip));
+  height: calc(100lvh - var(--top-strip));
   display: block;
 }
 
 #hud {
   position: fixed;
-  top: max(10px, env(safe-area-inset-top));
+  top: calc(var(--top-strip) + 10px);
   right: max(16px, env(safe-area-inset-right));
   padding: 8px 12px;
   border-radius: 10px;
@@ -126,7 +145,8 @@ button:active:not(:disabled) {
 
 #side {
   position: fixed;
-  top: max(10px, env(safe-area-inset-top));
+  z-index: 2;
+  top: calc(var(--top-strip) + 10px);
   bottom: max(10px, env(safe-area-inset-bottom));
   left: max(10px, env(safe-area-inset-left));
   display: flex;
@@ -153,7 +173,7 @@ button:active:not(:disabled) {
 
 #groups {
   position: fixed;
-  top: max(10px, env(safe-area-inset-top));
+  top: calc(var(--top-strip) + 10px);
   left: calc(max(10px, env(safe-area-inset-left)) + 78px);
   display: flex;
   gap: 6px;
@@ -402,7 +422,7 @@ button:active:not(:disabled) {
 #toast {
   position: fixed;
   z-index: 5;
-  top: 12px;
+  top: calc(var(--top-strip) + 12px);
   left: 50%;
   translate: -50% -60px;
   padding: 8px 14px;
