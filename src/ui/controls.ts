@@ -62,6 +62,8 @@ export const GROUP_COUNT = 9;
 export const BUTTON_DOUBLE_MS = 450;
 /** A queued stop this close to the first one closes the loop (patrol). Sub-tiles. */
 export const LOOP_CLOSE_DISTANCE = 2048;
+/** The most units selected at once (the owner's choice, so big groups stay manageable). */
+export const MAX_SELECTION = 60;
 /** Alert messages at most this often (milliseconds). */
 export const ALERT_TOAST_MS = 10_000;
 
@@ -75,6 +77,8 @@ export class Controls {
   private nextCursor = -1;
   private alert: Spot | null = null;
   private lastAlertToast = -1e9;
+  /** The most units selected at once; a test may lower it. */
+  maxSelection = MAX_SELECTION;
   /** Called after anything the buttons show changes. */
   onChange: () => void = () => {};
 
@@ -121,8 +125,31 @@ export class Controls {
     if (changed) this.onChange();
   }
 
+  /**
+   * Selects the player's living units among `units`. Past the limit it keeps the
+   * ones nearest the middle of the lot, so a box or a group stays in one piece.
+   */
   select(units: readonly number[]): void {
-    this.sel = [...new Set(units)].filter((u) => this.host.isMine(u) && this.host.isAlive(u)).sort((a, b) => a - b);
+    let pool = [...new Set(units)].filter((u) => this.host.isMine(u) && this.host.isAlive(u));
+    if (pool.length > this.maxSelection) {
+      const spots = new Map(pool.map((u) => [u, this.host.unitSpot(u)]));
+      let cx = 0;
+      let cy = 0;
+      for (const p of spots.values()) {
+        cx += p.x;
+        cy += p.y;
+      }
+      cx /= pool.length;
+      cy /= pool.length;
+      const far = (u: number) => {
+        const p = spots.get(u)!;
+        return (p.x - cx) ** 2 + (p.y - cy) ** 2;
+      };
+      const total = pool.length;
+      pool = pool.sort((a, b) => far(a) - far(b) || a - b).slice(0, this.maxSelection);
+      this.host.say(`${this.maxSelection} of ${total} units selected (the most at once)`);
+    }
+    this.sel = pool.sort((a, b) => a - b);
     if (this.sel.length === 0) this.clearMode();
     this.onChange();
   }

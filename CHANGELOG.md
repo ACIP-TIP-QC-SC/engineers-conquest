@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3: 60-unit selection limit
+
+- At most 60 units can be selected at once. When a box, Same type, All on screen or
+  a group would take more, the 60 nearest the middle are selected and a message
+  says how many were left out. Groups therefore hold up to 60 units.
+
 ## 0.3.2: formation moves for big groups
 
 - Moves and queued moves keep the group in formation. One leader point follows the
