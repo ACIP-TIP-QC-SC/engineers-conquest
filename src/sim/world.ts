@@ -9,7 +9,7 @@ import { TileMap } from './map';
 import { Rng } from './rng';
 import { Base, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
-import { MAP1, UNITS } from './catalog';
+import { ARMOR_AIR, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, MAPS, MAP1, UNITS, WEAPONS, type MapDef, type Weapon } from './catalog';
 import { BucketGrid } from './spatial';
 import {
   CMD_ATTACK,
@@ -76,21 +76,38 @@ export const EV_FIRED = 1;
 export const EV_DESTROYED = 2;
 /** [EV_ATTACKED, unit, x, y, 0, 0, 0]: one of the player's units was hit (play mode). */
 export const EV_ATTACKED = 3;
+// Events 4 to 10 are the base's (base.ts).
 
 /** The player's team in play mode. */
 export const PLAYER_TEAM = 0;
 
 export type WorldMode = 'stress' | 'play' | 'match';
 
-/** Rules values for a match on Map 1: the stress-test numbers with Map 1's ground. */
-export function matchConfig(base: StressConfig = CONFIG): StressConfig {
+/** How a match starts (match mode). */
+export interface MatchSetup {
+  /** 'base': bases, builders and economy; 'lab': a Battle lab fight between two armies. */
+  kind: 'base' | 'lab';
+  /** Index in the catalog's MAPS. */
+  map: number;
+  /** 1 when the computer side plays: the scripted opponent's waves, or the lab army attacking. */
+  opponent: number;
+  /** Lab only: each side's army as [unit type, count] pairs. */
+  armies: [[number, number][], [number, number][]];
+}
+
+export function defaultSetup(): MatchSetup {
+  return { kind: 'base', map: 0, opponent: 1, armies: [[], []] };
+}
+
+/** Rules values for a match: the stress-test numbers with the map's ground. */
+export function matchConfig(base: StressConfig = CONFIG, map: MapDef = MAP1): StressConfig {
   return {
     ...base,
     map: {
-      tiles: MAP1.tiles,
-      spawns: MAP1.starts,
-      goalArea: [0, 0, MAP1.tiles, MAP1.tiles],
-      rocks: [...MAP1.blocks, ...MAP1.forests],
+      tiles: map.tiles,
+      spawns: map.starts,
+      goalArea: [0, 0, map.tiles, map.tiles],
+      rocks: [...map.blocks, ...map.forests],
     },
   };
 }
@@ -146,9 +163,10 @@ export interface WorldSave {
   moveGroups: (MoveGroup | null)[];
   commandEvents: number[];
   base: BaseSave | null;
+  setup: MatchSetup;
 }
 
-export const SAVE_FORMAT = 1;
+export const SAVE_FORMAT = 2;
 
 /** World fields that saveState handles itself, or that never change or are rebuilt each update. */
 const WORLD_SKIP = new Set([
@@ -168,6 +186,7 @@ const WORLD_SKIP = new Set([
   'squads',
   'moveGroups',
   'commandEvents',
+  'setup',
 ]);
 
 export class World {
@@ -180,6 +199,7 @@ export class World {
   readonly count: number;
   readonly config: StressConfig;
   readonly mode: WorldMode;
+  readonly setup: MatchSetup;
 
   // Per-unit state (structure of arrays).
   readonly x: Int32Array;
@@ -199,6 +219,10 @@ export class World {
   readonly base: Base | null = null;
   private readonly pushX: Int32Array;
   private readonly pushY: Int32Array;
+  /** Each unit's size for pushing apart and for rock, in sub-tiles. */
+  readonly radius: Int32Array;
+  /** Match mode: the enemy unit that last hit each unit, or -1 (an idle unit fires back). */
+  private readonly hitBy: Int32Array;
 
   // Player orders (play mode, team 0). See commands.ts.
   readonly order: Uint8Array;
@@ -242,6 +266,11 @@ export class World {
   private shellX: Int32Array;
   private shellY: Int32Array;
   private shellTarget: Int32Array;
+  /** Match mode: each shell's weapon, side, 1 for force fire, and who fired it (a unit, or -1 - building). */
+  private shellWeapon: Int32Array;
+  private shellTeam: Uint8Array;
+  private shellForce: Uint8Array;
+  private shellSource: Int32Array;
 
   readonly squads: Squad[] = [];
   private readonly fields: FlowFieldCache;
@@ -261,9 +290,11 @@ export class World {
     mode: WorldMode = 'stress',
     config: StressConfig = CONFIG,
     factions: readonly [number, number] = [0, 1],
+    setup: MatchSetup = defaultSetup(),
   ) {
     this.config = config;
     this.mode = mode;
+    this.setup = { ...setup, armies: [[...setup.armies[0]], [...setup.armies[1]]] };
     this.seed = seed;
     this.factions = [factions[0], factions[1]];
     this.rng = new Rng(seed);
@@ -287,11 +318,18 @@ export class World {
     this.utype = new Uint8Array(n);
     this.pushX = new Int32Array(n);
     this.pushY = new Int32Array(n);
-    const shellCap = n + 16;
+    this.radius = new Int32Array(n).fill(config.tank.radius);
+    this.hitBy = new Int32Array(n).fill(-1);
+    // Defenses fire too in a match.
+    const shellCap = n + 16 + (mode === 'match' ? 512 : 0);
     this.shellImpact = new Int32Array(shellCap);
     this.shellX = new Int32Array(shellCap);
     this.shellY = new Int32Array(shellCap);
     this.shellTarget = new Int32Array(shellCap);
+    this.shellWeapon = new Int32Array(shellCap);
+    this.shellTeam = new Uint8Array(shellCap);
+    this.shellForce = new Uint8Array(shellCap);
+    this.shellSource = new Int32Array(shellCap);
     this.order = new Uint8Array(n).fill(ORDER_AI);
     this.destX = new Int32Array(n);
     this.destY = new Int32Array(n);
@@ -323,7 +361,7 @@ export class World {
         this.squadOf[i] = -1;
         this.resetOrder(i);
       }
-      this.base = new Base(this, MAP1, factions);
+      this.base = new Base(this, MAPS[this.setup.map] ?? MAP1, factions, this.setup);
       return;
     }
     if (mode === 'play') {
@@ -373,9 +411,15 @@ export class World {
     if (this.base) this.base.update();
     else this.updateRespawns();
     this.grid.rebuild(this.x, this.y, this.alive, this.count);
-    this.updateCombat();
-    this.updateMovement();
-    this.updateShells();
+    if (this.base) {
+      this.updateCombatMatch();
+      this.updateMovement();
+      this.updateShellsMatch();
+    } else {
+      this.updateCombat();
+      this.updateMovement();
+      this.updateShells();
+    }
     this.tick++;
   }
 
@@ -552,7 +596,6 @@ export class World {
           const dy = this.y[j]! - this.shellY[s]!;
           if (dx * dx + dy * dy <= hit2) this.damage(j);
         }
-        this.base?.shellHit(this.shellX[s]!, this.shellY[s]!, this.config.tank.damage);
       } else if (this.alive[tgt]) {
         const dx = this.x[tgt]! - this.shellX[s]!;
         const dy = this.y[tgt]! - this.shellY[s]!;
@@ -578,6 +621,307 @@ export class World {
     } else if (this.mode !== 'stress' && this.team[tgt] === PLAYER_TEAM) {
       this.emit(EV_ATTACKED, tgt, this.x[tgt]!, this.y[tgt]!, 0, 0, 0);
     }
+  }
+
+
+  // ---- combat in a match (Phase 4) ------------------------------------------
+  //
+  // A target is a number: -1 for none, a unit number below `count`, or
+  // `count + id` for building `id`. Weapons, armor and the damage table come
+  // from data/ (see catalog.ts).
+
+  /** Firing range of unit i: its weapon's in a match, the test tank's otherwise. */
+  rangeOf(i: number): number {
+    const w = this.base ? UNITS[this.utype[i]!]!.weapon : -1;
+    return w >= 0 ? WEAPONS[w]!.range : this.config.tank.range;
+  }
+
+  /** Percent of weapon w's damage that lands on armor class `armor` (0 when it can't hit it at all). */
+  static hitPercent(w: Weapon, armor: number): number {
+    if (armor === ARMOR_AIR ? !w.air : !w.ground) return 0;
+    const p = COMBAT.damagePercent[w.type]![armor]!;
+    return armor === ARMOR_AIR ? Math.trunc((p * w.airPercent) / 100) : p;
+  }
+
+  /** Whether unit j is a living enemy of `team` that weapon w can hurt. */
+  private canHitUnit(j: number, team: number, w: Weapon): boolean {
+    return !!this.alive[j] && this.team[j] !== team && !w.buildingsOnly && World.hitPercent(w, UNITS[this.utype[j]!]!.armor) > 0;
+  }
+
+  private validTarget(i: number, t: number, w: Weapon): boolean {
+    if (t < 0) return false;
+    if (t < this.count) return this.canHitUnit(t, this.team[i]!, w);
+    return this.base!.targetable(t - this.count, this.team[i]!) && World.hitPercent(w, ARMOR_STRUCTURE) > 0;
+  }
+
+  /** The spot unit i aims at for target t: a unit's centre, or the nearest point of a building. */
+  private aimPoint(i: number, t: number): [Fixed, Fixed] {
+    if (t < this.count) return [this.x[t]!, this.y[t]!];
+    return this.base!.nearestPoint(t - this.count, this.x[i]!, this.y[i]!);
+  }
+
+  /** Distance from (x, y) to target t (to the nearest point of a building). */
+  private targetDistance(x: Fixed, y: Fixed, t: number): number {
+    if (t < this.count) return F.distance(x, y, this.x[t]!, this.y[t]!);
+    const [px, py] = this.base!.nearestPoint(t - this.count, x, y);
+    return F.distance(x, y, px, py);
+  }
+
+  /**
+   * Nearest unit within `radius` of (x, y) that an enemy of `team` with weapon
+   * w can hurt, or -1 (nearest first, lowest number on a tie).
+   */
+  nearestEnemyAt(team: number, x: Fixed, y: Fixed, radius: number, w: Weapon): number {
+    const r2 = radius * radius;
+    const reach = Math.ceil(radius / (this.grid.bucketTiles * F.ONE));
+    const { start, items, side } = this.grid;
+    const bx = this.grid.bucketCoord(x);
+    const by = this.grid.bucketCoord(y);
+    let best = r2 + 1;
+    let found = -1;
+    for (let gy = Math.max(0, by - reach); gy <= Math.min(side - 1, by + reach); gy++) {
+      for (let gx = Math.max(0, bx - reach); gx <= Math.min(side - 1, bx + reach); gx++) {
+        const b = gy * side + gx;
+        for (let k = start[b]!; k < start[b + 1]!; k++) {
+          const j = items[k]!;
+          if (!this.canHitUnit(j, team, w)) continue;
+          const dx = this.x[j]! - x;
+          const dy = this.y[j]! - y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < best || (d2 === best && j < found)) {
+            best = d2;
+            found = j;
+          }
+        }
+      }
+    }
+    return found;
+  }
+
+  private updateCombatMatch(): void {
+    for (let i = 0; i < this.count; i++) {
+      if (!this.alive[i]) continue;
+      const w = UNITS[this.utype[i]!]!.weapon;
+      if (w >= 0) this.combatUnit(i, WEAPONS[w]!);
+    }
+    this.base!.updateDefenses();
+  }
+
+  private combatUnit(i: number, w: Weapon): void {
+    const xi = this.x[i]!;
+    const yi = this.y[i]!;
+    const o = this.order[i]!;
+    let tgt = this.target[i]!;
+    let ground = false;
+    if (o === ORDER_FORCE_MOVE || o === ORDER_BUILD || o === ORDER_HARVEST) {
+      tgt = -1;
+    } else if (o === ORDER_ATTACK) {
+      const t = this.orderTarget[i]!;
+      if (this.validTarget(i, t, w)) {
+        tgt = t;
+      } else {
+        this.resetOrder(i);
+        tgt = -1;
+      }
+    } else if (o === ORDER_FORCE_FIRE) {
+      tgt = -1;
+      ground = true;
+    } else {
+      // Fire back: an idle unit hit by an enemy it can't reach guards its spot, which lets it chase.
+      const by = this.hitBy[i]!;
+      if (o === ORDER_IDLE && tgt < 0 && by >= 0 && this.canHitUnit(by, this.team[i]!, w)) {
+        this.guardSpot(i, xi, yi);
+        tgt = by;
+      }
+      this.hitBy[i] = -1;
+      // Fire at what comes near. Guards chase enemy units further, but only around the spot they guard.
+      const guard = this.order[i] === ORDER_GUARD;
+      const radius = guard ? Math.max(this.config.orders.guardRadius, w.range) : w.range;
+      if (guard && this.anchorUnit[i]! >= 0 && this.alive[this.anchorUnit[i]!]) {
+        this.anchorX[i] = this.x[this.anchorUnit[i]!]!;
+        this.anchorY[i] = this.y[this.anchorUnit[i]!]!;
+      }
+      const cx = guard ? this.anchorX[i]! : xi;
+      const cy = guard ? this.anchorY[i]! : yi;
+      if (tgt >= 0) {
+        const keep =
+          this.validTarget(i, tgt, w) &&
+          (tgt < this.count ? this.targetDistance(cx, cy, tgt) <= radius : this.targetDistance(xi, yi, tgt) <= w.range);
+        if (!keep) tgt = -1;
+      }
+      if (tgt < 0 && (i + this.tick) % COMBAT.targetScanTicks === 0) {
+        tgt = this.nearestEnemyAt(this.team[i]!, cx, cy, radius, w);
+        if (tgt < 0 && World.hitPercent(w, ARMOR_STRUCTURE) > 0) {
+          // No unit to fire at: buildings in range. On an attack move (or with charges), any
+          // building; otherwise only defenses, which would fire back.
+          const any = o === ORDER_ATTACK_MOVE || w.buildingsOnly === 1;
+          const id = this.base!.buildingInRange(this.team[i]!, xi, yi, w.range, any);
+          if (id >= 0) tgt = this.count + id;
+        }
+      }
+    }
+    this.target[i] = tgt;
+
+    let ax = this.hull[i]!;
+    let inRange = false;
+    let ex = 0;
+    let ey = 0;
+    if (ground) {
+      ex = this.fireX[i]!;
+      ey = this.fireY[i]!;
+      inRange = F.distance(xi, yi, ex, ey) <= w.range;
+      ax = A.atan2(ey - yi, ex - xi);
+    } else if (tgt >= 0) {
+      [ex, ey] = this.aimPoint(i, tgt);
+      inRange = F.distance(xi, yi, ex, ey) <= w.range;
+      ax = A.atan2(ey - yi, ex - xi);
+    }
+    const type = UNITS[this.utype[i]!]!;
+    this.turret[i] = A.turnToward(this.turret[i]!, ax, type.turn);
+    if (this.reload[i]! > 0) this.reload[i]!--;
+    if (inRange && this.reload[i] === 0) {
+      const off = A.diff(this.turret[i]!, ax);
+      if (off <= COMBAT.aimTolerance && off >= -COMBAT.aimTolerance) {
+        const t = this.turret[i]!;
+        const barrel = type.look === 'infantry' ? this.radius[i]! : this.config.tank.barrelLength;
+        const sx = xi + ((A.cos(t) * barrel) >> 10);
+        const sy = yi + ((A.sin(t) * barrel) >> 10);
+        this.launch(sx, sy, ex, ey, ground ? -1 : tgt, w, this.team[i]!, ground ? 1 : 0, i);
+        this.reload[i] = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
+      }
+    }
+  }
+
+  /**
+   * Fires a shot of weapon w from (sx, sy) at (ex, ey). `tgt` is a target
+   * number, or -1 to hit the spot (force fire). `source` is the unit, or
+   * -1 - id for building `id`. A charge (fuse) lands where it is planted.
+   */
+  launch(sx: Fixed, sy: Fixed, ex: Fixed, ey: Fixed, tgt: number, w: Weapon, team: number, force: number, source: number): void {
+    if (this.shellCount >= this.shellImpact.length) return;
+    const flight = w.fuse > 0 ? w.fuse : Math.max(1, Math.floor((F.distance(sx, sy, ex, ey) + w.speed - 1) / w.speed));
+    const s = this.shellCount++;
+    this.shellImpact[s] = this.tick + flight;
+    this.shellX[s] = ex;
+    this.shellY[s] = ey;
+    this.shellTarget[s] = tgt;
+    this.shellWeapon[s] = w.index;
+    this.shellTeam[s] = team;
+    this.shellForce[s] = force;
+    this.shellSource[s] = source;
+    this.emit(EV_FIRED, source, sx, sy, ex, ey, flight);
+  }
+
+  private updateShellsMatch(): void {
+    const hit2 = COMBAT.hitRadius * COMBAT.hitRadius;
+    let s = 0;
+    while (s < this.shellCount) {
+      if (this.shellImpact[s]! > this.tick) {
+        s++;
+        continue;
+      }
+      const w = WEAPONS[this.shellWeapon[s]!]!;
+      const team = this.shellTeam[s]!;
+      const tgt = this.shellTarget[s]!;
+      const x = this.shellX[s]!;
+      const y = this.shellY[s]!;
+      if (this.shellForce[s]) {
+        // Force fire hits everything at the spot, friend or foe.
+        const r = Math.max(w.splash, COMBAT.hitRadius);
+        for (let j = 0; j < this.count; j++) {
+          if (!this.alive[j]) continue;
+          const dx = this.x[j]! - x;
+          const dy = this.y[j]! - y;
+          if (dx * dx + dy * dy <= r * r) this.hurtUnit(j, w, 100, team);
+        }
+        this.base!.hitAt(x, y, w, team);
+      } else {
+        let direct = -1;
+        if (tgt >= this.count) {
+          this.base!.hurtBuilding(tgt - this.count, w, 100, team);
+        } else if (tgt >= 0 && this.alive[tgt]) {
+          const dx = this.x[tgt]! - x;
+          const dy = this.y[tgt]! - y;
+          if (dx * dx + dy * dy <= hit2) {
+            direct = tgt;
+            this.hurtUnit(tgt, w, 100, team, this.shellSource[s]!);
+          }
+        }
+        if (w.splash > 0) this.splash(x, y, w, team, direct, this.shellSource[s]!);
+      }
+      // Remove by moving the last shell into this slot.
+      const last = --this.shellCount;
+      this.shellImpact[s] = this.shellImpact[last]!;
+      this.shellX[s] = this.shellX[last]!;
+      this.shellY[s] = this.shellY[last]!;
+      this.shellTarget[s] = this.shellTarget[last]!;
+      this.shellWeapon[s] = this.shellWeapon[last]!;
+      this.shellTeam[s] = this.shellTeam[last]!;
+      this.shellForce[s] = this.shellForce[last]!;
+      this.shellSource[s] = this.shellSource[last]!;
+    }
+  }
+
+  /** Enemies of `team` near a hit (except the one hit directly) take part of the damage. */
+  private splash(x: Fixed, y: Fixed, w: Weapon, team: number, skip: number, source: number): void {
+    const r2 = w.splash * w.splash;
+    const reach = Math.ceil(w.splash / (this.grid.bucketTiles * F.ONE));
+    const { start, items, side } = this.grid;
+    const bx = this.grid.bucketCoord(x);
+    const by = this.grid.bucketCoord(y);
+    // Collect first, then hurt in unit order, so the result doesn't depend on bucket order.
+    const hit: number[] = [];
+    for (let gy = Math.max(0, by - reach); gy <= Math.min(side - 1, by + reach); gy++) {
+      for (let gx = Math.max(0, bx - reach); gx <= Math.min(side - 1, bx + reach); gx++) {
+        const b = gy * side + gx;
+        for (let k = start[b]!; k < start[b + 1]!; k++) {
+          const j = items[k]!;
+          if (j === skip || !this.alive[j] || this.team[j] === team) continue;
+          const dx = this.x[j]! - x;
+          const dy = this.y[j]! - y;
+          if (dx * dx + dy * dy <= r2) hit.push(j);
+        }
+      }
+    }
+    hit.sort((a, b) => a - b);
+    for (const j of hit) this.hurtUnit(j, w, COMBAT.splashPercent, team, source);
+  }
+
+  /** Unit j takes `percent` of weapon w's damage, as its armor allows; `by` is the side that fired. */
+  hurtUnit(j: number, w: Weapon, percent: number, by: number, source = -1): void {
+    if (!this.alive[j]) return;
+    if (source >= 0 && this.team[source] !== this.team[j]) this.hitBy[j] = source;
+    const type = UNITS[this.utype[j]!]!;
+    const p = World.hitPercent(w, type.armor);
+    if (p <= 0) return;
+    let dmg = Math.trunc((w.damage * p * percent) / 10000);
+    if (w.type === DMG_BALLISTIC) dmg = Math.trunc((dmg * type.ballisticTaken) / 100);
+    if (dmg < 1) dmg = 1;
+    this.hp[j]! -= dmg;
+    if (this.hp[j]! <= 0) {
+      this.hp[j] = 0;
+      this.alive[j] = 0;
+      this.target[j] = -1;
+      this.emit(EV_DESTROYED, j, this.x[j]!, this.y[j]!, this.utype[j]!, this.team[j]!, 0);
+      this.base!.unitLost(j, by);
+    } else if (this.team[j] === PLAYER_TEAM) {
+      this.emit(EV_ATTACKED, j, this.x[j]!, this.y[j]!, 0, 0, 0);
+    }
+  }
+
+  /** Sends units on an attack move to a spot (the computer's side). Not a player command, so not logged. */
+  attackMove(units: number[], x: Fixed, y: Fixed): void {
+    if (units.length === 0) return;
+    const c = this.snapToReachable(this.clampCoord(x), this.clampCoord(y));
+    if (c) this.startGroup([...units].sort((a, b) => a - b), c, MOVE_ATTACK, 0, 0);
+  }
+
+  /** Unit u guards the spot (x, y). */
+  guardSpot(u: number, x: Fixed, y: Fixed): void {
+    this.resetOrder(u);
+    this.order[u] = ORDER_GUARD;
+    this.anchorX[u] = x;
+    this.anchorY[u] = y;
   }
 
   // ---- movement ---------------------------------------------------------
@@ -627,7 +971,7 @@ export class World {
       const h = this.hull[i]!;
       x += ((A.cos(h) * speed) >> 10) + this.pushX[i]!;
       y += ((A.sin(h) * speed) >> 10) + this.pushY[i]!;
-      this.resolveRocks(x, y, tank.radius);
+      this.resolveRocks(x, y, this.radius[i]!);
       this.x[i] = this.outX;
       this.y[i] = this.outY;
     }
@@ -635,9 +979,8 @@ export class World {
 
   private computeSeparation(): void {
     const tank = this.config.tank;
-    const minSep = tank.radius * 2;
-    const minSep2 = minSep * minSep;
     const maxPush = tank.speed;
+    const rad = this.radius;
     const { start, items, side } = this.grid;
     for (let i = 0; i < this.count; i++) {
       this.pushX[i] = 0;
@@ -645,6 +988,7 @@ export class World {
       if (!this.alive[i]) continue;
       const xi = this.x[i]!;
       const yi = this.y[i]!;
+      const ri = rad[i]!;
       const bx = this.grid.bucketCoord(xi);
       const by = this.grid.bucketCoord(yi);
       let px = 0;
@@ -658,7 +1002,8 @@ export class World {
             const dx = xi - this.x[j]!;
             const dy = yi - this.y[j]!;
             const d2 = dx * dx + dy * dy;
-            if (d2 >= minSep2) continue;
+            const minSep = ri + rad[j]!;
+            if (d2 >= minSep * minSep) continue;
             const d = F.isqrt(d2);
             const push = (minSep - d) >> 1;
             if (d === 0) {
@@ -801,6 +1146,18 @@ export class World {
         break;
       }
       case CMD_ATTACK: {
+        if (this.base && cmd.building !== undefined) {
+          // Attack a building: armed units only.
+          const id = cmd.building;
+          if (!Number.isInteger(id) || !this.base.targetable(id, this.team[units[0]!]!)) return;
+          for (const u of units) {
+            if (UNITS[this.utype[u]!]!.weapon < 0) continue;
+            this.resetOrder(u);
+            this.order[u] = ORDER_ATTACK;
+            this.orderTarget[u] = this.count + id;
+          }
+          break;
+        }
         const t = cmd.target ?? -1;
         if (!Number.isInteger(t) || t < 0 || t >= this.count || !this.alive[t]) return;
         for (const u of units) {
@@ -812,7 +1169,7 @@ export class World {
             this.anchorUnit[u] = t;
             this.anchorX[u] = this.x[t]!;
             this.anchorY[u] = this.y[t]!;
-          } else {
+          } else if (!this.base || UNITS[this.utype[u]!]!.weapon >= 0) {
             this.order[u] = ORDER_ATTACK;
             this.orderTarget[u] = t;
           }
@@ -859,6 +1216,8 @@ export class World {
       this.turret[i] = 0;
       this.utype[i] = type;
       this.hp[i] = UNITS[type]!.hp;
+      this.radius[i] = UNITS[type]!.radius;
+      this.hitBy[i] = -1;
       this.alive[i] = 1;
       this.team[i] = team;
       this.squadOf[i] = -1;
@@ -911,14 +1270,16 @@ export class World {
       moveGroups: this.moveGroups.map((g) => (g ? { ...g, members: [...g.members], stops: [...g.stops] } : null)),
       commandEvents: [...this.commandEvents],
       base: this.base ? this.base.saveState() : null,
+      setup: { ...this.setup, armies: [[...this.setup.armies[0]], [...this.setup.armies[1]]] },
     };
   }
 
   /** A world that carries on from a save. Throws if the save does not fit. */
   static fromSave(save: WorldSave): World {
     if (save.format !== SAVE_FORMAT) throw new Error(`save format ${save.format} is not ${SAVE_FORMAT}`);
-    const config = save.mode === 'match' ? matchConfig() : CONFIG;
-    const w = new World(save.seed, save.count, save.mode, config, save.factions);
+    const map = MAPS[save.setup.map] ?? MAP1;
+    const config = save.mode === 'match' ? matchConfig(CONFIG, map) : CONFIG;
+    const w = new World(save.seed, save.count, save.mode, config, save.factions, save.setup);
     w.loadState(save);
     return w;
   }
@@ -1208,7 +1569,7 @@ export class World {
   }
 
   /** Keeps a position on the map, a tank's radius from the edge. */
-  private clampCoord(v: number): Fixed {
+  clampCoord(v: number): Fixed {
     const r = this.config.tank.radius;
     const limit = F.fromInt(this.map.size) - r;
     const w = Math.trunc(v);
@@ -1216,7 +1577,7 @@ export class World {
   }
 
   /** The spot itself if it is on reachable ground, else the centre of the nearest reachable tile. */
-  private snapToReachable(x: Fixed, y: Fixed): [Fixed, Fixed] | null {
+  snapToReachable(x: Fixed, y: Fixed): [Fixed, Fixed] | null {
     if (this.map.reachable[this.map.cellAt(x, y)]) return [x, y];
     const size = this.map.size;
     const tx = x >> F.FRACTION_BITS;
@@ -1364,7 +1725,7 @@ export class World {
     const o = this.order[i]!;
     const x = this.x[i]!;
     const y = this.y[i]!;
-    const near = (tank.range * 7) >> 3; // close enough to fire with a margin
+    const near = (this.rangeOf(i) * 7) >> 3; // close enough to fire with a margin
     switch (o) {
       case ORDER_MOVE:
       case ORDER_ATTACK_MOVE:
@@ -1393,6 +1754,7 @@ export class World {
       }
       case ORDER_GUARD: {
         const tgt = this.target[i]!;
+        if (tgt >= this.count) return 0; // firing at a building in range
         if (tgt >= 0) {
           if (F.distance(x, y, this.x[tgt]!, this.y[tgt]!) <= near) return 0;
           return this.driveToward(i, this.x[tgt]!, this.y[tgt]!, -1);
@@ -1403,6 +1765,13 @@ export class World {
       }
       case ORDER_ATTACK: {
         const t = this.orderTarget[i]!;
+        if (t >= this.count && this.base) {
+          const id = t - this.count;
+          const [px, py] = this.base.nearestPoint(id, x, y);
+          if (F.distance(x, y, px, py) <= near) return 0;
+          const [bx, by, cell] = this.base.besideCell(id, x, y);
+          return this.driveToward(i, bx, by, cell);
+        }
         if (t < 0 || !this.alive[t]) return 0;
         if (F.distance(x, y, this.x[t]!, this.y[t]!) <= near) return 0;
         return this.driveToward(i, this.x[t]!, this.y[t]!, this.map.cellAt(this.x[t]!, this.y[t]!));
@@ -1625,7 +1994,17 @@ export class World {
       }
     }
     if (this.base) {
-      for (let i = 0; i < this.count; i++) mix(this.utype[i]!);
+      for (let i = 0; i < this.count; i++) {
+        mix(this.utype[i]!);
+        mix(this.radius[i]!);
+        mix(this.hitBy[i]!);
+      }
+      for (let s = 0; s < this.shellCount; s++) {
+        mix(this.shellWeapon[s]!);
+        mix(this.shellTeam[s]!);
+        mix(this.shellForce[s]!);
+        mix(this.shellSource[s]!);
+      }
       this.base.mixInto(mix);
     }
     return h >>> 0;

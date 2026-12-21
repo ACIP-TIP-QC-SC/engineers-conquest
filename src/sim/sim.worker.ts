@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
-import { EVENT_STRIDE, UNIT_STRIDE, World, matchConfig } from './world';
-import { ECONOMY } from './catalog';
+import { EVENT_STRIDE, UNIT_STRIDE, World, defaultSetup, matchConfig } from './world';
+import { CONFIG } from './config';
+import { ECONOMY, MAP1, MAPS } from './catalog';
 import { TICK_MS } from './protocol';
 import type { FromWorker, ToWorker } from './protocol';
 import type { Command } from './commands';
@@ -25,10 +26,13 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
   const msg = event.data;
   switch (msg.type) {
     case 'start':
-      world =
-        msg.mode === 'match'
-          ? new World(msg.seed, ECONOMY.unitCap, 'match', matchConfig(), msg.factions ?? [0, 1])
-          : new World(msg.seed, msg.unitCount, msg.mode);
+      if (msg.mode === 'match') {
+        const setup = msg.setup ?? defaultSetup();
+        const config = matchConfig(CONFIG, MAPS[setup.map] ?? MAP1);
+        world = new World(msg.seed, ECONOMY.unitCap, 'match', config, msg.factions ?? [0, 1], setup);
+      } else {
+        world = new World(msg.seed, msg.unitCount, msg.mode);
+      }
       run++;
       pending = [];
       paused = false;
@@ -98,6 +102,7 @@ function tick(): void {
     message.buildings = world.base.writeBuildings();
     message.players = world.base.writePlayers();
     message.fields = world.base.writeFields();
+    message.winner = world.base.winner;
     transfer.push(message.buildings.buffer, message.players.buffer, message.fields.buffer);
   }
   // Transfer the buffers instead of copying them.

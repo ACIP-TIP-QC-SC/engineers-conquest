@@ -1,6 +1,6 @@
 /** Messages between the screen (main thread) and the game rules (worker). */
 import type { Command } from './commands';
-import type { WorldMode, WorldSave } from './world';
+import type { MatchSetup, WorldMode, WorldSave } from './world';
 
 export interface StartMessage {
   type: 'start';
@@ -10,6 +10,8 @@ export interface StartMessage {
   mode: WorldMode;
   /** For 'match': the player's faction, then the opponent's. */
   factions?: [number, number];
+  /** For 'match': a base match or a Battle lab fight, the map and the computer side (default: a base match on Map 1). */
+  setup?: MatchSetup;
 }
 
 /** Player orders, applied at the start of the next rules update. */
@@ -59,6 +61,8 @@ export interface SnapshotMessage {
   buildings?: Int32Array;
   players?: Int32Array;
   fields?: Int32Array;
+  /** Match mode: -1 while the match goes on, then the winning side, or 2 for a draw. */
+  winner?: number;
 }
 
 export interface SavedMessage {

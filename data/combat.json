@@ -1,0 +1,29 @@
+{
+  "_units": "Whole numbers only. damagePercent[damage type][armor class] is how much of a weapon's damage lands. Ranges, splash and shot speeds are sub-tiles (1,024 per tile); reloads and fuses are rules updates (15 per second).",
+  "damageTypes": ["ballistic", "explosive", "electric", "chemical", "flak"],
+  "armorClasses": ["infantry", "light", "heavy", "structure", "air"],
+  "damagePercent": [
+    [100, 75, 40, 30, 75],
+    [60, 100, 110, 125, 0],
+    [80, 125, 125, 60, 100],
+    [150, 60, 40, 50, 25],
+    [25, 25, 10, 0, 150]
+  ],
+  "splashPercent": 50,
+  "hitRadius": 700,
+  "aimTolerance": 64,
+  "targetScanTicks": 4,
+  "playerUnitCap": 250,
+  "opponent": {
+    "firstWaveTicks": 3600,
+    "waveTicks": 2700,
+    "waveBase": 4,
+    "waveGrowth": 4,
+    "gatherTiles": 9
+  },
+  "lab": {
+    "maxPerSide": 250,
+    "startGapTiles": 26,
+    "attackDelayTicks": 30
+  }
+}

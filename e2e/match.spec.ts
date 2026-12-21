@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** Phase 3 base building: a match starts by default. */
+/** Base building: a match starts by default. */
 
 interface Ec {
   worldMode(): string;
@@ -146,7 +146,7 @@ async function tapBuilding(page: Page, id: string): Promise<number> {
   return b[0];
 }
 
-test('tap a barracks: queue builders, set the rally point, then sell it', async ({ page }) => {
+test('tap a barracks: queue Hardhats, set the rally point, then sell it', async ({ page }) => {
   test.setTimeout(90_000);
   await ready(page);
   await placeAndWait(page, 'generatorYard');
@@ -155,8 +155,8 @@ test('tap a barracks: queue builders, set the rally point, then sell it', async 
   await expect(page.locator('#bpanel')).toBeVisible();
   await expect(page.locator('#bp-name')).toHaveText('Worker Camp');
   expect(await ec3(page, (e) => e.selectedBuilding())).toBe(camp);
-  await page.locator('#bp-units [data-unit="surveyor"]').click();
-  await page.locator('#bp-units [data-unit="surveyor"]').click();
+  await page.locator('#bp-units [data-unit="hardhat"]').click();
+  await page.locator('#bp-units [data-unit="hardhat"]').click();
   await expect(page.locator('#bp-queue button:not([disabled])')).toHaveCount(2);
   // Take the second off again.
   await page.locator('#bp-queue button').nth(1).click();
@@ -165,8 +165,8 @@ test('tap a barracks: queue builders, set the rally point, then sell it', async 
   const [gx, gy] = await ec(page, (e) => e.tileScreen(16, 112));
   await tapAt(page, gx, gy);
   await expect.poll(() => ec3(page, (e) => e.rally(e.selectedBuilding())[0])).toBeGreaterThan(16 * 1024);
-  await expect.poll(() => ec3(page, (e) => e.unitRoles().builder ?? 0), { timeout: 20_000 }).toBe(2);
-  await expect(page.locator('#toast')).toContainText('Surveyor ready');
+  await expect.poll(() => ec3(page, (e) => e.unitRoles().tank ?? 0), { timeout: 30_000 }).toBe(1);
+  await expect(page.locator('#toast')).toContainText('Hardhat ready');
   // Sell: the first tap asks, the second sells for half the price.
   const before = await ec(page, (e) => e.scrap());
   await page.locator('#bp-sell').click();
@@ -183,7 +183,8 @@ test('the Units tab says what each unit needs; the HQ trains builders from the s
   await page.locator('#production-btn').click();
   await page.getByRole('tab', { name: 'Units' }).click();
   await expect(page.locator('[data-unit="dumpHauler"]')).toContainText('Needs Heavy Equipment Depot');
-  await expect(page.locator('[data-unit="testTank"]')).toHaveClass(/locked/);
+  await expect(page.locator('[data-unit="testTank"]')).toHaveCount(0);
+  await expect(page.locator('[data-unit="hardhat"]')).toContainText('Needs Worker Camp');
   await expect(page.locator('[data-unit="surveyor"]')).not.toHaveClass(/locked/);
   await page.locator('[data-unit="surveyor"]').click();
   await expect(page.locator('[data-unit="surveyor"]')).toContainText('1 queued');

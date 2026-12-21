@@ -7,21 +7,308 @@
   "buildRatePercent": 125,
   "formwork": 1,
   "units": [
-    { "id": "surveyor", "name": "Surveyor", "role": "builder", "cost": 330, "hp": 120, "speed": 150, "repairPercent": 150 },
-    { "id": "dumpHauler", "name": "Dump Hauler", "role": "harvester", "cost": 1550, "hp": 600, "speed": 150, "load": 600 }
+    {
+      "id": "surveyor",
+      "name": "Surveyor",
+      "role": "builder",
+      "cost": 330,
+      "hp": 120,
+      "speed": 150,
+      "repairPercent": 150,
+      "armor": "infantry",
+      "look": "infantry",
+      "radius": 240
+    },
+    {
+      "id": "dumpHauler",
+      "name": "Dump Hauler",
+      "role": "harvester",
+      "cost": 1550,
+      "hp": 600,
+      "speed": 150,
+      "load": 600,
+      "armor": "heavy",
+      "look": "harvester",
+      "radius": 820
+    },
+    {
+      "id": "hardhat",
+      "name": "Hardhat",
+      "role": "tank",
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 130,
+      "hp": 125,
+      "speed": 120,
+      "radius": 240,
+      "turn": 512,
+      "weapon": {
+        "type": "ballistic",
+        "damage": 12,
+        "range": 5120,
+        "reload": 15,
+        "speed": 4096
+      }
+    },
+    {
+      "id": "demolitionCrew",
+      "name": "Demolition Crew",
+      "role": "tank",
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 440,
+      "hp": 140,
+      "speed": 140,
+      "radius": 240,
+      "turn": 512,
+      "weapon": {
+        "type": "explosive",
+        "damage": 600,
+        "range": 1024,
+        "reload": 90,
+        "speed": 0,
+        "buildingsOnly": 1,
+        "fuse": 75
+      }
+    },
+    {
+      "id": "compactor",
+      "name": "Compactor",
+      "role": "tank",
+      "look": "tank",
+      "armor": "heavy",
+      "cost": 1200,
+      "hp": 1200,
+      "speed": 170,
+      "radius": 820,
+      "turn": 128,
+      "weapon": {
+        "type": "explosive",
+        "damage": 110,
+        "range": 7168,
+        "reload": 42,
+        "speed": 1536,
+        "splash": 512
+      }
+    }
   ],
   "buildings": [
-    { "id": "siteOffice", "name": "Site Office", "role": "hq", "size": [4, 4], "cost": 0, "power": 0, "hp": 3900, "tier": 1, "requires": [], "trains": ["surveyor"] },
-    { "id": "generatorYard", "name": "Generator Yard", "role": "power", "size": [2, 2], "cost": 480, "power": 100, "hp": 975, "tier": 1, "requires": [] },
-    { "id": "batchingPlant", "name": "Batching Plant", "role": "refinery", "size": [3, 3], "cost": 1440, "power": -20, "hp": 1560, "tier": 1, "requires": ["generatorYard"] },
-    { "id": "quarryPit", "name": "Quarry Pit", "role": "quarry", "size": [3, 3], "cost": 800, "power": -10, "hp": 1040, "tier": 1, "requires": ["batchingPlant"], "max": 3 },
-    { "id": "workerCamp", "name": "Worker Camp", "role": "barracks", "size": [3, 2], "cost": 320, "power": -10, "hp": 1040, "tier": 1, "requires": ["generatorYard"], "trains": ["surveyor"] },
-    { "id": "heavyEquipmentDepot", "name": "Heavy Equipment Depot", "role": "factory", "size": [4, 3], "cost": 1440, "power": -25, "hp": 1950, "tier": 1, "requires": ["batchingPlant"], "trains": ["dumpHauler", "testTank"] },
-    { "id": "surveyTower", "name": "Survey Tower", "role": "radar", "size": [2, 2], "cost": 640, "power": -40, "hp": 1040, "tier": 1, "requires": ["batchingPlant"] },
-    { "id": "pillbox", "name": "Pillbox", "role": "defense", "size": [2, 2], "cost": 400, "power": 0, "hp": 1170, "tier": 1, "requires": ["workerCamp"] },
-    { "id": "flakNest", "name": "Flak Nest", "role": "defense", "size": [2, 2], "cost": 560, "power": -20, "hp": 910, "tier": 1, "requires": ["workerCamp"] },
-    { "id": "concreteWall", "name": "Concrete Wall", "role": "wall", "size": [1, 1], "cost": 24, "power": 0, "hp": 390, "tier": 1, "requires": ["generatorYard"] },
-    { "id": "materialsTestingLab", "name": "Materials Testing Lab", "role": "lab", "size": [3, 3], "cost": 1200, "power": -50, "hp": 1560, "tier": 2, "requires": ["heavyEquipmentDepot", "surveyTower"] },
-    { "id": "structuralResearchCenter", "name": "Structural Research Center", "role": "lab", "size": [3, 3], "cost": 1600, "power": -100, "hp": 1560, "tier": 3, "requires": ["materialsTestingLab"] }
+    {
+      "id": "siteOffice",
+      "name": "Site Office",
+      "role": "hq",
+      "size": [
+        4,
+        4
+      ],
+      "cost": 0,
+      "power": 0,
+      "hp": 3900,
+      "tier": 1,
+      "requires": [],
+      "trains": [
+        "surveyor"
+      ]
+    },
+    {
+      "id": "generatorYard",
+      "name": "Generator Yard",
+      "role": "power",
+      "size": [
+        2,
+        2
+      ],
+      "cost": 480,
+      "power": 100,
+      "hp": 975,
+      "tier": 1,
+      "requires": []
+    },
+    {
+      "id": "batchingPlant",
+      "name": "Batching Plant",
+      "role": "refinery",
+      "size": [
+        3,
+        3
+      ],
+      "cost": 1440,
+      "power": -20,
+      "hp": 1560,
+      "tier": 1,
+      "requires": [
+        "generatorYard"
+      ]
+    },
+    {
+      "id": "quarryPit",
+      "name": "Quarry Pit",
+      "role": "quarry",
+      "size": [
+        3,
+        3
+      ],
+      "cost": 800,
+      "power": -10,
+      "hp": 1040,
+      "tier": 1,
+      "requires": [
+        "batchingPlant"
+      ],
+      "max": 3
+    },
+    {
+      "id": "workerCamp",
+      "name": "Worker Camp",
+      "role": "barracks",
+      "size": [
+        3,
+        2
+      ],
+      "cost": 320,
+      "power": -10,
+      "hp": 1040,
+      "tier": 1,
+      "requires": [
+        "generatorYard"
+      ],
+      "trains": [
+        "hardhat",
+        "demolitionCrew"
+      ]
+    },
+    {
+      "id": "heavyEquipmentDepot",
+      "name": "Heavy Equipment Depot",
+      "role": "factory",
+      "size": [
+        4,
+        3
+      ],
+      "cost": 1440,
+      "power": -25,
+      "hp": 1950,
+      "tier": 1,
+      "requires": [
+        "batchingPlant"
+      ],
+      "trains": [
+        "dumpHauler",
+        "compactor"
+      ]
+    },
+    {
+      "id": "surveyTower",
+      "name": "Survey Tower",
+      "role": "radar",
+      "size": [
+        2,
+        2
+      ],
+      "cost": 640,
+      "power": -40,
+      "hp": 1040,
+      "tier": 1,
+      "requires": [
+        "batchingPlant"
+      ]
+    },
+    {
+      "id": "pillbox",
+      "name": "Pillbox",
+      "role": "defense",
+      "size": [
+        2,
+        2
+      ],
+      "cost": 400,
+      "power": 0,
+      "hp": 1170,
+      "tier": 1,
+      "requires": [
+        "workerCamp"
+      ],
+      "weapon": {
+        "type": "ballistic",
+        "damage": 18,
+        "range": 7168,
+        "reload": 10,
+        "speed": 4096
+      }
+    },
+    {
+      "id": "flakNest",
+      "name": "Flak Nest",
+      "role": "defense",
+      "size": [
+        2,
+        2
+      ],
+      "cost": 560,
+      "power": -20,
+      "hp": 910,
+      "tier": 1,
+      "requires": [
+        "workerCamp"
+      ],
+      "weapon": {
+        "type": "flak",
+        "damage": 30,
+        "range": 9216,
+        "reload": 15,
+        "speed": 3072,
+        "ground": 0,
+        "air": 1
+      }
+    },
+    {
+      "id": "concreteWall",
+      "name": "Concrete Wall",
+      "role": "wall",
+      "size": [
+        1,
+        1
+      ],
+      "cost": 24,
+      "power": 0,
+      "hp": 390,
+      "tier": 1,
+      "requires": [
+        "generatorYard"
+      ]
+    },
+    {
+      "id": "materialsTestingLab",
+      "name": "Materials Testing Lab",
+      "role": "lab",
+      "size": [
+        3,
+        3
+      ],
+      "cost": 1200,
+      "power": -50,
+      "hp": 1560,
+      "tier": 2,
+      "requires": [
+        "heavyEquipmentDepot",
+        "surveyTower"
+      ]
+    },
+    {
+      "id": "structuralResearchCenter",
+      "name": "Structural Research Center",
+      "role": "lab",
+      "size": [
+        3,
+        3
+      ],
+      "cost": 1600,
+      "power": -100,
+      "hp": 1560,
+      "tier": 3,
+      "requires": [
+        "materialsTestingLab"
+      ]
+    }
   ]
 }

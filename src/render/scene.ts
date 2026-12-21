@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
-import { BUILDINGS, FACTIONS, MAP1, UNITS, type BuildingRole } from '../sim/catalog';
+import { BUILDINGS, FACTIONS, MAP1, UNITS, WEAPONS, type BuildingRole, type MapDef } from '../sim/catalog';
 import {
+  BS_AIM,
+  BS_HP,
   BS_OWNER,
   BS_PROGRESS,
   BS_STATE,
@@ -10,6 +12,7 @@ import {
   BS_TYPE,
   BS_WORKING,
   BUILDING_STRIDE,
+  EV_BUILDING_LOST,
   FIELD_STRIDE,
 } from '../sim/base';
 import { B_DONE, B_PLANNED, B_RISING } from '../sim/placement';
@@ -29,6 +32,7 @@ import {
   UNIT_STRIDE,
 } from '../sim/world';
 import { TICK_MS } from '../sim/protocol';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CameraRig } from './camera-rig';
 
 /**
@@ -140,6 +144,8 @@ interface Burst {
   y: number;
   z: number;
   start: number;
+  /** Scale of the burst (1 for a tank). */
+  size?: number;
 }
 
 export interface SceneStats {
@@ -193,6 +199,17 @@ export class BattleScene {
   private readonly tmp = new THREE.Matrix4();
   private readonly quat = new THREE.Quaternion();
   private mapGroup = new THREE.Group();
+  private readonly soldiers: THREE.InstancedMesh;
+  private readonly helmets: THREE.InstancedMesh;
+  private readonly rifles: THREE.InstancedMesh;
+  private readonly legs: THREE.InstancedMesh;
+  private readonly guns: THREE.InstancedMesh;
+  private readonly bBarBacks: THREE.InstancedMesh;
+  private readonly bBarFills: THREE.InstancedMesh;
+  /** The factions playing (player first), for unit colours; null outside a match. */
+  private factions: [number, number] | null = null;
+  /** The last building snapshot, for blasts where a building fell. */
+  private lastBuildings: Int32Array = new Int32Array(0);
   private readonly builders: THREE.InstancedMesh;
   private readonly hats: THREE.InstancedMesh;
   private readonly carriers: THREE.InstancedMesh;
@@ -278,6 +295,27 @@ export class BattleScene {
     this.hats = this.instanced(new THREE.CylinderGeometry(0.3, 0.34, 0.18, 10).translate(0, 1.0, 0), lambert(0xffffff), 512, true);
     this.carriers = this.instanced(new THREE.BoxGeometry(2.0, 0.55, 1.3).translate(0, 0.42, 0), lambert(0xffffff), 512, true);
     this.bins = this.instanced(new THREE.BoxGeometry(1.1, 0.55, 1.1).translate(-0.3, 0.95, 0), lambert(0xffffff), 512, true);
+    // Soldiers: a slim figure, a helmet in the faction's trim and a rifle pointing where they aim.
+    this.soldiers = this.instanced(new THREE.BoxGeometry(0.32, 0.72, 0.36).translate(0, 0.36, 0), lambert(0xffffff), 512, true);
+    this.helmets = this.instanced(new THREE.SphereGeometry(0.17, 8, 6).translate(0, 0.82, 0), lambert(0xffffff), 512, false, true);
+    this.rifles = this.instanced(new THREE.BoxGeometry(0.55, 0.07, 0.07).translate(0.25, 0.5, 0.12), lambert(0x2a2a2a), 512, false, false);
+    // Mechs walk on two legs under the hull.
+    const legGeo = new THREE.BoxGeometry(0.22, 0.62, 0.22);
+    const leftLeg = legGeo.clone().translate(0, 0.31, -0.38);
+    const rightLeg = legGeo.clone().translate(0, 0.31, 0.38);
+    this.legs = this.instanced(mergeBoxes([leftLeg, rightLeg]), lambert(0x4a4a4a), 512, true, false);
+    // Defense guns turn on their building's roof.
+    this.guns = this.instanced(
+      mergeBoxes([new THREE.BoxGeometry(0.7, 0.4, 0.7).translate(0, 0.2, 0), new THREE.BoxGeometry(0.9, 0.12, 0.12).translate(0.75, 0.25, 0)]),
+      lambert(0xffffff),
+      MAX_BUILDINGS,
+      true,
+    );
+    // Health bars over damaged buildings.
+    this.bBarBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0x101010, 0.75), MAX_BUILDINGS, false);
+    this.bBarFills = this.instanced(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), overlay(0xffffff), MAX_BUILDINGS, false, true);
+    this.bBarBacks.renderOrder = 2;
+    this.bBarFills.renderOrder = 3;
 
     // Buildings: a body, a roof in the faction's trim colour, and a chimney or mast for some.
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -316,8 +354,8 @@ export class BattleScene {
     this.setShadows(true);
   }
 
-  /** Switches the ground between the tank test map and Map 1. */
-  setMap(kind: 'test' | 'match'): void {
+  /** Switches the ground: the tank test map, Map 1, or open ground (Battle lab). */
+  setMap(kind: 'test' | 'match' | 'open'): void {
     this.scene.remove(this.mapGroup);
     this.mapGroup.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -328,7 +366,8 @@ export class BattleScene {
     this.mapGroup = new THREE.Group();
     this.scene.add(this.mapGroup);
     const tiles = CONFIG.map.tiles;
-    const match = kind === 'match';
+    const match = kind !== 'test';
+    const map: MapDef | null = kind === 'match' ? MAP1 : null;
     this.scene.background = new THREE.Color(match ? 0x2a2e33 : 0x1c1f1a);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(tiles, tiles, 1, 1), lambert(match ? 0xc9d0d4 : 0x4a5a3c));
     ground.rotation.x = -Math.PI / 2;
@@ -341,17 +380,17 @@ export class BattleScene {
     grid.position.set(tiles / 2, 0.02, tiles / 2);
     this.mapGroup.add(grid);
     this.fieldDiscs = [];
-    if (match) {
+    if (map) {
       this.addCity();
       this.addForests();
-      for (const f of MAP1.fields) {
+      for (const f of map.fields) {
         const disc = new THREE.Mesh(new THREE.CircleGeometry(f.radius + 0.5, 28).rotateX(-Math.PI / 2), lambert(0x7d7466));
         disc.position.set(f.x + 0.5, 0.03, f.y + 0.5);
         disc.receiveShadow = true;
         this.mapGroup.add(disc);
         this.fieldDiscs.push({ x: f.x + 0.5, z: f.y + 0.5, r: f.radius });
       }
-    } else {
+    } else if (!match) {
       this.addSpawnPads();
       this.addRocks();
     }
@@ -360,7 +399,24 @@ export class BattleScene {
     this.stacks.count = 0;
     this.plans.count = 0;
     this.piles.count = 0;
+    this.guns.count = 0;
+    this.bBarBacks.count = 0;
+    this.bBarFills.count = 0;
+    this.lastBuildings = new Int32Array(0);
     this.setShadows(this.shadows);
+  }
+
+  /** The factions in the match (player first), so units take their faction's colours; null for the tank tests. */
+  setFactions(f: [number, number] | null): void {
+    this.factions = f;
+  }
+
+  /** A unit's body colour: its faction's in a match (darker for the other side when both play the same faction), else its team's. */
+  private unitColour(faction: number, team: number, out: THREE.Color): THREE.Color {
+    if (!this.factions || faction < 0) return out.copy(TEAM_COLOURS[team]!);
+    out.copy(FACTION_COLOURS[faction]!);
+    if (team === 1 && this.factions[0] === this.factions[1]) out.multiplyScalar(0.55);
+    return out;
   }
 
   /** Draws the buildings in a snapshot (BUILDING_STRIDE values each). */
@@ -376,6 +432,14 @@ export class BattleScene {
     let nb = 0;
     let ns = 0;
     let np = 0;
+    let ng = 0;
+    let nh = 0;
+    const gun = this.guns.instanceMatrix.array as Float32Array;
+    const gc = this.guns.instanceColor!.array as Float32Array;
+    const hb = this.bBarBacks.instanceMatrix.array as Float32Array;
+    const hf = this.bBarFills.instanceMatrix.array as Float32Array;
+    const hfc = this.bBarFills.instanceColor!.array as Float32Array;
+    this.lastBuildings = buf;
     const n = Math.min(MAX_BUILDINGS, buf.length / BUILDING_STRIDE);
     for (let id = 0; id < n; id++) {
       const o = id * BUILDING_STRIDE;
@@ -410,6 +474,28 @@ export class BattleScene {
       this.tmp.makeScale(w * 0.7, 0.25, h * 0.7).setPosition(cx, height, cz).toArray(roof, nb * 16);
       writeColour(rc, nb, rising ? SCAFFOLD : trim);
       nb++;
+      if (!rising && t.weapon >= 0) {
+        const a = buf[o + BS_AIM]! * ANGLE_TO_RAD;
+        writeYaw(gun, ng, Math.cos(a), Math.sin(a), cx, height + 0.25, cz);
+        writeColour(gc, ng, trim);
+        ng++;
+      }
+      const hp = buf[o + BS_HP]!;
+      if (hp < t.hp && nh < MAX_BUILDINGS) {
+        // A bar over a damaged building, facing the camera.
+        const f = Math.max(0, Math.min(1, hp / t.hp));
+        const bw = Math.min(3, t.w * 0.8);
+        const by = height + 0.9;
+        this.pos.set(cx, by, cz);
+        this.scl.set(bw + 0.08, BAR_H + 0.08, 1);
+        this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, nh * 16);
+        this.pos.set(-bw / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(cx, by, cz));
+        this.scl.set(Math.max(0.001, bw * f), BAR_H, 1);
+        this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hf, nh * 16);
+        this.col.setHSL((f * 120) / 360, 0.85, 0.5);
+        writeColour(hfc, nh, this.col);
+        nh++;
+      }
       if (!rising && (t.role === 'power' || t.role === 'radar' || t.role === 'refinery')) {
         const tall = t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : 1.0;
         const thick = t.role === 'radar' ? 0.18 : 0.55;
@@ -427,7 +513,16 @@ export class BattleScene {
       [this.roofs, nb],
       [this.stacks, ns],
       [this.plans, np],
+      [this.guns, ng],
     ];
+    for (const [m, c] of [
+      [this.bBarBacks, nh],
+      [this.bBarFills, nh],
+    ] as const) {
+      m.count = c;
+      m.instanceMatrix.needsUpdate = true;
+    }
+    this.bBarFills.instanceColor!.needsUpdate = true;
     for (const [m, c] of done) {
       m.count = c;
       m.instanceMatrix.needsUpdate = true;
@@ -534,11 +629,26 @@ export class BattleScene {
         const unit = events[e + 1]!;
         const sx = events[e + 2]! / SUB;
         const sy = events[e + 3]! / SUB;
-        if (unit < this.lastFire.length) this.lastFire[unit] = now;
-        this.shellList.push({ sx, sy, ex: events[e + 4]! / SUB, ey: events[e + 5]! / SUB, start: now, dur: events[e + 6]! * TICK_MS });
-        this.flashList.push({ x: sx, y: sy, z: TURRET_Y + 0.03, start: now });
+        const ex = events[e + 4]! / SUB;
+        const ey = events[e + 5]! / SUB;
+        if (unit >= 0 && unit < this.lastFire.length) this.lastFire[unit] = now;
+        // A planted charge sits where it was put until it blows.
+        const type = unit >= 0 && this.factions ? UNITS[this.drawFlags[unit]! >> FLAG_TYPE_SHIFT] : undefined;
+        const charge = type && type.weapon >= 0 && WEAPONS[type.weapon]!.fuse > 0;
+        if (charge) this.shellList.push({ sx: ex, sy: ey, ex, ey, start: now, dur: events[e + 6]! * TICK_MS });
+        else this.shellList.push({ sx, sy, ex, ey, start: now, dur: events[e + 6]! * TICK_MS });
+        this.flashList.push({ x: sx, y: sy, z: unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03, start: now });
       } else if (type === EV_DESTROYED) {
-        this.blastList.push({ x: events[e + 2]! / SUB, y: events[e + 3]! / SUB, z: 0.6, start: now });
+        const small = this.factions && UNITS[events[e + 4]!]?.look === 'infantry';
+        this.blastList.push({ x: events[e + 2]! / SUB, y: events[e + 3]! / SUB, z: small ? 0.3 : 0.6, start: now, size: small ? 0.45 : 1 });
+      } else if (type === EV_BUILDING_LOST) {
+        const o = events[e + 1]! * BUILDING_STRIDE;
+        const t = BUILDINGS[events[e + 2]!];
+        if (t && o + BUILDING_STRIDE <= this.lastBuildings.length) {
+          const x = this.lastBuildings[o + BS_TX]! + t.w / 2;
+          const y = this.lastBuildings[o + BS_TY]! + t.h / 2;
+          this.blastList.push({ x, y, z: 1, start: now, size: Math.min(3, Math.max(t.w, t.h) * 0.8) });
+        }
       }
     }
   }
@@ -564,9 +674,18 @@ export class BattleScene {
     const hmc = this.hats.instanceColor!.array as Float32Array;
     const cmc = this.carriers.instanceColor!.array as Float32Array;
     const nmc = this.bins.instanceColor!.array as Float32Array;
+    const sm = this.soldiers.instanceMatrix.array as Float32Array;
+    const smc = this.soldiers.instanceColor!.array as Float32Array;
+    const em = this.helmets.instanceMatrix.array as Float32Array;
+    const emc = this.helmets.instanceColor!.array as Float32Array;
+    const rm = this.rifles.instanceMatrix.array as Float32Array;
+    const lm = this.legs.instanceMatrix.array as Float32Array;
     let nb = 0;
     let nc = 0;
+    let ns = 0;
+    let nl = 0;
     let k = 0;
+    const body = this.col;
     for (let i = 0; i < count; i++) {
       const o = i * UNIT_STRIDE;
       const flags = next[o + U_FLAGS]!;
@@ -575,34 +694,8 @@ export class BattleScene {
         continue;
       }
       const type = UNITS[flags >> FLAG_TYPE_SHIFT];
-      if (type && type.role !== 'tank') {
-        const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0;
-        const nx = next[o + U_X]! / SUB;
-        const ny = next[o + U_Y]! / SUB;
-        const x = smooth ? lerp(prev[o + U_X]! / SUB, nx, t) : nx;
-        const y = smooth ? lerp(prev[o + U_Y]! / SUB, ny, t) : ny;
-        const ha = (smooth ? lerpAngle(prev[o + U_HULL]!, next[o + U_HULL]!, t) : next[o + U_HULL]!) * ANGLE_TO_RAD;
-        this.drawX[i] = x;
-        this.drawZ[i] = y;
-        this.drawFlags[i] = flags;
-        const colour = FACTION_COLOURS[type.faction] ?? TEAM_COLOURS[0]!;
-        const trim = FACTION_TRIMS[type.faction] ?? TEAM_COLOURS[0]!;
-        if (type.role === 'builder' && nb < 512) {
-          writeYaw(bm, nb, Math.cos(ha), Math.sin(ha), x, 0, y);
-          writeYaw(hm, nb, Math.cos(ha), Math.sin(ha), x, 0, y);
-          writeColour(bmc, nb, colour);
-          writeColour(hmc, nb, HAT);
-          nb++;
-        } else if (type.role === 'harvester' && nc < 512) {
-          writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
-          writeYaw(nm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
-          writeColour(cmc, nc, colour);
-          writeColour(nmc, nc, trim);
-          nc++;
-        }
-        continue;
-      }
-      // Don't slide a tank that just came back from its old spot.
+      const team = flags & FLAG_TEAM ? 1 : 0;
+      // Don't slide a unit that just came back from its old spot.
       const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0;
       const nx = next[o + U_X]! / SUB;
       const ny = next[o + U_Y]! / SUB;
@@ -611,23 +704,62 @@ export class BattleScene {
       const hull = smooth ? lerpAngle(prev[o + U_HULL]!, next[o + U_HULL]!, t) : next[o + U_HULL]!;
       const turret = smooth ? lerpAngle(prev[o + U_TURRET]!, next[o + U_TURRET]!, t) : next[o + U_TURRET]!;
       const ha = hull * ANGLE_TO_RAD;
-      const ta = turret * ANGLE_TO_RAD;
-      const tcos = Math.cos(ta);
-      const tsin = Math.sin(ta);
-      writeYaw(h, k, Math.cos(ha), Math.sin(ha), x, 0, y);
-      writeYaw(tu, k, tcos, tsin, x, 0, y);
       this.drawX[i] = x;
       this.drawZ[i] = y;
       this.drawFlags[i] = flags;
+      const faction = type?.faction ?? -1;
+      this.unitColour(faction, team, body);
+      const trim = FACTION_TRIMS[faction] ?? TEAM_COLOURS[team]!;
+      if (type && type.role === 'builder') {
+        if (nb < 512) {
+          writeYaw(bm, nb, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeYaw(hm, nb, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeColour(bmc, nb, body);
+          writeColour(hmc, nb, HAT);
+          nb++;
+        }
+        continue;
+      }
+      if (type && type.role === 'harvester') {
+        if (nc < 512) {
+          writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeYaw(nm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeColour(cmc, nc, body);
+          writeColour(nmc, nc, trim);
+          nc++;
+        }
+        continue;
+      }
+      if (type && type.look === 'infantry') {
+        // Soldiers face where they aim.
+        if (ns < 512) {
+          const ta = turret * ANGLE_TO_RAD;
+          const big = type.radius > 260 ? 1.25 : 1;
+          writeYawScaled(sm, ns, Math.cos(ta), Math.sin(ta), x, 0, y, big);
+          writeYawScaled(em, ns, Math.cos(ta), Math.sin(ta), x, 0, y, big);
+          writeYawScaled(rm, ns, Math.cos(ta), Math.sin(ta), x, 0, y, big);
+          writeColour(smc, ns, body);
+          writeColour(emc, ns, trim);
+          ns++;
+        }
+        continue;
+      }
+      const lift = type && type.look === 'mech' ? 0.55 : 0;
+      if (lift && nl < 512) {
+        writeYaw(lm, nl, Math.cos(ha), Math.sin(ha), x, 0, y);
+        nl++;
+      }
+      const ta = turret * ANGLE_TO_RAD;
+      const tcos = Math.cos(ta);
+      const tsin = Math.sin(ta);
+      writeYaw(h, k, Math.cos(ha), Math.sin(ha), x, lift, y);
+      writeYaw(tu, k, tcos, tsin, x, lift, y);
       const age = now - this.lastFire[i]!;
       const recoil = age < RECOIL_MS ? RECOIL_DIST * (1 - age / RECOIL_MS) : 0;
-      writeYaw(b, k, tcos, tsin, x - tcos * recoil, 0, y - tsin * recoil);
-      const col = TEAM_COLOURS[flags & FLAG_TEAM ? 1 : 0]!;
-      for (const arr of [hc, tc, bc]) {
-        arr[k * 3] = col.r;
-        arr[k * 3 + 1] = col.g;
-        arr[k * 3 + 2] = col.b;
-      }
+      writeYaw(b, k, tcos, tsin, x - tcos * recoil, lift, y - tsin * recoil);
+      writeColour(hc, k, body);
+      writeColour(tc, k, this.factions ? trim : body);
+      writeColour(bc, k, body);
       k++;
     }
     for (let i = count; i < this.drawnCount; i++) this.drawFlags[i] = 0;
@@ -642,10 +774,14 @@ export class BattleScene {
       [this.hats, nb],
       [this.carriers, nc],
       [this.bins, nc],
+      [this.soldiers, ns],
+      [this.helmets, ns],
+      [this.rifles, ns],
+      [this.legs, nl],
     ] as const) {
       m.count = c;
       m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     this.updateSelection(next, count);
     this.updateEffects(now);
@@ -790,7 +926,7 @@ export class BattleScene {
     let k = 0;
     for (const f of list) {
       if (k >= mesh.instanceMatrix.count) break;
-      const s = Math.max(0.01, size((now - f.start) / life));
+      const s = Math.max(0.01, size((now - f.start) / life) * (f.size ?? 1));
       this.tmp.makeScale(s, s, s).setPosition(f.x, f.z, f.y);
       this.tmp.toArray(mesh.instanceMatrix.array as Float32Array, k * 16);
       k++;
@@ -909,6 +1045,11 @@ const SCAFFOLD = new THREE.Color(0xd8d2c0);
 const HAT = new THREE.Color(0xffd23a);
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** One geometry from several boxes, so a shape with parts is still one draw call. */
+function mergeBoxes(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  return mergeGeometries(parts)!;
+}
+
 function lambert(colour: number): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({ color: colour });
 }
@@ -947,6 +1088,13 @@ function lerpAngle(a: number, b: number, t: number): number {
  * The rules' +x maps to world +x and the rules' +y to world +z, so a facing of
  * (cos, sin) on the map becomes local +x pointing along (cos, 0, sin).
  */
+/** writeYaw with a uniform scale (bigger soldiers in exosuits). */
+function writeYawScaled(arr: Float32Array, k: number, c: number, s: number, x: number, y: number, z: number, scale: number): void {
+  writeYaw(arr, k, c * scale, s * scale, x, y, z);
+  const o = k * 16;
+  arr[o + 5] = scale;
+}
+
 function writeYaw(arr: Float32Array, k: number, c: number, s: number, x: number, y: number, z: number): void {
   const o = k * 16;
   arr[o] = c;

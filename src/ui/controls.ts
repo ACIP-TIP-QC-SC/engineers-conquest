@@ -71,6 +71,8 @@ export interface ControlsHost {
   siteAt?(spot: Spot): number;
   /** Any of the player's buildings at a ground spot (finished or not), or -1. */
   buildingAt?(spot: Spot): number;
+  /** An enemy building standing at a ground spot, or -1. */
+  enemyBuildingAt?(spot: Spot): number;
   /** Whether the player's building trains units (so it has a rally point). */
   trains?(building: number): boolean;
   /** The salvage field at a ground spot, or -1. */
@@ -454,7 +456,9 @@ export class Controls {
         return;
       case 'attackMove':
         if (enemy && have) this.attack(unit);
-        else if (spot && have) this.send({ kind: CMD_MOVE, units: this.sel, x: spot.x, y: spot.y, mode: MOVE_ATTACK }, spot, 'attack');
+        else if (spot && have && !this.attackBuilding(spot)) {
+          this.send({ kind: CMD_MOVE, units: this.sel, x: spot.x, y: spot.y, mode: MOVE_ATTACK }, spot, 'attack');
+        }
         this.clearMode();
         return;
       case 'moveGuard':
@@ -518,6 +522,8 @@ export class Controls {
     }
     if (enemy && have) {
       this.attack(unit);
+    } else if (spot && have && this.attackBuilding(spot)) {
+      // Tapped an enemy building: attack it.
     } else if (spot && have) {
       this.send({ kind: CMD_MOVE, units: this.sel, x: spot.x, y: spot.y, mode: MOVE_NORMAL }, spot, 'move');
     }
@@ -530,6 +536,14 @@ export class Controls {
     const type = this.host.typeOf(unit);
     this.select(this.host.mineOnScreen().filter((u) => this.host.typeOf(u) === type));
     this.host.sound('select');
+  }
+
+  /** Sends the selection to attack the enemy building at `spot`; false when there is none. */
+  private attackBuilding(spot: Spot): boolean {
+    const id = this.host.enemyBuildingAt?.(spot) ?? -1;
+    if (id < 0) return false;
+    this.send({ kind: CMD_ATTACK, units: this.sel, building: id }, spot, 'attack');
+    return true;
   }
 
   private attack(target: number): void {

@@ -4,13 +4,15 @@
  * Real sounds and voice lines replace these in the sound phase.
  */
 
-export type ToneKind = 'select' | 'order' | 'cancel' | 'group';
+export type ToneKind = 'select' | 'order' | 'cancel' | 'group' | 'alert';
 
 const TONES: Record<ToneKind, { freq: number; to: number; ms: number }> = {
   select: { freq: 660, to: 880, ms: 70 },
   order: { freq: 520, to: 390, ms: 90 },
   cancel: { freq: 300, to: 200, ms: 110 },
   group: { freq: 740, to: 990, ms: 120 },
+  /** Base under attack: two falling notes' worth in one sweep. */
+  alert: { freq: 880, to: 440, ms: 260 },
 };
 
 export class Sound {

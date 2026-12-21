@@ -15,7 +15,7 @@ Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 t
 9. How we work together
 10. Risks
 11. Phase 3 plan: base and economy
-12. Phase 4 plan: combat (waiting for your approval)
+12. Phase 4 plan: combat (approved 2026-12-21)
 13. Next steps
 14. Appendix A: faction design (approved)
 
@@ -527,7 +527,7 @@ The biggest risk is scope, not the iPad.
 
 Start a match as each faction, build to Tier 3, let harvesters run, build too few power plants on purpose and watch production slow, then close the app and Continue.
 
-## Phase 4 plan: combat (waiting for your approval)
+## Phase 4 plan: combat (approved 2026-12-21)
 
 **Goal:** every unit, defense and Capstone of the four factions fights by the rules in Appendix A, with fog of war, veterancy, crushing, garrisons, transports and abilities, all by touch. Each stage ends with a match you can win or lose against a simple scripted opponent, and a Battle lab for set battles. The real computer opponent (building, scouting, difficulty levels) is Phase 5.
 
@@ -575,7 +575,7 @@ The four build stages already agreed (A to D), with stage A split in two because
 - **After each step (about 15 minutes):** a short list in the hand-off, such as fighting the scripted opponent with one faction and trying the new units and abilities in the Battle lab.
 - **End of Phase 4 (about 40 minutes):** win a match with each faction against the scripted opponent, try every command and ability by touch, run each matchup once in the Battle lab, and run the 15-minute stress test with effects.
 
-### Decisions for you (proposed answers in brackets)
+### Decisions (approved 2026-12-21 with the proposed answers in brackets)
 
 1. **Winning:** destroy every enemy building except walls? (Yes. Units left over don't count, so a match can't drag on hunting one hidden unit.)
 2. **Unit limit:** the match holds 512 units. Split it as 250 per side, builders and harvesters included? (Yes; it keeps a full battle inside the 500 tested in Phase 1.)
@@ -609,7 +609,10 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] Claude: build and publish step 3c: autosave, Continue and the reload check (v0.6.0)
 - [ ] You: run the full Phase 3 test on the iPad (steps in the hand-off), and send feedback
 - [x] Claude: plan Phase 4 (combat) for your approval (see "Phase 4 plan" above)
-- [ ] You: approve Phase 4 plan
+- [x] You: approve Phase 4 plan, with the proposed answers (2026-12-21)
+- [x] Claude: build and publish step 4A1, the combat core (v0.7.0)
+- [ ] You: check 4A1 on the iPad (steps in the hand-off)
+- [ ] Claude: build and publish step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities
 
 ## Appendix A: faction design (approved)
 

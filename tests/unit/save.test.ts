@@ -14,13 +14,13 @@ function script(w: World, until: number, from = w.tick): void {
   const mech = w.base!.players[0]!.faction === FACTION_MECHANICAL;
   const at = (s: string) => w.base!.buildings.findIndex((b) => b.owner === 0 && b.type === id(s) && b.state === B_DONE);
   const names = mech
-    ? { power: 'combustionPlant', camp: 'fittersBarracks', ref: 'salvageMill', depot: 'fabricationBay', wall: 'steelPlateWall', builder: 'fitter' }
-    : { power: 'generatorYard', camp: 'workerCamp', ref: 'batchingPlant', depot: 'heavyEquipmentDepot', wall: 'concreteWall', builder: 'surveyor' };
+    ? { power: 'combustionPlant', camp: 'fittersBarracks', ref: 'salvageMill', depot: 'fabricationBay', wall: 'steelPlateWall', builder: 'fitter', infantry: 'rivetman' }
+    : { power: 'generatorYard', camp: 'workerCamp', ref: 'batchingPlant', depot: 'heavyEquipmentDepot', wall: 'concreteWall', builder: 'surveyor', infantry: 'hardhat' };
   const plan: Record<number, () => Command | null> = {
     1: () => ({ kind: CMD_BUILD, units: [], building: id(names.power), x: hx + 6, y: hy }),
     200: () => ({ kind: CMD_BUILD, units: [], building: id(names.camp), x: hx + 6, y: hy + 3 }),
     320: () => ({ kind: CMD_BUILD, units: [], building: id(names.ref), x: hx - 1, y: hy - 4 }),
-    700: () => (at(names.camp) >= 0 ? { kind: CMD_QUEUE, units: [], target: at(names.camp), unit: unit(names.builder) } : null),
+    700: () => (at(names.camp) >= 0 ? { kind: CMD_QUEUE, units: [], target: at(names.camp), unit: unit(names.infantry) } : null),
     705: () => (at(names.camp) >= 0 ? { kind: CMD_RALLY, units: [], target: at(names.camp), x: F.fromInt(hx + 12), y: F.fromInt(hy - 6) } : null),
     800: () => ({ kind: CMD_BUILD_WALL, units: [], building: id(names.wall), x: hx - 2, y: hy + 6, x2: hx + 6, y2: hy + 6 }),
     1300: () => ({ kind: CMD_BUILD, units: [], building: id(names.depot), x: hx + 10, y: hy + 1 }),

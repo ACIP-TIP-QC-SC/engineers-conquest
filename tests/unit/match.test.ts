@@ -81,7 +81,7 @@ function spotFor(w: World, type: number): [number, number] {
 function addFake(w: World, type: number, tx: number, ty: number): void {
   const b = w.base!;
   const t = BUILDINGS[type]!;
-  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairRem: 0 });
+  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0 });
   const priv = b as unknown as { crew: number[]; crewRepair: number[] };
   priv.crew.push(0);
   priv.crewRepair.push(0);
@@ -129,8 +129,9 @@ describe('match start', () => {
       expect(mine.map((x) => BUILDINGS[x.type]!.role)).toEqual(['hq']);
       expect(BUILDINGS[mine[0]!.type]!.faction).toBe(f);
       expect(units(w, 'builder')).toHaveLength(1);
-      // The opponent's passive base: HQ plus power, refinery, barracks and power.
-      expect(b.buildings.filter((x) => x.owner === 1)).toHaveLength(5);
+      // The opponent's base: HQ plus power, refinery, barracks, power, factory and a defense.
+      const theirs = b.buildings.filter((x) => x.owner === 1).map((x) => BUILDINGS[x.type]!.role);
+      expect(theirs).toEqual(['hq', 'power', 'refinery', 'barracks', 'power', 'factory', 'defense']);
       expect(b.players[1]!.powerMade).toBe(200);
     }
   });
@@ -201,8 +202,9 @@ describe('placing buildings', () => {
 
   it('tells the screen why a placement was refused', () => {
     const w = newMatch();
+    const had = w.base!.buildings.length;
     w.applyCommand({ kind: CMD_BUILD, units: [], building: id('generatorYard'), x: 64, y: 64 });
-    expect(w.base!.buildings).toHaveLength(6);
+    expect(w.base!.buildings).toHaveLength(had);
     w.step();
     // Refusals are emitted when the command applies, before the step clears events; check the log instead.
     const w2 = newMatch();
@@ -379,9 +381,9 @@ describe('replays', () => {
     for (let t = 0; t < 1500; t++) w.step();
     expect([w.tick, scrap(w), w.checksum()]).toMatchInlineSnapshot(`
       [
-        1649,
+        1644,
         4280,
-        3529526373,
+        2369656211,
       ]
     `);
   });
@@ -392,10 +394,10 @@ describe('replays', () => {
     until(w, () => w.base!.buildings[plant]!.state === B_DONE);
     const camp = build(w, id('fittersBarracks'));
     until(w, () => w.base!.buildings[camp]!.state === B_DONE);
-    const fitter = UNITS.findIndex((u) => u.id === 'fitter');
+    const rivetman = UNITS.findIndex((u) => u.id === 'rivetman');
     w.applyCommand({ kind: CMD_RALLY, units: [], target: camp, x: F.fromInt(24), y: F.fromInt(100) });
-    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: fitter });
-    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: fitter });
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: rivetman });
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: rivetman });
     const [hx, hy] = MAP1.hq[0];
     w.applyCommand({ kind: CMD_BUILD_WALL, units: [], building: id('steelPlateWall'), x: hx - 1, y: hy - 3, x2: hx + 4, y2: hy - 3 });
     for (let t = 0; t < 600; t++) w.step();
@@ -403,9 +405,9 @@ describe('replays', () => {
     for (let t = 0; t < 300; t++) w.step();
     expect([w.tick, scrap(w), w.checksum()]).toMatchInlineSnapshot(`
       [
-        1218,
-        3420,
-        3984398876,
+        1215,
+        3780,
+        3570544603,
       ]
     `);
   });
@@ -435,17 +437,19 @@ function baseWith(faction: number, ids: string[]): { w: World; got: number[] } {
   return { w, got };
 }
 
-describe('the catalog for 3b', () => {
-  it('barracks train builders, factories harvesters and the test tank; each side has a wall', () => {
-    for (const [camp, depot, wall, builder, harvester] of [
-      ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', 'surveyor', 'dumpHauler'],
-      ['fittersBarracks', 'fabricationBay', 'steelPlateWall', 'fitter', 'scrapCrawler'],
+describe('the catalog', () => {
+  it('barracks train infantry, factories harvesters and fighting vehicles, the HQ builders; each side has a wall', () => {
+    const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);
+    for (const [camp, depot, wall, builder, infantry, vehicles] of [
+      ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', 'surveyor', ['hardhat', 'demolitionCrew'], ['dumpHauler', 'compactor']],
+      ['fittersBarracks', 'fabricationBay', 'steelPlateWall', 'fitter', ['rivetman', 'exoTrooper'], ['scrapCrawler', 'strider', 'bulwark']],
     ] as const) {
-      const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);
-      expect(BUILDINGS[id(camp)]!.trains).toEqual([unitId(builder)]);
-      // The HQ trains builders too (the approved design).
+      expect(BUILDINGS[id(camp)]!.trains).toEqual(infantry.map(unitId));
+      // Builders come from the HQ (the approved design).
       expect(BUILDINGS.find((b) => b.role === 'hq' && b.faction === BUILDINGS[id(camp)]!.faction)!.trains).toEqual([unitId(builder)]);
-      expect(BUILDINGS[id(depot)]!.trains).toEqual([unitId(harvester), 0]);
+      expect(BUILDINGS[id(depot)]!.trains).toEqual(vehicles.map(unitId));
+      // The Phase 1 test tank is no longer made in matches.
+      expect(BUILDINGS.some((b) => b.trains.includes(0))).toBe(false);
       const w = BUILDINGS[id(wall)]!;
       expect([w.role, w.w, w.h]).toEqual(['wall', 1, 1]);
     }
@@ -456,32 +460,32 @@ describe('the catalog for 3b', () => {
 });
 
 describe('production', () => {
-  it('trains a builder at the barracks, paying as it goes, and reports it', () => {
+  it('trains a Hardhat at the barracks, paying as it goes, and reports it', () => {
     const { w, got } = baseWith(FACTION_CIVIL, ['generatorYard', 'workerCamp']);
     const camp = got[1]!;
     const before = scrap(w);
-    const surveyor = UNITS.findIndex((u) => u.id === 'surveyor');
-    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: surveyor });
-    expect(w.base!.buildings[camp]!.queue).toEqual([surveyor]);
+    const hardhat = UNITS.findIndex((u) => u.id === 'hardhat');
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: hardhat });
+    expect(w.base!.buildings[camp]!.queue).toEqual([hardhat]);
     let ready = -1;
-    // 330 Scrap at 4 Scrap an update: 83 updates (units get no Civil speed-up).
+    // 130 Scrap at 4 Scrap an update: 33 updates (units get no Civil speed-up).
     const took = until(w, () => {
-      const e = events(w, EV_UNIT_READY);
+      const e = events(w, EV_UNIT_READY).filter((x) => x[2] === 0);
       if (e.length > 0) ready = e[0]![0]!;
       return ready >= 0;
     });
-    expect(took).toBeGreaterThanOrEqual(83);
-    expect(took).toBeLessThanOrEqual(85);
-    expect(scrap(w)).toBe(before - 330);
-    expect(units(w, 'builder')).toContain(ready);
+    expect(took).toBeGreaterThanOrEqual(33);
+    expect(took).toBeLessThanOrEqual(35);
+    expect(scrap(w)).toBe(before - 130);
+    expect(units(w, 'tank')).toContain(ready);
     expect(w.base!.buildings[camp]!.queue).toEqual([]);
   });
 
   it('holds at most 5, refuses units the building does not make, and gives back what was spent when taken off', () => {
     const { w, got } = baseWith(FACTION_MECHANICAL, ['combustionPlant', 'fittersBarracks']);
     const camp = got[1]!;
-    const fitter = UNITS.findIndex((u) => u.id === 'fitter');
-    for (let k = 0; k < 7; k++) w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: fitter });
+    const exo = UNITS.findIndex((u) => u.id === 'exoTrooper');
+    for (let k = 0; k < 7; k++) w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: exo });
     w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: 0 });
     const site = w.base!.buildings[camp]!;
     expect(site.queue).toHaveLength(ECONOMY.queueLength);
@@ -492,8 +496,8 @@ describe('production', () => {
     const snap = w.base!.writeBuildings();
     const o = camp * BUILDING_STRIDE;
     expect(snap[o + BS_QUEUE_LEN]).toBe(5);
-    expect(snap[o + BS_QUEUE]).toBe(fitter);
-    expect(snap[o + BS_QUEUE_PROGRESS]).toBe(400);
+    expect(snap[o + BS_QUEUE]).toBe(exo);
+    expect(snap[o + BS_QUEUE_PROGRESS]).toBe(342);
     w.applyCommand({ kind: CMD_DEQUEUE, units: [], target: camp, slot: 0 });
     expect(scrap(w)).toBe(before);
     expect(site.queue).toHaveLength(4);
@@ -509,23 +513,23 @@ describe('production', () => {
     const ry = F.fromInt(96) + F.HALF;
     w.applyCommand({ kind: CMD_RALLY, units: [], target: camp, x: rx, y: ry });
     expect(w.base!.writeBuildings()[camp * BUILDING_STRIDE + BS_RALLY_X]).toBe(rx);
-    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: UNITS.findIndex((u) => u.id === 'fitter') });
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: UNITS.findIndex((u) => u.id === 'rivetman') });
     let u = -1;
     until(w, () => {
-      const e = events(w, EV_UNIT_READY);
+      const e = events(w, EV_UNIT_READY).filter((x) => x[2] === 0);
       if (e.length > 0) u = e[0]![0]!;
       return u >= 0;
     });
     until(w, () => w.order[u] === ORDER_IDLE && F.distance(w.x[u]!, w.y[u]!, rx, ry) < 2 * F.ONE, 1200);
   });
 
-  it('a factory makes harvesters that go to work and test tanks', () => {
+  it('a factory makes harvesters that go to work, and Compactors', () => {
     const { w, got } = baseWith(FACTION_CIVIL, ['generatorYard', 'generatorYard', 'batchingPlant', 'heavyEquipmentDepot']);
     const depot = got[3]!;
     const hauler = UNITS.findIndex((u) => u.id === 'dumpHauler');
     const had = units(w, 'harvester').length;
     w.applyCommand({ kind: CMD_QUEUE, units: [], target: depot, unit: hauler });
-    w.applyCommand({ kind: CMD_QUEUE, units: [], target: depot, unit: 0 });
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: depot, unit: UNITS.findIndex((u) => u.id === 'compactor') });
     until(w, () => units(w, 'tank').length === 1, 1200);
     const hs = units(w, 'harvester');
     expect(hs).toHaveLength(had + 1);
@@ -538,7 +542,7 @@ describe('production', () => {
     (w.base! as unknown as { updatePower(): void }).updatePower();
     expect(w.base!.lowPower(0)).toBe(true);
     const before = scrap(w);
-    w.applyCommand({ kind: CMD_QUEUE, units: [], target: got[1]!, unit: UNITS.findIndex((u) => u.id === 'fitter') });
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: got[1]!, unit: UNITS.findIndex((u) => u.id === 'exoTrooper') });
     for (let t = 0; t < 30; t++) w.step();
     expect(scrap(w)).toBe(before - 60);
   });
@@ -548,10 +552,10 @@ describe('production', () => {
     // Fill every free slot.
     while (w.addUnit(0, 0, F.fromInt(64), F.fromInt(64)) >= 0);
     const camp = w.base!.buildings[got[1]!]!;
-    w.applyCommand({ kind: CMD_QUEUE, units: [], target: got[1]!, unit: UNITS.findIndex((u) => u.id === 'fitter') });
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: got[1]!, unit: UNITS.findIndex((u) => u.id === 'exoTrooper') });
     for (let t = 0; t < 120; t++) w.step();
     expect(camp.queue).toHaveLength(1);
-    expect(camp.qSpent).toBe(30_000);
+    expect(camp.qSpent).toBe(35_000);
   });
 });
 

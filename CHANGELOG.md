@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.7.0: Phase 4 step 4A1, combat core
+
+- Fighting: every unit and defense has a weapon (damage, damage type, range,
+  reload, shot speed, splash) and every unit an armor class; damage follows the
+  damage-and-armor table in `data/combat.json`, in whole numbers. Splash hurts
+  enemies only, except Force fire.
+- Civil infantry and vehicles: Hardhat (rifle squad), Demolition Crew (walks up to a
+  building and plants a charge that blows after 5 seconds), Compactor (heavy, splash).
+  Mechanical: Rivetman, Exo Trooper (shrugs off a quarter of rifle damage, rockets),
+  Strider (fast mech, also shoots at aircraft) and Bulwark (heavy, splash).
+- Barracks now train infantry; the HQ keeps training builders. The test tank is gone
+  from matches (still in the tank battle and the stress test).
+- Buildings take damage and are destroyed; health bars show over damaged ones.
+  Defenses aim and fire on their own: half rate in a power shortage, off with no
+  power at all (the Pillbox needs no power). Units fire back when hit.
+- Tap an enemy building with units selected to attack it; Attack move attacks
+  anything on the way.
+- The opponent: its base starts built up (power, refinery and harvester, barracks,
+  factory, a defense). It trains units, and its first wave attacks after 4 minutes,
+  then every 3 minutes, larger each time.
+- Winning: destroy every enemy building except walls. Losing all of yours loses. A
+  Victory or Defeat screen shows the time and the units and buildings built, lost
+  and destroyed, with Play again and Main menu. A finished match's save is cleared.
+- "Base under attack" message and tone (at most every 8 seconds); Last alert jumps
+  there.
+- Battle lab (main menu): pick each side's faction and units (up to 250 a side),
+  open ground or Snowline City, and whether the enemy attacks or holds.
+- Looks: infantry as small figures, mechs raised on legs, tanks as before, all in
+  faction colours; small blasts for infantry, big ones for buildings.
+- At most 250 units a side in a match. Saves from 0.6.0 can't be loaded (the save
+  format changed); start a new match.
+
 ## 0.6.0: Phase 3c, saving
 
 - A match saves itself every minute and whenever you leave the app (Home, app

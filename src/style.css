@@ -375,6 +375,63 @@ button:active:not(:disabled) {
   touch-action: pan-y;
 }
 
+/* ---- Battle lab and the end of a match ---- */
+
+.lab-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.lab-army {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lab-row {
+  display: grid;
+  grid-template-columns: 1fr repeat(2, 40px) 36px repeat(2, 40px);
+  align-items: center;
+  gap: 4px;
+}
+
+.lab-row button {
+  min-height: 36px;
+  padding: 0;
+}
+
+.lab-row strong {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.over-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.over-table th,
+.over-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid rgb(232 236 223 / 0.12);
+  text-align: right;
+}
+
+.over-table tbody th {
+  text-align: left;
+  font-weight: 500;
+}
+
+body[data-winner='0'] #over-title {
+  color: #8fd36a;
+}
+
+body[data-winner='1'] #over-title {
+  color: #e07a5f;
+}
+
 .help-text {
   overflow: auto;
   touch-action: pan-y;

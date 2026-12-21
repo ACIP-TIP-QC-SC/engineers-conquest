@@ -107,13 +107,73 @@
     <div id="main-menu" class="overlay" hidden>
       <div class="sheet narrow" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
         <h1 id="main-menu-title" class="title">Engineer's Conquest</h1>
-        <p class="note">Phase 3 test: build a base on Snowline City. The other side's base stands still for now. Your match saves itself every minute and when you leave the app.</p>
+        <p class="note">Phase 4 test: build a base on Snowline City and destroy every enemy building. The other side attacks after 4 minutes, then every 3. Your match saves itself every minute and when you leave the app.</p>
         <button type="button" id="mm-continue" class="primary" hidden>Continue</button>
         <button type="button" id="mm-resume" class="primary">Resume</button>
         <button type="button" id="mm-save">Save now</button>
         <button type="button" data-faction="0">New match: Civil Engineering</button>
         <button type="button" data-faction="1">New match: Mechanical Engineering</button>
+        <button type="button" id="mm-lab">Battle lab</button>
         <button type="button" id="mm-new">Tank battle (controls test)</button>
+      </div>
+    </div>
+
+    <div id="lab" class="overlay" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lab-title">
+        <h2 id="lab-title">Battle lab</h2>
+        <p class="note">Two armies, no bases. Pick each side's units and see who wins.</p>
+        <div class="lab-sides">
+          <div class="group">
+            <span class="label">Your army <span id="lab-total-0"></span></span>
+            <div class="row">
+              <button type="button" data-lab-faction="0:0">Civil</button>
+              <button type="button" data-lab-faction="0:1">Mechanical</button>
+            </div>
+            <div id="lab-army-0" class="lab-army"></div>
+          </div>
+          <div class="group">
+            <span class="label">Enemy army <span id="lab-total-1"></span></span>
+            <div class="row">
+              <button type="button" data-lab-faction="1:0">Civil</button>
+              <button type="button" data-lab-faction="1:1">Mechanical</button>
+            </div>
+            <div id="lab-army-1" class="lab-army"></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="group">
+            <span class="label">Ground</span>
+            <div class="row">
+              <button type="button" data-lab-map="1">Open ground</button>
+              <button type="button" data-lab-map="0">Snowline City</button>
+            </div>
+          </div>
+          <div class="group">
+            <span class="label">Enemy</span>
+            <div class="row">
+              <button type="button" data-lab-attack="1">Attacks</button>
+              <button type="button" data-lab-attack="0">Holds</button>
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <button type="button" id="lab-start" class="primary">Start battle</button>
+          <button type="button" id="lab-back">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="over" class="overlay" hidden>
+      <div class="sheet narrow" role="dialog" aria-modal="true" aria-labelledby="over-title">
+        <h1 id="over-title" class="title">Victory</h1>
+        <p id="over-time" class="note"></p>
+        <table class="over-table">
+          <thead><tr><th></th><th>You</th><th>Enemy</th></tr></thead>
+          <tbody id="over-stats"></tbody>
+        </table>
+        <button type="button" id="over-again" class="primary">Play again</button>
+        <button type="button" id="over-menu">Main menu</button>
+        <button type="button" id="over-look">Look at the battlefield</button>
       </div>
     </div>
 
@@ -187,7 +247,10 @@
             <tr><th>Select a group</th><td>Drag one finger to draw a box</td></tr>
             <tr><th>Select all of one type on screen</th><td>Double-tap a tank</td></tr>
             <tr><th>Move</th><td>Tap the ground</td></tr>
-            <tr><th>Attack</th><td>Tap an enemy (blue)</td></tr>
+            <tr><th>Attack</th><td>Tap an enemy unit or building. Your units have your faction's trim; a darker body means the enemy when both sides play the same faction</td></tr>
+            <tr><th>Attack everything on the way</th><td>Attack move, then tap the ground or an enemy building</td></tr>
+            <tr><th>Defenses</th><td>Fire on their own at enemies in range. Low power slows them; with no power they stop (the Pillbox needs none)</td></tr>
+            <tr><th>Win</th><td>Destroy every enemy building except walls. Lose yours and the match is lost</td></tr>
             <tr><th>Deselect, or cancel a waiting command</th><td>Hold one finger still until the ring fills, then lift it (slide away to call it off)</td></tr>
             <tr><th>Take one tank out of the selection</th><td>Hold one finger, then tap the tank with a second</td></tr>
             <tr><th>Move the map</th><td>Drag two or three fingers</td></tr>

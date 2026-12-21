@@ -7,20 +7,312 @@
   "buildRatePercent": 100,
   "formwork": 0,
   "units": [
-    { "id": "fitter", "name": "Fitter", "role": "builder", "cost": 300, "hp": 110, "speed": 160, "repairPercent": 100 },
-    { "id": "scrapCrawler", "name": "Scrap Crawler", "role": "harvester", "cost": 1400, "hp": 550, "speed": 160, "load": 500 }
+    {
+      "id": "fitter",
+      "name": "Fitter",
+      "role": "builder",
+      "cost": 300,
+      "hp": 110,
+      "speed": 160,
+      "repairPercent": 100,
+      "armor": "infantry",
+      "look": "infantry",
+      "radius": 240
+    },
+    {
+      "id": "scrapCrawler",
+      "name": "Scrap Crawler",
+      "role": "harvester",
+      "cost": 1400,
+      "hp": 550,
+      "speed": 160,
+      "load": 500,
+      "armor": "heavy",
+      "look": "harvester",
+      "radius": 820
+    },
+    {
+      "id": "rivetman",
+      "name": "Rivetman",
+      "role": "tank",
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 120,
+      "hp": 115,
+      "speed": 125,
+      "radius": 240,
+      "turn": 512,
+      "weapon": {
+        "type": "ballistic",
+        "damage": 11,
+        "range": 5120,
+        "reload": 14,
+        "speed": 4096
+      }
+    },
+    {
+      "id": "exoTrooper",
+      "name": "Exo Trooper",
+      "role": "tank",
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 350,
+      "hp": 200,
+      "speed": 90,
+      "radius": 300,
+      "turn": 384,
+      "ballisticTaken": 75,
+      "weapon": {
+        "type": "explosive",
+        "damage": 40,
+        "range": 5120,
+        "reload": 30,
+        "speed": 1536
+      }
+    },
+    {
+      "id": "strider",
+      "name": "Strider",
+      "role": "tank",
+      "look": "mech",
+      "armor": "light",
+      "cost": 600,
+      "hp": 500,
+      "speed": 270,
+      "radius": 700,
+      "turn": 256,
+      "weapon": {
+        "type": "ballistic",
+        "damage": 20,
+        "range": 6144,
+        "reload": 6,
+        "speed": 4096,
+        "air": 1,
+        "airPercent": 50
+      }
+    },
+    {
+      "id": "bulwark",
+      "name": "Bulwark",
+      "role": "tank",
+      "look": "tank",
+      "armor": "heavy",
+      "cost": 1000,
+      "hp": 1050,
+      "speed": 160,
+      "radius": 820,
+      "turn": 128,
+      "weapon": {
+        "type": "explosive",
+        "damage": 95,
+        "range": 7168,
+        "reload": 40,
+        "speed": 1536,
+        "splash": 512
+      }
+    }
   ],
   "buildings": [
-    { "id": "assemblyHall", "name": "Assembly Hall", "role": "hq", "size": [4, 4], "cost": 0, "power": 0, "hp": 3000, "tier": 1, "requires": [], "trains": ["fitter"] },
-    { "id": "combustionPlant", "name": "Combustion Plant", "role": "power", "size": [2, 2], "cost": 600, "power": 100, "hp": 750, "tier": 1, "requires": [] },
-    { "id": "salvageMill", "name": "Salvage Mill", "role": "refinery", "size": [3, 3], "cost": 1800, "power": -20, "hp": 1200, "tier": 1, "requires": ["combustionPlant"] },
-    { "id": "fittersBarracks", "name": "Fitters' Barracks", "role": "barracks", "size": [3, 2], "cost": 400, "power": -10, "hp": 800, "tier": 1, "requires": ["combustionPlant"], "trains": ["fitter"] },
-    { "id": "fabricationBay", "name": "Fabrication Bay", "role": "factory", "size": [4, 3], "cost": 1800, "power": -30, "hp": 1500, "tier": 1, "requires": ["salvageMill"], "trains": ["scrapCrawler", "testTank"] },
-    { "id": "gyroTower", "name": "Gyro Tower", "role": "radar", "size": [2, 2], "cost": 800, "power": -40, "hp": 800, "tier": 1, "requires": ["salvageMill"] },
-    { "id": "rotaryCannonTurret", "name": "Rotary Cannon Turret", "role": "defense", "size": [2, 2], "cost": 600, "power": -15, "hp": 900, "tier": 1, "requires": ["fittersBarracks"] },
-    { "id": "flakTurret", "name": "Flak Turret", "role": "defense", "size": [2, 2], "cost": 700, "power": -20, "hp": 700, "tier": 1, "requires": ["fittersBarracks"] },
-    { "id": "steelPlateWall", "name": "Steel Plate Wall", "role": "wall", "size": [1, 1], "cost": 30, "power": 0, "hp": 300, "tier": 1, "requires": ["combustionPlant"] },
-    { "id": "machineShop", "name": "Machine Shop", "role": "lab", "size": [3, 3], "cost": 1500, "power": -50, "hp": 1200, "tier": 2, "requires": ["fabricationBay", "gyroTower"] },
-    { "id": "provingGrounds", "name": "Proving Grounds", "role": "lab", "size": [3, 3], "cost": 2000, "power": -100, "hp": 1200, "tier": 3, "requires": ["machineShop"] }
+    {
+      "id": "assemblyHall",
+      "name": "Assembly Hall",
+      "role": "hq",
+      "size": [
+        4,
+        4
+      ],
+      "cost": 0,
+      "power": 0,
+      "hp": 3000,
+      "tier": 1,
+      "requires": [],
+      "trains": [
+        "fitter"
+      ]
+    },
+    {
+      "id": "combustionPlant",
+      "name": "Combustion Plant",
+      "role": "power",
+      "size": [
+        2,
+        2
+      ],
+      "cost": 600,
+      "power": 100,
+      "hp": 750,
+      "tier": 1,
+      "requires": []
+    },
+    {
+      "id": "salvageMill",
+      "name": "Salvage Mill",
+      "role": "refinery",
+      "size": [
+        3,
+        3
+      ],
+      "cost": 1800,
+      "power": -20,
+      "hp": 1200,
+      "tier": 1,
+      "requires": [
+        "combustionPlant"
+      ]
+    },
+    {
+      "id": "fittersBarracks",
+      "name": "Fitters' Barracks",
+      "role": "barracks",
+      "size": [
+        3,
+        2
+      ],
+      "cost": 400,
+      "power": -10,
+      "hp": 800,
+      "tier": 1,
+      "requires": [
+        "combustionPlant"
+      ],
+      "trains": [
+        "rivetman",
+        "exoTrooper"
+      ]
+    },
+    {
+      "id": "fabricationBay",
+      "name": "Fabrication Bay",
+      "role": "factory",
+      "size": [
+        4,
+        3
+      ],
+      "cost": 1800,
+      "power": -30,
+      "hp": 1500,
+      "tier": 1,
+      "requires": [
+        "salvageMill"
+      ],
+      "trains": [
+        "scrapCrawler",
+        "strider",
+        "bulwark"
+      ]
+    },
+    {
+      "id": "gyroTower",
+      "name": "Gyro Tower",
+      "role": "radar",
+      "size": [
+        2,
+        2
+      ],
+      "cost": 800,
+      "power": -40,
+      "hp": 800,
+      "tier": 1,
+      "requires": [
+        "salvageMill"
+      ]
+    },
+    {
+      "id": "rotaryCannonTurret",
+      "name": "Rotary Cannon Turret",
+      "role": "defense",
+      "size": [
+        2,
+        2
+      ],
+      "cost": 600,
+      "power": -15,
+      "hp": 900,
+      "tier": 1,
+      "requires": [
+        "fittersBarracks"
+      ],
+      "weapon": {
+        "type": "ballistic",
+        "damage": 12,
+        "range": 7168,
+        "reload": 5,
+        "speed": 4096
+      }
+    },
+    {
+      "id": "flakTurret",
+      "name": "Flak Turret",
+      "role": "defense",
+      "size": [
+        2,
+        2
+      ],
+      "cost": 700,
+      "power": -20,
+      "hp": 700,
+      "tier": 1,
+      "requires": [
+        "fittersBarracks"
+      ],
+      "weapon": {
+        "type": "flak",
+        "damage": 30,
+        "range": 9216,
+        "reload": 15,
+        "speed": 3072,
+        "ground": 0,
+        "air": 1
+      }
+    },
+    {
+      "id": "steelPlateWall",
+      "name": "Steel Plate Wall",
+      "role": "wall",
+      "size": [
+        1,
+        1
+      ],
+      "cost": 30,
+      "power": 0,
+      "hp": 300,
+      "tier": 1,
+      "requires": [
+        "combustionPlant"
+      ]
+    },
+    {
+      "id": "machineShop",
+      "name": "Machine Shop",
+      "role": "lab",
+      "size": [
+        3,
+        3
+      ],
+      "cost": 1500,
+      "power": -50,
+      "hp": 1200,
+      "tier": 2,
+      "requires": [
+        "fabricationBay",
+        "gyroTower"
+      ]
+    },
+    {
+      "id": "provingGrounds",
+      "name": "Proving Grounds",
+      "role": "lab",
+      "size": [
+        3,
+        3
+      ],
+      "cost": 2000,
+      "power": -100,
+      "hp": 1200,
+      "tier": 3,
+      "requires": [
+        "machineShop"
+      ]
+    }
   ]
 }

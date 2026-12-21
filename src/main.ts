@@ -1,7 +1,7 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { BUILDINGS, FACTIONS, MAP1, UNITS } from './sim/catalog';
+import { BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS } from './sim/catalog';
 import { CMD_BUILD, CMD_DEQUEUE, CMD_QUEUE, CMD_SELL, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import {
@@ -18,8 +18,16 @@ import {
   BS_TY,
   BS_TYPE,
   BUILDING_STRIDE,
+  EV_BUILDING_HIT,
   EV_BUILDING_LOST,
   EV_BUILT,
+  PS_BKILLED,
+  PS_BLOST,
+  PS_BUILT,
+  PS_KILLED,
+  PS_LOST,
+  WINNER_DRAW,
+  WINNER_NONE,
   EV_REFUSED,
   EV_SOLD,
   EV_UNIT_READY,
@@ -54,6 +62,8 @@ import {
   U_X,
   U_Y,
   UNIT_STRIDE,
+  defaultSetup,
+  type MatchSetup,
   type WorldMode,
   type WorldSave,
 } from './sim/world';
@@ -66,9 +76,9 @@ import { TICK_MS } from './sim/protocol';
 import type { FromWorker, ToWorker, VerifyRequest, VerifyResult } from './sim/protocol';
 
 /**
- * Phase 3: a base-building match on Map 1 (match mode). The Phase 2 tank
- * battle (play mode, also ?mode=play) and the Phase 1 stress test (computer
- * plays both sides, panel measures fps, rules time and memory) are in the menus.
+ * Phase 4: a base-building match on Map 1 against an opponent that attacks, and
+ * the Battle lab (two armies, no bases). The Phase 2 tank battle (play mode,
+ * also ?mode=play) and the Phase 1 stress test are in the menus.
  */
 
 const SEED = 20261221;
@@ -222,8 +232,9 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     scene.updateFields(fieldBuf);
     refreshEconomy();
     controls.refreshPlacement();
-    for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) matchEvent(msg.events, e);
+    for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) matchEvent(msg.events, e, now);
     refreshBuildingPanel();
+    if (msg.winner !== undefined && msg.winner !== WINNER_NONE) matchOver(msg.winner, msg.tick);
     if (msg.tick % 4 === 0) drawMinimap();
   }
   // Every rules update, so a tank that dies (and later comes back) is never missed.
@@ -268,10 +279,15 @@ function trains(id: number): boolean {
 
 /** The player's building at a tile, or -1. */
 function ownBuildingAt(tx: number, ty: number): number {
+  return buildingAtTile(tx, ty, 0);
+}
+
+/** Side `owner`'s building (standing or a site) at a tile, or -1. */
+function buildingAtTile(tx: number, ty: number, owner: number): number {
   for (let id = 0; id < placed.length; id++) {
     const b = placed[id]!;
     const t = BUILDINGS[b.type]!;
-    if (b.owner !== 0 || b.state === B_GONE) continue;
+    if (b.owner !== owner || b.state === B_GONE) continue;
     if (tx >= b.tx && tx < b.tx + t.w && ty >= b.ty && ty < b.ty + t.h) return id;
   }
   return -1;
@@ -292,6 +308,16 @@ function readBuildings(): void {
 
 /** The player's faction in the running match. */
 let matchFaction = settings.faction;
+/** The running match's setup: a base match, or a Battle lab fight. */
+let setup: MatchSetup = defaultSetup();
+/** The factions in the running match, the player's first. */
+let matchFactions: [number, number] = [settings.faction, 1 - settings.faction];
+/** True once the victory or defeat screen has been shown for this match. */
+let overShown = false;
+
+function isLab(): boolean {
+  return mode === 'match' && setup.kind === 'lab';
+}
 
 function liveUnits(): number {
   let n = 0;
@@ -300,7 +326,7 @@ function liveUnits(): number {
 }
 
 /** Starts a new game in `newMode`, or with `load`, carries on a saved match. */
-function startWorld(newMode: WorldMode = 'match', load?: WorldSave): void {
+function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: MatchSetup, factions?: [number, number]): void {
   runNumber++;
   mode = load ? load.mode : newMode;
   prev = new Int32Array(0);
@@ -310,14 +336,19 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave): void {
   controls.reset();
   recognizer.reset();
   hideGestureMarks();
-  matchFaction = load ? load.factions[0] : settings.faction;
+  matchFaction = load ? load.factions[0] : (factions?.[0] ?? settings.faction);
+  matchFactions = load ? [load.factions[0], load.factions[1]] : (factions ?? [matchFaction, 1 - matchFaction]);
+  setup = load?.setup ?? newSetup ?? defaultSetup();
+  overShown = false;
+  overEl.hidden = true;
+  lastHitToast = -1e9;
   if (load) {
     // The worker answers with the reload check, then carries on from the saved update.
     loading = true;
     const paused = !menuEl.hidden || !mainMenuEl.hidden || !helpEl.hidden;
     worker.postMessage({ type: 'load', save: load, paused } satisfies ToWorker);
   } else {
-    const start: ToWorker = { type: 'start', seed: SEED, unitCount: settings.units, mode, factions: [matchFaction, 1 - matchFaction] };
+    const start: ToWorker = { type: 'start', seed: SEED, unitCount: settings.units, mode, factions: matchFactions, setup };
     worker.postMessage(start);
   }
   lastAutosave = performance.now();
@@ -326,16 +357,20 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave): void {
   playerBuf = new Int32Array(0);
   fieldBuf = new Int32Array(0);
   placed.length = 0;
-  scene.setMap(mode === 'match' ? 'match' : 'test');
+  scene.setMap(mode !== 'match' ? 'test' : setup.map === MAP_OPEN ? 'open' : 'match');
+  scene.setFactions(mode === 'match' ? matchFactions : null);
   buildEl.hidden = true;
   bpanelEl.hidden = true;
-  econEl.hidden = mode !== 'match';
-  minimapEl.hidden = mode !== 'match';
-  if (mode === 'match') minimap.setMap(MAP1);
+  econEl.hidden = mode !== 'match' || isLab();
+  minimapEl.hidden = mode !== 'match' || isLab();
+  if (mode === 'match') minimap.setMap(MAPS[setup.map] ?? MAP1);
+  document.body.dataset.lab = String(isLab());
   paused = false;
   document.body.dataset.mode = mode;
   document.body.dataset.paused = 'false';
-  if (mode === 'match') {
+  if (isLab()) {
+    scene.rig.jumpTo(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
+  } else if (mode === 'match') {
     // Close in, looking a little toward the middle of the map from the HQ.
     scene.rig.jumpTo(homeSpot().x / SUB + 6, homeSpot().y / SUB - 4, scene.rig.options.distances.close);
   } else if (mode === 'play') {
@@ -382,7 +417,7 @@ function readSave(): StoredSave | null {
     const raw = storage()?.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as StoredSave;
-    return s && s.save && s.save.mode === 'match' ? s : null;
+    return s && s.save && s.save.mode === 'match' && (s.save.setup?.kind ?? 'base') === 'base' ? s : null;
   } catch {
     return null;
   }
@@ -390,7 +425,7 @@ function readSave(): StoredSave | null {
 
 /** Asks the worker for the match state; it answers with a 'saved' message. */
 function requestSave(reason: string): void {
-  if (mode !== 'match' || loading || run.running || !saveAllowed) return;
+  if (mode !== 'match' || isLab() || overShown || loading || run.running || !saveAllowed) return;
   lastAutosave = performance.now();
   worker.postMessage({ type: 'save', reason } satisfies ToWorker);
 }
@@ -489,6 +524,15 @@ function mineWhere(test: (x: number, y: number) => boolean): number[] {
 }
 
 function homeSpot(): Spot {
+  if (isLab()) {
+    // Where the player's army starts: from the middle toward the player's HQ corner.
+    const map = MAPS[setup.map] ?? MAP1;
+    const mid = map.tiles / 2;
+    const [hx, hy] = map.hq[0];
+    const len = Math.hypot(hx - mid, hy - mid) || 1;
+    const gap = COMBAT.lab.startGapTiles / 2;
+    return { x: Math.round((mid + ((hx - mid) * gap) / len) * SUB), y: Math.round((mid + ((hy - mid) * gap) / len) * SUB) };
+  }
   if (mode === 'match') {
     const [hx, hy] = MAP1.hq[0];
     return { x: (hx + 2) * SUB, y: (hy + 2) * SUB };
@@ -554,6 +598,7 @@ const host: ControlsHost = {
     return b.state === B_PLANNED || b.state === B_RISING || damaged ? id : -1;
   },
   buildingAt: (spot) => ownBuildingAt(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB)),
+  enemyBuildingAt: (spot) => buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), 1),
   trains,
   fieldAt(spot) {
     for (let f = 0; f < MAP1.fields.length; f++) {
@@ -1237,8 +1282,19 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
 }
 
 /** Messages for buildings finished, placements refused and new units. */
-function matchEvent(ev: Int32Array, e: number): void {
+function matchEvent(ev: Int32Array, e: number, now: number): void {
   const type = ev[e]!;
+  if (type === EV_BUILDING_HIT && placed[ev[e + 1]!]?.owner === 0) {
+    const spot = { x: ev[e + 3]!, y: ev[e + 4]! };
+    controls.attacked(spot, now);
+    if (now - lastHitToast >= HIT_TOAST_MS) {
+      lastHitToast = now;
+      toast('Base under attack');
+      sound.play('alert');
+    }
+    return;
+  }
+
   if (type === EV_BUILT && ev[e + 3] === 0) {
     toast(`${BUILDINGS[ev[e + 2]!]!.name} is ready`);
     sound.play('group');
@@ -1252,11 +1308,86 @@ function matchEvent(ev: Int32Array, e: number): void {
   } else if (type === EV_BUILDING_LOST && ev[e + 3] === 0) {
     toast(`${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
     sound.play('cancel');
+  } else if (type === EV_BUILDING_LOST && ev[e + 3] === 1) {
+    toast(`Enemy ${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
   }
 }
 
+/** "Base under attack" is said at most this often (the minimap ping and Last alert still update). */
+const HIT_TOAST_MS = 8000;
+let lastHitToast = -1e9;
+
+// ---- the end of a match ------------------------------------------------------
+
+const overEl = $('#over');
+
+/** Shows victory, defeat or a draw once, with the match's numbers; a finished match's save is cleared. */
+function matchOver(winner: number, tick: number): void {
+  if (overShown || mode !== 'match') return;
+  overShown = true;
+  if (!isLab()) {
+    try {
+      storage()?.removeItem(SAVE_KEY);
+    } catch {
+      // Nothing to clear.
+    }
+    refreshContinue();
+  }
+  const title = winner === 0 ? 'Victory' : winner === WINNER_DRAW ? 'Draw' : 'Defeat';
+  document.body.dataset.winner = String(winner);
+  $('#over-title').textContent = title;
+  $('#over-time').textContent = `${isLab() ? 'Battle lab' : FACTIONS[matchFaction]!.name} · ${playTime(tick)}`;
+  const p = (side: number, field: number): string => String(playerBuf[side * PLAYER_STRIDE + field] ?? 0);
+  const rows: [string, number][] = isLab()
+    ? [
+        ['Units lost', PS_LOST],
+        ['Enemy units destroyed', PS_KILLED],
+      ]
+    : [
+        ['Units built', PS_BUILT],
+        ['Units lost', PS_LOST],
+        ['Enemy units destroyed', PS_KILLED],
+        ['Buildings lost', PS_BLOST],
+        ['Enemy buildings destroyed', PS_BKILLED],
+      ];
+  const table = $('#over-stats');
+  table.replaceChildren(
+    ...rows.map(([label, field]) => {
+      const tr = document.createElement('tr');
+      for (const text of [label, p(0, field), p(1, field)]) {
+        const td = document.createElement(text === label ? 'th' : 'td');
+        td.textContent = text;
+        tr.append(td);
+      }
+      return tr;
+    }),
+  );
+  sound.play(winner === 0 ? 'group' : 'cancel');
+  controls.cancelPlacement(true);
+  buildEl.hidden = true;
+  menuEl.hidden = true;
+  mainMenuEl.hidden = true;
+  helpEl.hidden = true;
+  overEl.hidden = false;
+  setPaused(true);
+}
+
+$('#over-again').addEventListener('click', () => {
+  overEl.hidden = true;
+  startWorld('match', undefined, setup, matchFactions);
+  closeOverlays();
+});
+$('#over-menu').addEventListener('click', () => {
+  overEl.hidden = true;
+  openOverlay(mainMenuEl);
+});
+$('#over-look').addEventListener('click', () => {
+  // Look around the battlefield; the rules stay stopped.
+  overEl.hidden = true;
+});
+
 productionBtn.addEventListener('click', () => {
-  if (mode !== 'match') return;
+  if (mode !== 'match' || isLab()) return;
   controls.cancelPlacement(true);
   if (controls.selectedBuilding >= 0) controls.selectBuilding(-1);
   buildEl.hidden = !buildEl.hidden;
@@ -1332,7 +1463,8 @@ function refreshPlayUi(): void {
       placeBar.classList.toggle('bad', why !== PLACE_OK);
     }
   }
-  productionBtn.disabled = mode !== 'match';
+  productionBtn.disabled = mode !== 'match' || isLab();
+  productionBtn.hidden = isLab();
   productionBtn.setAttribute('aria-pressed', String(!buildEl.hidden));
   groupsEl.hidden = !settings.groups;
   $('#commands-btn').setAttribute('aria-pressed', String(settings.commands));
@@ -1405,13 +1537,16 @@ function closeOverlays(): void {
   menuEl.hidden = true;
   mainMenuEl.hidden = true;
   helpEl.hidden = true;
-  setPaused(false);
+  labEl.hidden = true;
+  // A finished match stays stopped behind its menus.
+  setPaused(overShown);
 }
 
 function openOverlay(el: HTMLElement): void {
   menuEl.hidden = el !== menuEl;
   mainMenuEl.hidden = el !== mainMenuEl;
   helpEl.hidden = el !== helpEl;
+  labEl.hidden = el !== labEl;
   handleGestures(recognizer.reset());
   setPaused(true);
 }
@@ -1435,13 +1570,20 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#main-menu button:
 }
 $('#restart-btn').addEventListener('click', () => {
   if (run.running) run.end('stopped');
-  startWorld(mode === 'stress' ? 'play' : mode);
+  if (mode === 'match') startWorld('match', undefined, setup, matchFactions);
+  else startWorld(mode === 'stress' ? 'play' : mode);
   closeOverlays();
 });
 $('#mm-continue').addEventListener('click', continueMatch);
 $('#mm-save').addEventListener('click', () => {
-  if (mode !== 'match' || !saveAllowed) {
-    toast(mode !== 'match' ? 'Only a base-building match is saved' : 'Choose Continue or a new match first');
+  if (mode !== 'match' || isLab() || overShown || !saveAllowed) {
+    toast(
+      mode !== 'match' || isLab()
+        ? 'Only a base-building match is saved'
+        : overShown
+          ? 'This match is over'
+          : 'Choose Continue or a new match first',
+    );
     return;
   }
   requestSave('menu');
@@ -1456,10 +1598,127 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-faction]')) 
     if (run.running) run.end('stopped');
     settings.faction = Number(b.dataset.faction) === 1 ? 1 : 0;
     saveSettings();
-    startWorld('match');
+    startWorld('match', undefined, defaultSetup(), [settings.faction, 1 - settings.faction]);
     closeOverlays();
   });
 }
+// ---- Battle lab -----------------------------------------------------------------
+
+const labEl = $('#lab');
+const LAB_KEY = 'ec-lab';
+interface LabChoice {
+  factions: [number, number];
+  map: number;
+  attack: boolean;
+  /** Counts by unit catalog id, each side. */
+  counts: [Record<string, number>, Record<string, number>];
+}
+const lab: LabChoice = { factions: [0, 1], map: MAP_OPEN, attack: true, counts: [{}, {}] };
+try {
+  Object.assign(lab, JSON.parse(storage()?.getItem(LAB_KEY) ?? '{}') as Partial<LabChoice>);
+} catch {
+  // Defaults.
+}
+// The first time: ten of each side's first fighter, so Start works straight away.
+for (let side = 0; side < 2; side++) {
+  if (Object.keys(lab.counts[side]!).length === 0) {
+    const first = UNITS.find((u) => u.faction === lab.factions[side] && u.weapon >= 0 && u.role === 'tank');
+    if (first) lab.counts[side]![first.id] = 10;
+  }
+}
+
+/** The fighting units a side can field in the lab (no builders or harvesters). */
+function labUnits(faction: number): number[] {
+  return UNITS.filter((u) => u.faction === faction && u.weapon >= 0 && u.role !== 'builder' && u.role !== 'harvester').map((u) => u.index);
+}
+
+function labTotal(side: number): number {
+  return labUnits(lab.factions[side]!).reduce((n, u) => n + (lab.counts[side]![UNITS[u]!.id] ?? 0), 0);
+}
+
+function refreshLab(): void {
+  for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-faction]')) {
+    const [side, f] = b.dataset.labFaction!.split(':').map(Number) as [number, number];
+    b.setAttribute('aria-pressed', String(lab.factions[side] === f));
+  }
+  for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-map]')) {
+    b.setAttribute('aria-pressed', String(Number(b.dataset.labMap) === lab.map));
+  }
+  for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-attack]')) {
+    b.setAttribute('aria-pressed', String((b.dataset.labAttack === '1') === lab.attack));
+  }
+  for (let side = 0; side < 2; side++) {
+    const list = $(`#lab-army-${side}`);
+    list.replaceChildren(
+      ...labUnits(lab.factions[side]!).map((u) => {
+        const t = UNITS[u]!;
+        const row = document.createElement('div');
+        row.className = 'lab-row';
+        const name = document.createElement('span');
+        name.textContent = t.name;
+        const count = document.createElement('strong');
+        count.textContent = String(lab.counts[side]![t.id] ?? 0);
+        row.dataset.unit = t.id;
+        const step = (d: number): HTMLButtonElement => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = d > 0 ? `+${d}` : `${d}`;
+          b.addEventListener('click', () => {
+            const now = lab.counts[side]![t.id] ?? 0;
+            const room = COMBAT.lab.maxPerSide - labTotal(side);
+            lab.counts[side]![t.id] = Math.max(0, now + Math.min(d, room));
+            refreshLab();
+          });
+          return b;
+        };
+        row.append(name, step(-5), step(-1), count, step(1), step(5));
+        return row;
+      }),
+    );
+    $(`#lab-total-${side}`).textContent = `${labTotal(side)} / ${COMBAT.lab.maxPerSide}`;
+  }
+  ($('#lab-start') as HTMLButtonElement).disabled = labTotal(0) === 0 || labTotal(1) === 0;
+  try {
+    storage()?.setItem(LAB_KEY, JSON.stringify(lab));
+  } catch {
+    // Not kept; fine.
+  }
+}
+
+labEl.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('button');
+  if (!b) return;
+  if (b.dataset.labFaction) {
+    const [side, f] = b.dataset.labFaction.split(':').map(Number) as [number, number];
+    lab.factions[side] = f;
+  } else if (b.dataset.labMap) {
+    lab.map = Number(b.dataset.labMap) === MAP_MAP1 ? MAP_MAP1 : MAP_OPEN;
+  } else if (b.dataset.labAttack) {
+    lab.attack = b.dataset.labAttack === '1';
+  } else {
+    return;
+  }
+  refreshLab();
+});
+$('#mm-lab').addEventListener('click', () => {
+  refreshLab();
+  openOverlay(labEl);
+});
+$('#lab-back').addEventListener('click', () => openOverlay(mainMenuEl));
+$('#lab-start').addEventListener('click', () => {
+  const armies: [[number, number][], [number, number][]] = [[], []];
+  for (let side = 0; side < 2; side++) {
+    for (const u of labUnits(lab.factions[side]!)) {
+      const n = lab.counts[side]![UNITS[u]!.id] ?? 0;
+      if (n > 0) armies[side]!.push([u, n]);
+    }
+  }
+  if (run.running) run.end('stopped');
+  $('#mm-resume').hidden = false;
+  startWorld('match', undefined, { kind: 'lab', map: lab.map, opponent: lab.attack ? 1 : 0, armies }, [lab.factions[0], lab.factions[1]]);
+  closeOverlays();
+});
+
 $('#view-btn').addEventListener('click', () => {
   viewLabel.textContent = scene.rig.nextViewSize();
 });
@@ -1531,6 +1790,15 @@ hudEl.hidden = !settings.hud;
     }
     return out;
   },
+  /** Side `owner`'s buildings: [id, catalog id, state, HP, centre tile x, centre tile y]. */
+  buildingsOf: (owner: number) =>
+    placed.flatMap((b, id) => {
+      if (b.owner !== owner || b.state === B_GONE) return [];
+      const t = BUILDINGS[b.type]!;
+      return [[id, t.id, b.state, bval(id, BS_HP), b.tx + (t.w >> 1), b.ty + (t.h >> 1)]];
+    }),
+  isLab: () => isLab(),
+  overShown: () => overShown,
   /** Saves the match now, as the autosave does. */
   save: () => requestSave('test'),
   /** Sends a rules command directly (browser tests set up a base faster this way). */
