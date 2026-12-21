@@ -35,12 +35,119 @@ body {
 #hud {
   position: fixed;
   top: max(10px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  padding: 6px 10px;
-  border-radius: 8px;
+  left: max(16px, env(safe-area-inset-left));
+  padding: 8px 12px;
+  border-radius: 10px;
   background: var(--panel);
   font-variant-numeric: tabular-nums;
+  white-space: pre;
+  line-height: 1.45;
   pointer-events: none;
+}
+
+#hud .big {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+#controls {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+#controls .label {
+  display: block;
+  margin: 0 0 4px 2px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+}
+
+button {
+  flex: 1;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid rgb(232 236 223 / 0.25);
+  border-radius: 8px;
+  background: rgb(232 236 223 / 0.08);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+}
+
+button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: rgb(224 164 58 / 0.3);
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1c1f1a;
+  font-weight: 700;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+button:active:not(:disabled) {
+  translate: 0 1px;
+}
+
+#results {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.55);
+}
+
+#results[hidden] {
+  display: none;
+}
+
+#results .sheet {
+  width: min(900px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #23281f;
+}
+
+#results h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+#results pre {
+  flex: 1;
+  margin: 0;
+  overflow: auto;
+  font: 12px/1.4 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-y;
 }
 
 #title {

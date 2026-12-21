@@ -17,6 +17,47 @@
   <body>
     <canvas id="game" aria-label="Battlefield"></canvas>
     <div id="hud" role="status">Loading…</div>
+    <section id="controls" aria-label="Stress test controls">
+      <div class="group">
+        <span class="label">Tanks</span>
+        <div class="row">
+          <button type="button" data-units="100">100</button>
+          <button type="button" data-units="200">200</button>
+          <button type="button" data-units="300">300</button>
+          <button type="button" data-units="400">400</button>
+          <button type="button" data-units="500">500</button>
+        </div>
+      </div>
+      <div class="group">
+        <span class="label">Resolution</span>
+        <div class="row">
+          <button type="button" data-scale="1.5">1.5</button>
+          <button type="button" data-scale="2">2</button>
+        </div>
+      </div>
+      <div class="group">
+        <span class="label">Shadows</span>
+        <div class="row">
+          <button type="button" data-shadows="on">On</button>
+          <button type="button" data-shadows="off">Off</button>
+        </div>
+      </div>
+      <button type="button" id="run-btn" class="wide primary">Start test</button>
+      <div class="row">
+        <button type="button" id="repeat-btn" class="half">Repeat check</button>
+        <button type="button" id="last-btn" class="half">Last results</button>
+      </div>
+    </section>
+    <div id="results" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="results-title">
+        <h2 id="results-title">Results</h2>
+        <pre id="results-text"></pre>
+        <div class="row">
+          <button type="button" id="copy-btn" class="primary">Copy results</button>
+          <button type="button" id="close-btn">Close</button>
+        </div>
+      </div>
+    </div>
     <div id="toast" role="status"></div>
     <h1 id="title">Engineer's Conquest</h1>
     <script type="module" src="./src/main.ts"></script>

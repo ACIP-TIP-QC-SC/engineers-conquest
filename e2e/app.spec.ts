@@ -7,7 +7,7 @@ test('opens, runs the rules and draws', async ({ page }) => {
   await expect(page.locator('#game')).toBeVisible();
   // The rules worker is ticking.
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);
-  await expect(page.locator('#hud')).toContainText('100 units');
+  await expect(page.locator('#hud')).toContainText('100 tanks');
   await expect(page.locator('#hud')).toContainText('fps');
   expect(errors).toEqual([]);
 });

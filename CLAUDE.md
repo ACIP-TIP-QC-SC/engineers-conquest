@@ -8,5 +8,7 @@
 - Original game: never add code, names, art, audio or content from other games.
 - Fully offline: no network calls, analytics or ads. Everything must be precached by the service worker.
 - No paid services, subscriptions or payments anywhere.
-- Commands: `npm test`, `npm run build`, `npm run test:e2e` (needs the build first).
+- `npm run lint` blocks `Math.random`, `Date`, `performance` and decimal `Math` functions in `src/sim/`.
+  Angles are 0..4095 from `src/sim/angle.ts` (tables made by `npm run angles`). Rules values live in `data/`.
+- Commands: `npm test`, `npm run lint`, `npm run build`, `npm run test:e2e` (needs the build first).
   Where browser downloads are blocked, set `CHROMIUM_PATH` to an installed Chromium and use `--project=chromium`.

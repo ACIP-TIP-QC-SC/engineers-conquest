@@ -4,8 +4,10 @@ An original, free, fully offline real-time strategy game for **iPad (10th genera
 It is a web app: open the link once in Safari, add it to the Home Screen, and it
 plays in Airplane Mode from then on. No App Store, no Mac, no account, no payments.
 
-**Status:** Phase 0 (setup). The app installs, works offline, and shows placeholder
-units driven by the game rules in a background worker, with an fps readout.
+**Status:** Phase 1 (stress test). Two teams of simple tanks drive in squads along
+flow-field paths, keep apart, aim and fire, while a panel measures fps, rules time,
+draw calls, triangles and memory. A 15-minute test reports pass or fail against the
+iPad budget.
 
 ## Tech stack
 
@@ -27,7 +29,21 @@ Every tool is free and open source. The project uses no paid services.
 3. Open it from the Home Screen once while online; a "Ready to play offline" note appears.
 4. From then on it opens in Airplane Mode.
 
-Add `?units=500` to the link to change how many units are on the map.
+### Running the 15-minute stress test
+
+1. Set **Settings > Display & Brightness > Auto-Lock** to **Never** for the test.
+2. Leave your usual apps open in the background.
+3. Open the app, choose **300** tanks, resolution **2** and shadows **On**.
+4. Tap **Start 15-minute test** and leave the iPad alone. Switching apps or locking the
+   screen ends the run.
+5. When it finishes, tap **Copy results** and paste them into a message.
+
+If a run is cut short (crash, reload or leaving the app), its results appear the next
+time the app opens. **Last results** shows the most recent run again; **Repeat check**
+plays the same seed twice and compares the checksums.
+
+Link options: `?units=500` sets the tank count (up to 2,000); `?testMinutes=1` shortens
+the test for a quick check.
 
 ## Develop
 
@@ -37,6 +53,7 @@ Needs Node.js 22 or later.
 npm install
 npm run dev          # local server with hot reload
 npm test             # rules tests (Vitest)
+npm run lint         # blocks decimal math, Math.random and the clock in src/sim/
 npm run build        # type check and production build into dist/
 npm run test:e2e     # browser tests against the build (run `npx playwright install` once)
 ```
@@ -48,9 +65,11 @@ index.html           Page shell, iPad Home Screen settings
 vite.config.ts       Build, offline caching (service worker) and web app manifest
 src/
   main.ts            Starts the rules worker, draw loop and offline support
-  sim/               Game rules: fixed-point math, seeded random, world, worker
-  render/            Three.js scene
-  ui/                HUD and offline registration
+  sim/               Game rules: fixed-point math, angle tables, flow fields, world, workers
+  render/            Three.js scene: instanced tanks, shells, flashes, explosions
+  ui/                Panel, 15-minute test run, offline registration
+data/                Rules values (stress-test.json); whole numbers only
+scripts/             Icon and angle-table generators, rules lint
 public/icons/        App icons (made by scripts/make_icons.py)
 tests/unit/          Rules tests
 e2e/                 Browser tests, including an offline reload
