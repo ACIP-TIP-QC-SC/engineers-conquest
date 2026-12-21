@@ -7,7 +7,8 @@ import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache } from './flowfield';
 import type { FlowField } from './flowfield';
 import { TileMap } from './map';
 import { Rng } from './rng';
-import { Base } from './base';
+import { Base, type BaseSave } from './base';
+import { pack, unpack, type Packed } from './save';
 import { MAP1, UNITS } from './catalog';
 import { BucketGrid } from './spatial';
 import {
@@ -124,8 +125,56 @@ interface MoveGroup {
   waited: number;
 }
 
+/** Everything needed to carry on a match exactly where it was (see saveState). */
+export interface WorldSave {
+  /** Save format; a save in another format is refused. */
+  format: number;
+  seed: number;
+  mode: WorldMode;
+  count: number;
+  factions: [number, number];
+  tick: number;
+  /** Checksum at the moment of saving: the reload check compares against it. */
+  checksum: number;
+  world: Packed;
+  map: Packed;
+  rng: number;
+  /** Cached routes, goal and last-used pairs. */
+  routes: number[];
+  routeBuilds: number;
+  squads: { team: number; goal: number; field: number; pendingGoal: number; retargetAt: number }[];
+  moveGroups: (MoveGroup | null)[];
+  commandEvents: number[];
+  base: BaseSave | null;
+}
+
+export const SAVE_FORMAT = 1;
+
+/** World fields that saveState handles itself, or that never change or are rebuilt each update. */
+const WORLD_SKIP = new Set([
+  'config',
+  'map',
+  'fields',
+  'grid',
+  'base',
+  'rng',
+  'events',
+  'eventCount',
+  'commandLog',
+  'mode',
+  'count',
+  'seed',
+  'factions',
+  'squads',
+  'moveGroups',
+  'commandEvents',
+]);
+
 export class World {
   tick = 0;
+  /** The seed and sides the world was made with. */
+  readonly seed: number;
+  readonly factions: [number, number];
   readonly rng: Rng;
   readonly map: TileMap;
   readonly count: number;
@@ -215,6 +264,8 @@ export class World {
   ) {
     this.config = config;
     this.mode = mode;
+    this.seed = seed;
+    this.factions = [factions[0], factions[1]];
     this.rng = new Rng(seed);
     this.count = unitCount;
     this.map = new TileMap(config.map.tiles, config.map.rocks, config.map.spawns[0]);
@@ -831,6 +882,63 @@ export class World {
   moveUnit(u: number, x: Fixed, y: Fixed): void {
     const c = this.snapToReachable(this.clampCoord(x), this.clampCoord(y));
     if (c) this.startGroup([u], c, MOVE_NORMAL, 0, 0);
+  }
+
+  // ---- saving ------------------------------------------------------------------
+
+  /** The whole rules state, as plain JSON-ready data. Call between updates. */
+  saveState(): WorldSave {
+    return {
+      format: SAVE_FORMAT,
+      seed: this.seed,
+      mode: this.mode,
+      count: this.count,
+      factions: [...this.factions],
+      tick: this.tick,
+      checksum: this.checksum(),
+      world: pack(this, WORLD_SKIP),
+      map: pack(this.map, new Set(['size'])),
+      rng: this.rng.seed,
+      routes: this.fields.saveEntries(),
+      routeBuilds: this.fields.builds,
+      squads: this.squads.map((s) => ({
+        team: s.team,
+        goal: s.goal,
+        field: s.field ? s.field.goal : -1,
+        pendingGoal: s.pendingGoal,
+        retargetAt: s.retargetAt,
+      })),
+      moveGroups: this.moveGroups.map((g) => (g ? { ...g, members: [...g.members], stops: [...g.stops] } : null)),
+      commandEvents: [...this.commandEvents],
+      base: this.base ? this.base.saveState() : null,
+    };
+  }
+
+  /** A world that carries on from a save. Throws if the save does not fit. */
+  static fromSave(save: WorldSave): World {
+    if (save.format !== SAVE_FORMAT) throw new Error(`save format ${save.format} is not ${SAVE_FORMAT}`);
+    const config = save.mode === 'match' ? matchConfig() : CONFIG;
+    const w = new World(save.seed, save.count, save.mode, config, save.factions);
+    w.loadState(save);
+    return w;
+  }
+
+  private loadState(save: WorldSave): void {
+    unpack(this, save.world);
+    unpack(this.map, save.map);
+    this.rng.restore(save.rng);
+    // Routes are rebuilt from the map as it was saved, with the same use history.
+    this.fields.restoreEntries(save.routes, save.routeBuilds);
+    this.squads.length = 0;
+    for (const s of save.squads) {
+      const field = s.field < 0 ? null : (this.fields.get(s.field, -1) ?? this.fields.buildLoose(s.field));
+      this.squads.push({ team: s.team, goal: s.goal, field, pendingGoal: s.pendingGoal, retargetAt: s.retargetAt });
+    }
+    this.moveGroups.length = 0;
+    for (const g of save.moveGroups) this.moveGroups.push(g ? { ...g, members: [...g.members], stops: [...g.stops] } : null);
+    this.commandEvents = [...save.commandEvents];
+    if (this.base && save.base) this.base.loadState(save.base);
+    this.eventCount = 0;
   }
 
   /** Forgets every route: buildings went up or came down. */

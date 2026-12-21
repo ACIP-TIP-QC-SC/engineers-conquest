@@ -1,6 +1,6 @@
 /** Messages between the screen (main thread) and the game rules (worker). */
 import type { Command } from './commands';
-import type { WorldMode } from './world';
+import type { WorldMode, WorldSave } from './world';
 
 export interface StartMessage {
   type: 'start';
@@ -24,7 +24,22 @@ export interface PauseMessage {
   paused: boolean;
 }
 
-export type ToWorker = StartMessage | CommandMessage | PauseMessage;
+/** Asks for the whole match state (autosave). The worker answers with a SavedMessage. */
+export interface SaveRequest {
+  type: 'save';
+  /** Why, passed back with the answer ('autosave', 'leaving'). */
+  reason: string;
+}
+
+/** Carries on a saved match. The worker answers with a LoadedMessage, then snapshots. */
+export interface LoadMessage {
+  type: 'load';
+  save: WorldSave;
+  /** Starts paused (a menu is open). */
+  paused: boolean;
+}
+
+export type ToWorker = StartMessage | CommandMessage | PauseMessage | SaveRequest | LoadMessage;
 
 export interface SnapshotMessage {
   type: 'snapshot';
@@ -46,7 +61,26 @@ export interface SnapshotMessage {
   fields?: Int32Array;
 }
 
-export type FromWorker = SnapshotMessage;
+export interface SavedMessage {
+  type: 'saved';
+  run: number;
+  reason: string;
+  save: WorldSave;
+}
+
+/** The reload check: the loaded match's checksum against the one stored when it was saved. */
+export interface LoadedMessage {
+  type: 'loaded';
+  run: number;
+  ok: boolean;
+  tick: number;
+  checksum: number;
+  expected: number;
+  /** Why it could not load, when it could not. */
+  error?: string;
+}
+
+export type FromWorker = SnapshotMessage | SavedMessage | LoadedMessage;
 
 /** Asks the repeat-check worker to play the same seed twice. */
 export interface VerifyRequest {

@@ -28,6 +28,7 @@ import {
   type PlaceWorld,
 } from './placement';
 import type { World } from './world';
+import { pack, unpack, type Packed } from './save';
 
 /**
  * Phase 3 base and economy rules (match mode): buildings, builders, Scrap,
@@ -111,6 +112,18 @@ export const EV_SOLD = 7;
 /** A building was destroyed: id, type, owner. */
 export const EV_BUILDING_LOST = 8;
 
+/** Base state in a save (see World.saveState). */
+export interface BaseSave {
+  arrays: Packed;
+  players: Player[];
+  buildings: Building[];
+  fields: [number, number][];
+  crew: number[];
+  crewRepair: number[];
+}
+
+const BASE_SKIP = new Set(['world', 'map', 'players', 'buildings', 'fields', 'place', 'crew', 'crewRepair']);
+
 export class Base {
   readonly world: World;
   readonly map: MapDef;
@@ -163,6 +176,31 @@ export class Base {
     }
     this.mapChanged();
     this.updatePower();
+  }
+
+  saveState(): BaseSave {
+    return {
+      arrays: pack(this, BASE_SKIP),
+      players: this.players.map((p) => ({ ...p })),
+      buildings: this.buildings.map((b) => ({ ...b, queue: [...b.queue] })),
+      fields: this.fields.map((f) => [f.amount, f.max]),
+      crew: [...this.crew],
+      crewRepair: [...this.crewRepair],
+    };
+  }
+
+  /** Puts a saved base back. The lists are refilled in place: placement reads them by reference. */
+  loadState(s: BaseSave): void {
+    unpack(this, s.arrays);
+    s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
+    this.buildings.length = 0;
+    for (const b of s.buildings) this.buildings.push({ ...b, queue: [...b.queue] });
+    s.fields.forEach(([amount, max], k) => {
+      this.fields[k]!.amount = amount;
+      this.fields[k]!.max = max;
+    });
+    this.crew = [...s.crew];
+    this.crewRepair = [...s.crewRepair];
   }
 
   /** Clears a unit slot's base state when a new unit takes it. */

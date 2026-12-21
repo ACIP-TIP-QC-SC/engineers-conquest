@@ -443,6 +443,8 @@ describe('the catalog for 3b', () => {
     ] as const) {
       const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);
       expect(BUILDINGS[id(camp)]!.trains).toEqual([unitId(builder)]);
+      // The HQ trains builders too (the approved design).
+      expect(BUILDINGS.find((b) => b.role === 'hq' && b.faction === BUILDINGS[id(camp)]!.faction)!.trains).toEqual([unitId(builder)]);
       expect(BUILDINGS[id(depot)]!.trains).toEqual([unitId(harvester), 0]);
       const w = BUILDINGS[id(wall)]!;
       expect([w.role, w.w, w.h]).toEqual(['wall', 1, 1]);

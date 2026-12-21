@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0: Phase 3c, saving
+
+- A match saves itself every minute and whenever you leave the app (Home, app
+  switcher, or the screen locking). Main menu > Save now saves at once.
+- Opening the app with a saved match shows the main menu with Continue, which says
+  the faction and how long it has been played. Continue carries the match on from
+  the moment it was saved; New match replaces the save at its first autosave.
+- The reload check: a save holds the whole rules state plus its checksum. After
+  Continue, the loaded match must give the same checksum, and a message says
+  "reload check passed" (or, if it ever fails, the two numbers to report).
+- Works offline; the save stays on the iPad.
+- The HQ now trains builders, as the faction design says (tap the Site Office or
+  Assembly Hall). Barracks also train them until their infantry arrive in Phase 4.
+
 ## 0.5.0: Phase 3b, production, repair, sell, walls and the minimap
 
 - Tap one of your buildings to select it. A panel shows its HP, power and, for a

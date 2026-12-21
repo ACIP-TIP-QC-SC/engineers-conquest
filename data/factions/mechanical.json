@@ -11,7 +11,7 @@
     { "id": "scrapCrawler", "name": "Scrap Crawler", "role": "harvester", "cost": 1400, "hp": 550, "speed": 160, "load": 500 }
   ],
   "buildings": [
-    { "id": "assemblyHall", "name": "Assembly Hall", "role": "hq", "size": [4, 4], "cost": 0, "power": 0, "hp": 3000, "tier": 1, "requires": [] },
+    { "id": "assemblyHall", "name": "Assembly Hall", "role": "hq", "size": [4, 4], "cost": 0, "power": 0, "hp": 3000, "tier": 1, "requires": [], "trains": ["fitter"] },
     { "id": "combustionPlant", "name": "Combustion Plant", "role": "power", "size": [2, 2], "cost": 600, "power": 100, "hp": 750, "tier": 1, "requires": [] },
     { "id": "salvageMill", "name": "Salvage Mill", "role": "refinery", "size": [3, 3], "cost": 1800, "power": -20, "hp": 1200, "tier": 1, "requires": ["combustionPlant"] },
     { "id": "fittersBarracks", "name": "Fitters' Barracks", "role": "barracks", "size": [3, 2], "cost": 400, "power": -10, "hp": 800, "tier": 1, "requires": ["combustionPlant"], "trains": ["fitter"] },

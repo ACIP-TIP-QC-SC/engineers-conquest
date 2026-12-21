@@ -27,6 +27,11 @@ export class Rng {
     return this.nextU32() % max;
   }
 
+  /** Carries on from a saved state. */
+  restore(state: number): void {
+    this.state = state >>> 0 || 0x9e3779b9;
+  }
+
   /** Current state, for saving and checksums. */
   get seed(): number {
     return this.state;

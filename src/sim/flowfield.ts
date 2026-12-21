@@ -198,6 +198,32 @@ export class FlowFieldCache {
     return this.fields.size;
   }
 
+  /** The cached routes as goal, last-used pairs, for a save. */
+  saveEntries(): number[] {
+    const out: number[] = [];
+    for (const f of this.fields.values()) out.push(f.goal, f.lastUsed);
+    return out;
+  }
+
+  /**
+   * Rebuilds the cached routes of a save from the current map, in the same order
+   * and with the same last-used updates, so later builds and evictions match.
+   */
+  restoreEntries(entries: readonly number[], builds: number): void {
+    this.reset();
+    for (let k = 0; k + 1 < entries.length; k += 2) {
+      const field = this.builder.build(entries[k]!);
+      field.lastUsed = entries[k + 1]!;
+      this.fields.set(field.goal, field);
+    }
+    this.builds = builds;
+  }
+
+  /** Builds a route outside the cache (for a computer squad's saved route). */
+  buildLoose(goal: number): FlowField {
+    return this.builder.build(goal);
+  }
+
   /** Forgets every field and re-reads the map: routes change when buildings go up or come down. */
   reset(): void {
     this.fields.clear();

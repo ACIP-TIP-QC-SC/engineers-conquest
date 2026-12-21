@@ -31,7 +31,7 @@ Four factions, each built on an engineering discipline, fight over Scrap:
 
 Version 1 is one player against one computer opponent at four difficulty levels, on three maps, with the approved faction design built in playable stages. It is single-player only. Anyone with the link can install and play it.
 
-Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21. Phase 2 (camera and controls) was built on 2026-12-21 (v0.3.0), fixed after your iPad tests (v0.3.1 to v0.3.4) and approved on 2026-12-21. Phase 3 (base and economy) was approved on 2026-12-21; step 3a is published (v0.4.0) and step 3b (v0.5.0).
+Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21. Phase 2 (camera and controls) was built on 2026-12-21 (v0.3.0), fixed after your iPad tests (v0.3.1 to v0.3.4) and approved on 2026-12-21. Phase 3 (base and economy) was approved on 2026-12-21; step 3a is published (v0.4.0), step 3b (v0.5.0) and step 3c (v0.6.0); the full Phase 3 test on the iPad is next.
 
 ## What is needed from you
 
@@ -549,8 +549,10 @@ Start a match as each faction, build to Tier 3, let harvesters run, build too fe
 - [x] Claude: build and publish step 3a, the economy core (v0.4.0)
 - [ ] You: check 3a on the iPad (steps in the hand-off)
 - [x] Claude: build and publish step 3b: production, rally points, repair, sell, walls, minimap (v0.5.0)
-- [ ] You: check 3b on the iPad (steps in the hand-off)
-- [ ] Claude: build 3c (saving), then you run the full Phase 3 test
+- [x] Claude: build and publish step 3c: autosave, Continue and the reload check (v0.6.0)
+- [ ] You: run the full Phase 3 test on the iPad (steps in the hand-off), and send feedback
+- [ ] Claude: plan Phase 4 (combat) for your approval (see "Phase 4 plan" below)
+- [ ] You: approve Phase 4 plan
 
 ## Appendix A: faction design (approved)
 

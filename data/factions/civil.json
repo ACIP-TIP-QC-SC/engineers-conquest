@@ -11,7 +11,7 @@
     { "id": "dumpHauler", "name": "Dump Hauler", "role": "harvester", "cost": 1550, "hp": 600, "speed": 150, "load": 600 }
   ],
   "buildings": [
-    { "id": "siteOffice", "name": "Site Office", "role": "hq", "size": [4, 4], "cost": 0, "power": 0, "hp": 3900, "tier": 1, "requires": [] },
+    { "id": "siteOffice", "name": "Site Office", "role": "hq", "size": [4, 4], "cost": 0, "power": 0, "hp": 3900, "tier": 1, "requires": [], "trains": ["surveyor"] },
     { "id": "generatorYard", "name": "Generator Yard", "role": "power", "size": [2, 2], "cost": 480, "power": 100, "hp": 975, "tier": 1, "requires": [] },
     { "id": "batchingPlant", "name": "Batching Plant", "role": "refinery", "size": [3, 3], "cost": 1440, "power": -20, "hp": 1560, "tier": 1, "requires": ["generatorYard"] },
     { "id": "quarryPit", "name": "Quarry Pit", "role": "quarry", "size": [3, 3], "cost": 800, "power": -10, "hp": 1040, "tier": 1, "requires": ["batchingPlant"], "max": 3 },

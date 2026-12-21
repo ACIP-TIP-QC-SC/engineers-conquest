@@ -55,6 +55,7 @@ import {
   U_Y,
   UNIT_STRIDE,
   type WorldMode,
+  type WorldSave,
 } from './sim/world';
 import { Hud } from './ui/hud';
 import { enableOffline } from './ui/offline';
@@ -197,7 +198,15 @@ let runNumber = 0;
 const worker = new Worker(new URL('./sim/sim.worker.ts', import.meta.url), { type: 'module' });
 worker.onmessage = (event: MessageEvent<FromWorker>) => {
   const msg = event.data;
+  if (msg.type === 'loaded') {
+    loaded(msg);
+    return;
+  }
   if (msg.run !== runNumber) return; // from before a restart
+  if (msg.type === 'saved') {
+    storeSave(msg.save, msg.reason);
+    return;
+  }
   const now = performance.now();
   prev = next;
   next = msg.units;
@@ -290,9 +299,10 @@ function liveUnits(): number {
   return n;
 }
 
-function startWorld(newMode: WorldMode = 'match'): void {
+/** Starts a new game in `newMode`, or with `load`, carries on a saved match. */
+function startWorld(newMode: WorldMode = 'match', load?: WorldSave): void {
   runNumber++;
-  mode = newMode;
+  mode = load ? load.mode : newMode;
   prev = new Int32Array(0);
   next = new Int32Array(0);
   unitCount = 0;
@@ -300,9 +310,18 @@ function startWorld(newMode: WorldMode = 'match'): void {
   controls.reset();
   recognizer.reset();
   hideGestureMarks();
-  matchFaction = settings.faction;
-  const start: ToWorker = { type: 'start', seed: SEED, unitCount: settings.units, mode, factions: [matchFaction, 1 - matchFaction] };
-  worker.postMessage(start);
+  matchFaction = load ? load.factions[0] : settings.faction;
+  if (load) {
+    // The worker answers with the reload check, then carries on from the saved update.
+    loading = true;
+    const paused = !menuEl.hidden || !mainMenuEl.hidden || !helpEl.hidden;
+    worker.postMessage({ type: 'load', save: load, paused } satisfies ToWorker);
+  } else {
+    const start: ToWorker = { type: 'start', seed: SEED, unitCount: settings.units, mode, factions: [matchFaction, 1 - matchFaction] };
+    worker.postMessage(start);
+  }
+  lastAutosave = performance.now();
+  saveAllowed = true;
   buildingBuf = new Int32Array(0);
   playerBuf = new Int32Array(0);
   fieldBuf = new Int32Array(0);
@@ -336,6 +355,106 @@ function setPaused(on: boolean): void {
   worker.postMessage({ type: 'pause', paused } satisfies ToWorker);
   document.body.dataset.paused = String(paused);
 }
+
+// ---- saving (match mode) -----------------------------------------------------
+
+const SAVE_KEY = 'ec-save';
+/** Autosave this often while a match runs (milliseconds of real time). */
+const AUTOSAVE_MS = 60_000;
+let lastAutosave = performance.now();
+/** True from sending a save to the worker until it answers with the reload check. */
+let loading = false;
+/**
+ * False while the app has opened on a saved match and nothing is chosen yet: the
+ * new match waiting behind the menu must never overwrite the save.
+ */
+let saveAllowed = true;
+
+interface StoredSave {
+  /** When it was saved (screen clock, for showing only; never in the rules). */
+  savedAt: number;
+  version: string;
+  save: WorldSave;
+}
+
+function readSave(): StoredSave | null {
+  try {
+    const raw = storage()?.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as StoredSave;
+    return s && s.save && s.save.mode === 'match' ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Asks the worker for the match state; it answers with a 'saved' message. */
+function requestSave(reason: string): void {
+  if (mode !== 'match' || loading || run.running || !saveAllowed) return;
+  lastAutosave = performance.now();
+  worker.postMessage({ type: 'save', reason } satisfies ToWorker);
+}
+
+function storeSave(save: WorldSave, reason: string): void {
+  if (mode !== 'match') return;
+  try {
+    const stored: StoredSave = { savedAt: Date.now(), version: __APP_VERSION__, save };
+    storage()?.setItem(SAVE_KEY, JSON.stringify(stored));
+    document.body.dataset.savedTick = String(save.tick);
+    if (reason === 'menu') toast('Match saved');
+  } catch {
+    toast('Could not save the match: the iPad storage is full');
+  }
+  refreshContinue();
+}
+
+/** Minutes and seconds of play in a match at `tick`. */
+function playTime(tick: number): string {
+  const s = Math.floor(tick / 15);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function refreshContinue(): void {
+  const s = readSave();
+  const btn = $<HTMLButtonElement>('#mm-continue');
+  btn.hidden = !s;
+  if (s) btn.textContent = `Continue: ${FACTIONS[s.save.factions[0]]?.name ?? 'match'}, ${playTime(s.save.tick)} played`;
+}
+
+function continueMatch(): void {
+  const s = readSave();
+  if (!s) {
+    toast('No saved match');
+    return;
+  }
+  if (run.running) run.end('stopped');
+  closeOverlays();
+  startWorld('match', s.save);
+}
+
+/** The worker's reload check after Continue. */
+function loaded(msg: Extract<FromWorker, { type: 'loaded' }>): void {
+  loading = false;
+  if (msg.error) {
+    document.body.dataset.reload = 'error';
+    toast('This saved match cannot be loaded; starting a new one', 6000);
+    startWorld('match');
+    return;
+  }
+  runNumber = msg.run;
+  document.body.dataset.reload = msg.ok ? 'pass' : 'fail';
+  toast(
+    msg.ok
+      ? `Match loaded at ${playTime(msg.tick)}: reload check passed`
+      : `Reload check FAILED: checksum ${msg.checksum}, saved ${msg.expected}. Please report this.`,
+    msg.ok ? 3000 : 10000,
+  );
+}
+
+setInterval(() => {
+  if (!paused && document.visibilityState === 'visible' && performance.now() - lastAutosave >= AUTOSAVE_MS) requestSave('autosave');
+}, 5000);
+window.addEventListener('pagehide', () => requestSave('leaving'));
 
 // ---- picking and the controls host ------------------------------------------
 
@@ -655,6 +774,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     // Leaving the app pauses drawing, so the run can't be judged fairly.
     if (run.running) run.end('left');
+    requestSave('leaving');
     handleGestures(recognizer.reset());
   } else {
     perf.restartWindow();
@@ -1309,10 +1429,22 @@ $('#help-btn').addEventListener('click', () => (helpEl.hidden ? openOverlay(help
 $('#help-close').addEventListener('click', closeOverlays);
 $('#resume-btn').addEventListener('click', closeOverlays);
 $('#mm-resume').addEventListener('click', closeOverlays);
+for (const b of document.querySelectorAll<HTMLButtonElement>('#main-menu button:not(#mm-resume):not(#mm-save)')) {
+  // Once a game is chosen, Resume means that game.
+  b.addEventListener('click', () => ($('#mm-resume').hidden = false));
+}
 $('#restart-btn').addEventListener('click', () => {
   if (run.running) run.end('stopped');
   startWorld(mode === 'stress' ? 'play' : mode);
   closeOverlays();
+});
+$('#mm-continue').addEventListener('click', continueMatch);
+$('#mm-save').addEventListener('click', () => {
+  if (mode !== 'match' || !saveAllowed) {
+    toast(mode !== 'match' ? 'Only a base-building match is saved' : 'Choose Continue or a new match first');
+    return;
+  }
+  requestSave('menu');
 });
 $('#mm-new').addEventListener('click', () => {
   if (run.running) run.end('stopped');
@@ -1399,6 +1531,8 @@ hudEl.hidden = !settings.hud;
     }
     return out;
   },
+  /** Saves the match now, as the autosave does. */
+  save: () => requestSave('test'),
   /** Sends a rules command directly (browser tests set up a base faster this way). */
   command: (c: Command) => sendCommand(c),
 };
@@ -1433,3 +1567,10 @@ enableOffline((message) => {
 
 startWorld(mode);
 refreshButtons();
+refreshContinue();
+// A saved match waits: the app opens on the main menu with Continue.
+if (mode === 'match' && readSave()) {
+  saveAllowed = false;
+  $('#mm-resume').hidden = true;
+  openOverlay(mainMenuEl);
+}

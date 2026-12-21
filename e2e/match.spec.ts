@@ -177,19 +177,13 @@ test('tap a barracks: queue builders, set the rally point, then sell it', async 
   await expect(page.locator('#toast')).toContainText('Worker Camp sold: +160 Scrap');
 });
 
-test('the Units tab says what each unit needs, and queues at a barracks', async ({ page }) => {
+test('the Units tab says what each unit needs; the HQ trains builders from the start', async ({ page }) => {
   test.setTimeout(60_000);
   await ready(page);
   await page.locator('#production-btn').click();
   await page.getByRole('tab', { name: 'Units' }).click();
-  await expect(page.locator('[data-unit="surveyor"]')).toContainText('Needs Worker Camp');
   await expect(page.locator('[data-unit="dumpHauler"]')).toContainText('Needs Heavy Equipment Depot');
   await expect(page.locator('[data-unit="testTank"]')).toHaveClass(/locked/);
-  await page.locator('#production-btn').click();
-  await placeAndWait(page, 'generatorYard');
-  await placeAndWait(page, 'workerCamp');
-  await page.locator('#production-btn').click();
-  await page.getByRole('tab', { name: 'Units' }).click();
   await expect(page.locator('[data-unit="surveyor"]')).not.toHaveClass(/locked/);
   await page.locator('[data-unit="surveyor"]').click();
   await expect(page.locator('[data-unit="surveyor"]')).toContainText('1 queued');
@@ -230,4 +224,32 @@ test('the minimap is dark until a Survey Tower stands, then a tap there moves th
   const cam = await ec3(page, (e) => e.camera());
   expect(cam.x).toBeGreaterThan(100);
   expect(cam.z).toBeLessThan(30);
+});
+
+// ---- 3c: saving ----
+
+test('a saved match comes back with Continue after the app is closed, and passes the reload check', async ({ page }) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await placeAndWait(page, 'generatorYard');
+  const before = await ec(page, (e) => e.buildings());
+  await page.evaluate('window.__ec.save()');
+  await expect.poll(() => page.locator('body').getAttribute('data-saved-tick')).not.toBeNull();
+  const savedTick = Number(await page.locator('body').getAttribute('data-saved-tick'));
+  // Close and open the app again.
+  await page.reload();
+  await expect(page.locator('#main-menu')).toBeVisible();
+  await expect(page.locator('#mm-resume')).toBeHidden();
+  await expect(page.locator('#mm-continue')).toContainText('Continue: Civil Engineering');
+  // Leaving the app now must not replace the save with the new match behind the menu.
+  await page.evaluate('window.__ec.save()');
+  await page.waitForTimeout(300);
+  expect(await page.locator('body').getAttribute('data-saved-tick')).toBeNull();
+  await page.locator('#mm-continue').click();
+  await expect.poll(() => page.locator('body').getAttribute('data-reload')).toBe('pass');
+  await expect(page.locator('#toast')).toContainText('reload check passed');
+  await expect.poll(() => ec(page, (e) => e.buildings())).toEqual(before);
+  expect(Number(await page.locator('body').getAttribute('data-tick'))).toBeGreaterThanOrEqual(savedTick);
+  // The match carries on: Scrap and power as they were.
+  await expect(page.locator('#econ')).toContainText('Power 0 / 100');
 });

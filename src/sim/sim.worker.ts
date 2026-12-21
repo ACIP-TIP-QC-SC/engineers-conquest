@@ -38,6 +38,33 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
     case 'command':
       pending.push(msg.command);
       break;
+    case 'save': {
+      if (!world) break;
+      // Orders not applied yet go in first, so nothing the player did is lost.
+      for (const cmd of pending) world.applyCommand(cmd);
+      pending = [];
+      const reply: FromWorker = { type: 'saved', run, reason: msg.reason, save: world.saveState() };
+      self.postMessage(reply);
+      break;
+    }
+    case 'load': {
+      run++;
+      pending = [];
+      let reply: FromWorker;
+      try {
+        world = World.fromSave(msg.save);
+        const checksum = world.checksum();
+        reply = { type: 'loaded', run, ok: checksum === msg.save.checksum, tick: world.tick, checksum, expected: msg.save.checksum };
+      } catch (e) {
+        reply = { type: 'loaded', run, ok: false, tick: 0, checksum: 0, expected: msg.save.checksum ?? 0, error: String(e) };
+      }
+      self.postMessage(reply);
+      if (reply.error) break;
+      paused = msg.paused;
+      if (timer !== null) clearInterval(timer);
+      timer = setInterval(tick, TICK_MS);
+      break;
+    }
     case 'pause':
       paused = msg.paused;
       break;
