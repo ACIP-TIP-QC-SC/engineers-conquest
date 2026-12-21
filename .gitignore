@@ -1,25 +1,9 @@
-# Godot 4 generated files
-.godot/
-.import/
-*.translation
-/android/
-export_credentials.cfg
-
-# Build output
-/build/
-*.apk
-*.aab
-*.ipa
-
-# Signing material: never commit
-*.keystore
-*.jks
-*.p12
-*.mobileprovision
-
-# OS / editor noise
+node_modules/
+dist/
+dev-dist/
+test-results/
+playwright-report/
+*.local
 .DS_Store
-Thumbs.db
-*.tmp
 .vscode/
 .idea/

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="description" content="An original offline real-time strategy game for iPad." />
+    <meta name="theme-color" content="#1c1f1a" />
+    <!-- Home Screen install on iPadOS -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Conquest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <title>Engineer's Conquest</title>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Battlefield"></canvas>
+    <div id="hud" role="status">Loading…</div>
+    <div id="toast" role="status"></div>
+    <h1 id="title">Engineer's Conquest</h1>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -1,75 +1,63 @@
 # Engineer's Conquest
 
-An original, free, fully offline real-time strategy game, optimized for
-**iPad (10th generation)**.
-Build a forward base, haul scrap, and push your engineers' war machines across
-the map. No account, no ads, no network connection required.
+An original, free, fully offline real-time strategy game for **iPad (10th generation)**.
+It is a web app: open the link once in Safari, add it to the Home Screen, and it
+plays in Airplane Mode from then on. No App Store, no Mac, no account, no payments.
 
-**Status:** early prototype. A skirmish map runs with placeholder shapes:
-select units, move them with A* pathfinding, fight a simple AI, win or lose.
+**Status:** Phase 0 (setup). The app installs, works offline, and shows placeholder
+units driven by the game rules in a background worker, with an fps readout.
 
 ## Tech stack
 
-| Piece | Choice | Why |
-| --- | --- | --- |
-| Target device | iPad 10th gen (A14 Bionic, 10.9" 2360x1640, 60 Hz, 4 GB RAM) | Primary device; tuned and tested for it first |
-| Engine | [Godot 4.8](https://godotengine.org) (MIT licence) | Free, no royalties, exports to iPadOS (Metal); Android stays possible later |
-| Language | GDScript | Fast to iterate, first-class in Godot, no extra toolchain |
-| Renderer | Godot "Mobile" renderer | Tuned for tablet GPUs; runs on Metal on iPad |
-| Save data | `user://` (ConfigFile + JSON) | On-device only, works offline |
-| Tests | Headless runner in `tests/` | Runs in CI without a GPU |
-| CI | GitHub Actions | Imports the project and runs tests on every push |
+| Need | Choice |
+| --- | --- |
+| Language and build | TypeScript, Vite |
+| 3D drawing | Three.js (WebGL 2), one instanced draw call per unit type |
+| Game rules | Runs in a Web Worker at 15 updates a second; whole-number (fixed-point) math and a seeded random generator, so the same commands always give the same result |
+| Offline play | Service worker (vite-plugin-pwa / Workbox) caches every file |
+| Tests | Vitest for rules, Playwright for the app in iPad WebKit and Chromium |
+| Hosting | GitHub Pages (free, needs a public repository) |
 
-## Getting started
+Every tool is free and open source. The project uses no paid services.
 
-1. Install **Godot 4.8** (standard build, not .NET) from https://godotengine.org/download.
-2. Clone this repo and open `project.godot` in Godot.
-3. Press **F5** to play. On desktop, the mouse acts as a finger: click to tap,
-   drag to pan, mouse wheel to zoom.
+## Play on the iPad
 
-### Controls (touch)
+1. Open the published link in **Safari**.
+2. Tap **Share**, then **Add to Home Screen**.
+3. Open it from the Home Screen once while online; a "Ready to play offline" note appears.
+4. From then on it opens in Airplane Mode.
 
-- **Tap** your unit: select / deselect it
-- **Tap** the ground: move selected units there
-- **Tap** an enemy: attack it
-- **One-finger drag:** pan the camera
-- **Pinch:** zoom
-- **Select army** button: select every combat unit
-- **Trackpad** (Magic Keyboard Folio): two-finger scroll pans, pinch zooms
+Add `?units=500` to the link to change how many units are on the map.
 
-### Run the tests
+## Develop
+
+Needs Node.js 22 or later.
 
 ```sh
-godot --headless --path . --import
-godot --headless --path . -s res://tests/run_tests.gd
+npm install
+npm run dev          # local server with hot reload
+npm test             # rules tests (Vitest)
+npm run build        # type check and production build into dist/
+npm run test:e2e     # browser tests against the build (run `npx playwright install` once)
 ```
 
-## Project layout
+## Layout
 
 ```
-project.godot        Engine settings (1180x820 iPad layout, landscape, 60 fps, touch)
-export_presets.cfg   iPad (iOS) export settings, plus an optional Android preset (no secrets)
-scenes/              Scenes: main menu, battle, HUD
+index.html           Page shell, iPad Home Screen settings
+vite.config.ts       Build, offline caching (service worker) and web app manifest
 src/
-  core/              Autoloads: EventBus, GameSettings, SaveSystem
-  data/              Resource classes for game data (UnitDef)
-  sim/               Game rules: MapGrid (pathfinding), Unit
-  battle/            Battle controller and map renderer
-  input/             TouchCamera (pan, pinch, tap)
-  ai/                Skirmish opponent
-  ui/                Menus and HUD scripts
-data/units/          One .tres file per unit type (stats and balance)
-assets/              Art, audio, fonts (original work only)
-tests/               Headless test runner and test suites
-docs/                Game design and architecture notes
+  main.ts            Starts the rules worker, draw loop and offline support
+  sim/               Game rules: fixed-point math, seeded random, world, worker
+  render/            Three.js scene
+  ui/                HUD and offline registration
+public/icons/        App icons (made by scripts/make_icons.py)
+tests/unit/          Rules tests
+e2e/                 Browser tests, including an offline reload
+.github/workflows/   Tests on every push; publishes main to GitHub Pages
 ```
-
-## Building for iPad
-
-Exporting needs a Mac with Xcode; see
-[docs/BUILDING.md](docs/BUILDING.md).
 
 ## Originality
 
-Engineer's Conquest is its own game, with its own setting, factions, units,
-art, and audio. Do not add assets, names, or content from other games.
+Engineer's Conquest is its own game, with its own factions, units, art, sound and
+names. Do not copy code, assets or names from other games.
