@@ -2,6 +2,7 @@
 import { EVENT_STRIDE, UNIT_STRIDE, World } from './world';
 import { TICK_MS } from './protocol';
 import type { FromWorker, ToWorker } from './protocol';
+import type { Command } from './commands';
 
 /**
  * Runs the game rules in a background thread at a fixed 15 updates a second,
@@ -15,20 +16,35 @@ declare const self: DedicatedWorkerGlobalScope;
 let world: World | null = null;
 let run = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
+let paused = false;
+/** Orders waiting for the next update; the world logs each with its update number. */
+let pending: Command[] = [];
 
 self.onmessage = (event: MessageEvent<ToWorker>) => {
   const msg = event.data;
-  if (msg.type === 'start') {
-    world = new World(msg.seed, msg.unitCount);
-    run++;
-    if (timer !== null) clearInterval(timer);
-    timer = setInterval(tick, TICK_MS);
+  switch (msg.type) {
+    case 'start':
+      world = new World(msg.seed, msg.unitCount, msg.mode);
+      run++;
+      pending = [];
+      paused = false;
+      if (timer !== null) clearInterval(timer);
+      timer = setInterval(tick, TICK_MS);
+      break;
+    case 'command':
+      pending.push(msg.command);
+      break;
+    case 'pause':
+      paused = msg.paused;
+      break;
   }
 };
 
 function tick(): void {
-  if (!world) return;
+  if (!world || paused) return;
   const started = performance.now();
+  for (const cmd of pending) world.applyCommand(cmd);
+  pending = [];
   world.step();
   const stepMs = performance.now() - started;
 

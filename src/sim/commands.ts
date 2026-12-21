@@ -1,0 +1,63 @@
+/**
+ * Orders the player gives, as plain whole numbers. The screen sends them to
+ * the rules worker, which applies each one at the start of the next rules
+ * update and records the update number, so a match can be replayed exactly.
+ * Positions are sub-tiles (1,024 per tile).
+ */
+
+/** Go to a spot. `mode` says how to behave on the way. */
+export const CMD_MOVE = 1;
+/** Clear every order: stand still and fire at what comes into range. */
+export const CMD_STOP = 2;
+/** Hold this spot, chase enemies that come near, then come back. */
+export const CMD_GUARD = 3;
+/** Spread out from where the units stand. */
+export const CMD_SCATTER = 4;
+/** Attack one unit. Given one of your own units, escort it instead. */
+export const CMD_ATTACK = 5;
+/** Fire at a spot, whatever is there. */
+export const CMD_FORCE_FIRE = 6;
+/** Visit a list of spots in order, optionally looping (patrol). */
+export const CMD_WAYPOINTS = 7;
+
+/** Fire at targets of opportunity while driving. */
+export const MOVE_NORMAL = 0;
+/** Stop to fight anything met on the way, then carry on. */
+export const MOVE_ATTACK = 1;
+/** Drive there without stopping or firing. */
+export const MOVE_FORCE = 2;
+
+export interface Command {
+  kind: number;
+  /** Unit IDs the order is for. Units that are not yours or not alive are skipped. */
+  units: number[];
+  x?: number;
+  y?: number;
+  /** For CMD_MOVE and CMD_WAYPOINTS: MOVE_NORMAL, MOVE_ATTACK or MOVE_FORCE. */
+  mode?: number;
+  /** For CMD_MOVE: 1 to guard the spot on arrival (move and guard). */
+  thenGuard?: number;
+  /** For CMD_ATTACK: the unit to attack or escort. */
+  target?: number;
+  /** For CMD_WAYPOINTS: x, y pairs. */
+  points?: number[];
+  /** For CMD_WAYPOINTS: 1 to loop back to the first spot (patrol). */
+  loop?: number;
+}
+
+/** A command stamped with the rules update it was applied at, for replays. */
+export interface LoggedCommand {
+  tick: number;
+  command: Command;
+}
+
+/** What a unit is doing, as reported in each snapshot. */
+export const ORDER_IDLE = 0;
+export const ORDER_MOVE = 1;
+export const ORDER_ATTACK_MOVE = 2;
+export const ORDER_FORCE_MOVE = 3;
+export const ORDER_GUARD = 4;
+export const ORDER_ATTACK = 5;
+export const ORDER_FORCE_FIRE = 6;
+/** Units that follow the computer's squads rather than the player's orders. */
+export const ORDER_AI = 7;

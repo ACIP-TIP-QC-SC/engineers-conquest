@@ -25,6 +25,22 @@ export interface StressConfig {
   };
   squad: { size: number; arriveRadius: number; retargetMinTicks: number; retargetMaxTicks: number };
   pathfinding: { cacheSize: number; buildsPerTick: number };
+  orders: {
+    /** How far a guarding unit chases from the spot it guards. */
+    guardRadius: number;
+    /** How far a guarding unit may drift before it drives back. */
+    guardReturnRadius: number;
+    /** How close counts as arrived. */
+    arriveRadius: number;
+    /** Within this distance, a unit that stops getting closer counts as arrived. */
+    stuckRadius: number;
+    stuckTicks: number;
+    scatterDistance: number;
+    /** Gap between units when a group arrives together. */
+    formationSpacing: number;
+    /** Closer than this, units drive straight at a spot instead of using a flow field. */
+    directSteerDistance: number;
+  };
 }
 
 function checkWhole(value: unknown, path: string): void {

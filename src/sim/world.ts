@@ -8,11 +8,34 @@ import type { FlowField } from './flowfield';
 import { TileMap } from './map';
 import { Rng } from './rng';
 import { BucketGrid } from './spatial';
+import {
+  CMD_ATTACK,
+  CMD_FORCE_FIRE,
+  CMD_GUARD,
+  CMD_MOVE,
+  CMD_SCATTER,
+  CMD_STOP,
+  CMD_WAYPOINTS,
+  MOVE_ATTACK,
+  MOVE_FORCE,
+  ORDER_AI,
+  ORDER_ATTACK,
+  ORDER_ATTACK_MOVE,
+  ORDER_FORCE_FIRE,
+  ORDER_FORCE_MOVE,
+  ORDER_GUARD,
+  ORDER_IDLE,
+  ORDER_MOVE,
+} from './commands';
+import type { Command, LoggedCommand } from './commands';
 
 /**
- * Phase 1 stress-test rules: two teams of tanks in squads drive along flow
- * fields, push apart from each other and from rock, aim their turrets, fire
- * shells, take damage and come back after a delay so the count stays fixed.
+ * Tank battle rules. In stress mode (Phase 1) both teams follow computer
+ * squads: they drive along flow fields, push apart from each other and from
+ * rock, aim their turrets, fire shells, take damage and come back after a
+ * delay so the count stays fixed. In play mode (Phase 2) team 0 obeys the
+ * player's commands instead, and team 1 keeps its squads. Stress mode is
+ * unchanged by play mode, so its golden checksum still holds.
  *
  * Everything here is whole-number math in a fixed order (unit ID order), so
  * the same seed and unit count always give the same checksum.
@@ -21,7 +44,7 @@ import { BucketGrid } from './spatial';
 export const MAP_TILES = CONFIG.map.tiles;
 
 /** Values per unit in a snapshot written by writeUnits(). */
-export const UNIT_STRIDE = 6;
+export const UNIT_STRIDE = 7;
 /** Unit snapshot fields. */
 export const U_X = 0;
 export const U_Y = 1;
@@ -29,6 +52,8 @@ export const U_HULL = 2;
 export const U_TURRET = 3;
 export const U_FLAGS = 4;
 export const U_HP = 5;
+/** What the unit is doing: one of the ORDER_ values in commands.ts. */
+export const U_ORDER = 6;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
 export const FLAG_TEAM = 2;
@@ -39,6 +64,13 @@ export const EVENT_STRIDE = 7;
 export const EV_FIRED = 1;
 /** [EV_DESTROYED, unit, x, y, 0, 0, 0] */
 export const EV_DESTROYED = 2;
+/** [EV_ATTACKED, unit, x, y, 0, 0, 0]: one of the player's units was hit (play mode). */
+export const EV_ATTACKED = 3;
+
+/** The player's team in play mode. */
+export const PLAYER_TEAM = 0;
+
+export type WorldMode = 'stress' | 'play';
 
 const BUCKET_TILES_LOG2 = 2; // 4 x 4 tile buckets
 
@@ -56,6 +88,7 @@ export class World {
   readonly map: TileMap;
   readonly count: number;
   readonly config: StressConfig;
+  readonly mode: WorldMode;
 
   // Per-unit state (structure of arrays).
   readonly x: Int32Array;
@@ -72,6 +105,30 @@ export class World {
   private readonly pushX: Int32Array;
   private readonly pushY: Int32Array;
 
+  // Player orders (play mode, team 0). See commands.ts.
+  readonly order: Uint8Array;
+  private readonly destX: Int32Array;
+  private readonly destY: Int32Array;
+  /** Flow-field goal tile for the current trip, or -1 to drive straight. */
+  private readonly goal: Int32Array;
+  private readonly anchorX: Int32Array;
+  private readonly anchorY: Int32Array;
+  /** Unit being escorted while guarding, or -1. */
+  private readonly anchorUnit: Int32Array;
+  private readonly orderTarget: Int32Array;
+  private readonly fireX: Int32Array;
+  private readonly fireY: Int32Array;
+  private readonly thenGuard: Uint8Array;
+  private readonly stuck: Int32Array;
+  private readonly lastDist: Int32Array;
+  private readonly waypoints: (number[] | null)[];
+  private readonly wpIndex: Int32Array;
+  private readonly wpLoop: Uint8Array;
+  private readonly wpMode: Uint8Array;
+  private buildBudget = 0;
+  /** Every command applied, with the update it applied at, for replays. */
+  readonly commandLog: LoggedCommand[] = [];
+
   // Shells in flight.
   private shellCount = 0;
   private shellImpact: Int32Array;
@@ -87,8 +144,9 @@ export class World {
   events: Int32Array = new Int32Array(64 * EVENT_STRIDE);
   eventCount = 0;
 
-  constructor(seed: number, unitCount: number, config: StressConfig = CONFIG) {
+  constructor(seed: number, unitCount: number, mode: WorldMode = 'stress', config: StressConfig = CONFIG) {
     this.config = config;
+    this.mode = mode;
     this.rng = new Rng(seed);
     this.count = unitCount;
     this.map = new TileMap(config.map.tiles, config.map.rocks, config.map.spawns[0]);
@@ -114,10 +172,42 @@ export class World {
     this.shellX = new Int32Array(shellCap);
     this.shellY = new Int32Array(shellCap);
     this.shellTarget = new Int32Array(shellCap);
+    this.order = new Uint8Array(n).fill(ORDER_AI);
+    this.destX = new Int32Array(n);
+    this.destY = new Int32Array(n);
+    this.goal = new Int32Array(n).fill(-1);
+    this.anchorX = new Int32Array(n);
+    this.anchorY = new Int32Array(n);
+    this.anchorUnit = new Int32Array(n).fill(-1);
+    this.orderTarget = new Int32Array(n).fill(-1);
+    this.fireX = new Int32Array(n);
+    this.fireY = new Int32Array(n);
+    this.thenGuard = new Uint8Array(n);
+    this.stuck = new Int32Array(n);
+    this.lastDist = new Int32Array(n);
+    this.waypoints = new Array<number[] | null>(n).fill(null);
+    this.wpIndex = new Int32Array(n);
+    this.wpLoop = new Uint8Array(n);
+    this.wpMode = new Uint8Array(n);
 
     // Units alternate teams; each team's units are grouped into squads in ID order.
     const size = config.squad.size;
     const perTeam = [Math.ceil(n / 2), n >> 1];
+    if (mode === 'play') {
+      // Team 0 obeys the player; only team 1 gets computer squads.
+      const squads = Math.ceil(perTeam[1]! / size);
+      for (let s = 0; s < squads; s++) {
+        this.squads.push({ team: 1, goal: -1, field: null, pendingGoal: -1, retargetAt: 0 });
+      }
+      for (let i = 0; i < n; i++) {
+        const t = i & 1;
+        this.team[i] = t;
+        this.squadOf[i] = t === PLAYER_TEAM ? -1 : Math.floor((i >> 1) / size);
+        this.spawn(i);
+      }
+      for (let s = 0; s < this.squads.length; s++) this.chooseGoal(s);
+      return;
+    }
     for (let t = 0; t < 2; t++) {
       const squads = Math.ceil(perTeam[t]! / size);
       for (let s = 0; s < squads; s++) {
@@ -140,7 +230,7 @@ export class World {
 
   step(): void {
     this.eventCount = 0;
-    this.updateSquads();
+    this.buildBudget = this.updateSquads();
     this.updateRespawns();
     this.grid.rebuild(this.x, this.y, this.alive, this.count);
     this.updateCombat();
@@ -151,7 +241,8 @@ export class World {
 
   // ---- squads and pathfinding -------------------------------------------
 
-  private updateSquads(): void {
+  /** Returns how many flow-field builds are left for this update. */
+  private updateSquads(): number {
     const { retargetMinTicks, retargetMaxTicks } = this.config.squad;
     for (let s = 0; s < this.squads.length; s++) {
       const squad = this.squads[s]!;
@@ -177,6 +268,7 @@ export class World {
       squad.pendingGoal = -1;
     }
     for (const squad of this.squads) if (squad.field) squad.field.lastUsed = this.tick;
+    return budget;
   }
 
   private chooseGoal(s: number): void {
@@ -211,6 +303,7 @@ export class World {
     this.target[i] = -1;
     this.reload[i] = this.config.tank.reloadTicks;
     this.respawn[i] = 0;
+    if (this.squadOf[i]! < 0) this.resetOrder(i);
   }
 
   private updateRespawns(): void {
@@ -230,6 +323,10 @@ export class World {
 
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
+      if (this.squadOf[i]! < 0) {
+        this.combatPlayer(i);
+        continue;
+      }
       const xi = this.x[i]!;
       const yi = this.y[i]!;
       const ti = this.team[i]!;
@@ -306,18 +403,18 @@ export class World {
         continue;
       }
       const tgt = this.shellTarget[s]!;
-      if (this.alive[tgt]) {
+      if (tgt < 0) {
+        // Fired at the ground: hits everything close to the spot, in ID order.
+        for (let j = 0; j < this.count; j++) {
+          if (!this.alive[j]) continue;
+          const dx = this.x[j]! - this.shellX[s]!;
+          const dy = this.y[j]! - this.shellY[s]!;
+          if (dx * dx + dy * dy <= hit2) this.damage(j);
+        }
+      } else if (this.alive[tgt]) {
         const dx = this.x[tgt]! - this.shellX[s]!;
         const dy = this.y[tgt]! - this.shellY[s]!;
-        if (dx * dx + dy * dy <= hit2) {
-          this.hp[tgt]! -= tank.damage;
-          if (this.hp[tgt]! <= 0) {
-            this.alive[tgt] = 0;
-            this.respawn[tgt] = tank.respawnTicks;
-            this.target[tgt] = -1;
-            this.emit(EV_DESTROYED, tgt, this.x[tgt]!, this.y[tgt]!, 0, 0, 0);
-          }
-        }
+        if (dx * dx + dy * dy <= hit2) this.damage(tgt);
       }
       // Remove by moving the last shell into this slot.
       const last = --this.shellCount;
@@ -325,6 +422,19 @@ export class World {
       this.shellX[s] = this.shellX[last]!;
       this.shellY[s] = this.shellY[last]!;
       this.shellTarget[s] = this.shellTarget[last]!;
+    }
+  }
+
+  private damage(tgt: number): void {
+    const tank = this.config.tank;
+    this.hp[tgt]! -= tank.damage;
+    if (this.hp[tgt]! <= 0) {
+      this.alive[tgt] = 0;
+      this.respawn[tgt] = tank.respawnTicks;
+      this.target[tgt] = -1;
+      this.emit(EV_DESTROYED, tgt, this.x[tgt]!, this.y[tgt]!, 0, 0, 0);
+    } else if (this.mode === 'play' && this.team[tgt] === PLAYER_TEAM) {
+      this.emit(EV_ATTACKED, tgt, this.x[tgt]!, this.y[tgt]!, 0, 0, 0);
     }
   }
 
@@ -344,9 +454,11 @@ export class World {
       if (!this.alive[i]) continue;
       let x = this.x[i]!;
       let y = this.y[i]!;
-      const squad = this.squads[this.squadOf[i]!]!;
       let speed = 0;
-      if (squad.field) {
+      const squad = this.squads[this.squadOf[i]!];
+      if (!squad) {
+        speed = this.steerPlayer(i);
+      } else if (squad.field) {
         const gx = (squad.goal % size) * F.ONE + half;
         const gy = Math.floor(squad.goal / size) * F.ONE + half;
         const dgx = gx - x;
@@ -472,6 +584,407 @@ export class World {
     this.outY = y;
   }
 
+  // ---- player orders (play mode) ----------------------------------------
+
+  /** Applies one player command now. The worker calls this at the start of an update. */
+  applyCommand(cmd: Command): void {
+    this.commandLog.push({ tick: this.tick, command: cmd });
+    const units: number[] = [];
+    for (const u of cmd.units) {
+      if (!Number.isInteger(u) || u < 0 || u >= this.count) continue;
+      if (this.squadOf[u]! >= 0 || !this.alive[u] || units.includes(u)) continue;
+      units.push(u);
+    }
+    if (units.length === 0) return;
+    units.sort((a, b) => a - b);
+
+    switch (cmd.kind) {
+      case CMD_STOP:
+        for (const u of units) this.resetOrder(u);
+        break;
+      case CMD_GUARD:
+        for (const u of units) {
+          this.resetOrder(u);
+          this.order[u] = ORDER_GUARD;
+          this.anchorX[u] = this.x[u]!;
+          this.anchorY[u] = this.y[u]!;
+        }
+        break;
+      case CMD_SCATTER: {
+        const dist = this.config.orders.scatterDistance;
+        for (const u of units) {
+          const a = this.rng.nextInt(A.TURN);
+          const px = this.clampCoord(this.x[u]! + ((A.cos(a) * dist) >> 10));
+          const py = this.clampCoord(this.y[u]! + ((A.sin(a) * dist) >> 10));
+          this.resetOrder(u);
+          if (!this.map.reachable[this.map.cellAt(px, py)]) continue;
+          this.order[u] = ORDER_MOVE;
+          this.destX[u] = px;
+          this.destY[u] = py;
+        }
+        break;
+      }
+      case CMD_ATTACK: {
+        const t = cmd.target ?? -1;
+        if (!Number.isInteger(t) || t < 0 || t >= this.count || !this.alive[t]) return;
+        for (const u of units) {
+          if (u === t) continue;
+          this.resetOrder(u);
+          if (this.team[t] === this.team[u]) {
+            // Escort: guard around a friendly unit.
+            this.order[u] = ORDER_GUARD;
+            this.anchorUnit[u] = t;
+            this.anchorX[u] = this.x[t]!;
+            this.anchorY[u] = this.y[t]!;
+          } else {
+            this.order[u] = ORDER_ATTACK;
+            this.orderTarget[u] = t;
+          }
+        }
+        break;
+      }
+      case CMD_FORCE_FIRE: {
+        const fx = this.clampCoord(cmd.x ?? 0);
+        const fy = this.clampCoord(cmd.y ?? 0);
+        for (const u of units) {
+          this.resetOrder(u);
+          this.order[u] = ORDER_FORCE_FIRE;
+          this.fireX[u] = fx;
+          this.fireY[u] = fy;
+        }
+        break;
+      }
+      case CMD_MOVE:
+      case CMD_WAYPOINTS: {
+        const raw = cmd.kind === CMD_MOVE ? [cmd.x ?? 0, cmd.y ?? 0] : (cmd.points ?? []);
+        const spots: number[] = [];
+        for (let k = 0; k + 1 < raw.length && spots.length < 64; k += 2) {
+          const c = this.snapToReachable(this.clampCoord(raw[k]!), this.clampCoord(raw[k + 1]!));
+          if (c) spots.push(c[0], c[1]);
+        }
+        if (spots.length === 0) return;
+        const mode = cmd.mode === MOVE_ATTACK || cmd.mode === MOVE_FORCE ? cmd.mode : 0;
+        const loop = cmd.kind === CMD_WAYPOINTS && cmd.loop === 1 && spots.length >= 4 ? 1 : 0;
+        units.forEach((u, k) => {
+          this.resetOrder(u);
+          // Each unit gets its own slot around every spot, so the group spreads out.
+          const pts: number[] = [];
+          for (let p = 0; p < spots.length; p += 2) {
+            const [sx, sy] = this.formationSlot(spots[p]!, spots[p + 1]!, k, units.length);
+            pts.push(sx, sy);
+          }
+          this.waypoints[u] = pts.length > 2 ? pts : null;
+          this.wpIndex[u] = 0;
+          this.wpLoop[u] = loop;
+          this.wpMode[u] = mode;
+          this.thenGuard[u] = cmd.kind === CMD_MOVE && cmd.thenGuard === 1 ? 1 : 0;
+          this.startLeg(u, pts[0]!, pts[1]!, spots[0]!, spots[1]!, mode);
+        });
+        break;
+      }
+    }
+  }
+
+  private resetOrder(i: number): void {
+    this.order[i] = ORDER_IDLE;
+    this.target[i] = -1;
+    this.goal[i] = -1;
+    this.anchorUnit[i] = -1;
+    this.orderTarget[i] = -1;
+    this.thenGuard[i] = 0;
+    this.stuck[i] = 0;
+    this.lastDist[i] = 0;
+    this.waypoints[i] = null;
+    this.wpIndex[i] = 0;
+    this.wpLoop[i] = 0;
+    this.wpMode[i] = 0;
+  }
+
+  /** Starts driving to (px, py), routing by the group's shared spot (gx, gy). */
+  private startLeg(i: number, px: Fixed, py: Fixed, gx: Fixed, gy: Fixed, mode: number): void {
+    this.order[i] = mode === MOVE_ATTACK ? ORDER_ATTACK_MOVE : mode === MOVE_FORCE ? ORDER_FORCE_MOVE : ORDER_MOVE;
+    this.destX[i] = px;
+    this.destY[i] = py;
+    this.goal[i] = this.map.cellAt(gx, gy);
+    this.stuck[i] = 0;
+    this.lastDist[i] = 0;
+    if (mode === MOVE_FORCE) this.target[i] = -1;
+  }
+
+  private onArrive(i: number): void {
+    const pts = this.waypoints[i];
+    if (pts) {
+      let next = this.wpIndex[i]! + 1;
+      if (next * 2 >= pts.length && this.wpLoop[i]) next = 0;
+      if (next * 2 < pts.length) {
+        this.wpIndex[i] = next;
+        const px = pts[next * 2]!;
+        const py = pts[next * 2 + 1]!;
+        this.startLeg(i, px, py, px, py, this.wpMode[i]!);
+        return;
+      }
+    }
+    if (this.thenGuard[i]) {
+      const gx = this.destX[i]!;
+      const gy = this.destY[i]!;
+      this.resetOrder(i);
+      this.order[i] = ORDER_GUARD;
+      this.anchorX[i] = gx;
+      this.anchorY[i] = gy;
+      return;
+    }
+    this.resetOrder(i);
+  }
+
+  /** Slot k of n in a square grid centred on (x, y), kept on open ground. */
+  private formationSlot(x: Fixed, y: Fixed, k: number, n: number): [Fixed, Fixed] {
+    let cols = 1;
+    while (cols * cols < n) cols++;
+    const rows = Math.ceil(n / cols);
+    const c = k % cols;
+    const r = Math.floor(k / cols);
+    const gap = this.config.orders.formationSpacing;
+    const sx = this.clampCoord(x + (((2 * c - (cols - 1)) * gap) >> 1));
+    const sy = this.clampCoord(y + (((2 * r - (rows - 1)) * gap) >> 1));
+    return this.map.reachable[this.map.cellAt(sx, sy)] ? [sx, sy] : [x, y];
+  }
+
+  /** Keeps a position on the map, a tank's radius from the edge. */
+  private clampCoord(v: number): Fixed {
+    const r = this.config.tank.radius;
+    const limit = F.fromInt(this.map.size) - r;
+    const w = Math.trunc(v);
+    return w < r ? r : w > limit ? limit : w;
+  }
+
+  /** The spot itself if it is on reachable ground, else the centre of the nearest reachable tile. */
+  private snapToReachable(x: Fixed, y: Fixed): [Fixed, Fixed] | null {
+    if (this.map.reachable[this.map.cellAt(x, y)]) return [x, y];
+    const size = this.map.size;
+    const tx = x >> F.FRACTION_BITS;
+    const ty = y >> F.FRACTION_BITS;
+    for (let r = 1; r <= 16; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy) !== r) continue;
+          const nx = tx + dx;
+          const ny = ty + dy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          if (this.map.reachable[ny * size + nx]) return [F.fromInt(nx) + F.HALF, F.fromInt(ny) + F.HALF];
+        }
+      }
+    }
+    return null;
+  }
+
+  private fieldFor(cell: number): FlowField | undefined {
+    let field = this.fields.get(cell, this.tick);
+    if (!field && this.buildBudget > 0) {
+      this.buildBudget--;
+      field = this.fields.build(cell, this.tick);
+    }
+    return field;
+  }
+
+  /** Nearest enemy within `radius` of unit i, or -1 (nearest first, lowest ID on a tie). */
+  private nearestEnemy(i: number, radius: number): number {
+    const r2 = radius * radius;
+    const reach = Math.ceil(radius / (this.grid.bucketTiles * F.ONE));
+    const { start, items, side } = this.grid;
+    const xi = this.x[i]!;
+    const yi = this.y[i]!;
+    const bx = this.grid.bucketCoord(xi);
+    const by = this.grid.bucketCoord(yi);
+    let best = r2 + 1;
+    let found = -1;
+    for (let gy = Math.max(0, by - reach); gy <= Math.min(side - 1, by + reach); gy++) {
+      for (let gx = Math.max(0, bx - reach); gx <= Math.min(side - 1, bx + reach); gx++) {
+        const b = gy * side + gx;
+        for (let k = start[b]!; k < start[b + 1]!; k++) {
+          const j = items[k]!;
+          if (this.team[j] === this.team[i]) continue;
+          const dx = this.x[j]! - xi;
+          const dy = this.y[j]! - yi;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < best || (d2 === best && j < found)) {
+            best = d2;
+            found = j;
+          }
+        }
+      }
+    }
+    return found;
+  }
+
+  private combatPlayer(i: number): void {
+    const tank = this.config.tank;
+    const range2 = tank.range * tank.range;
+    const xi = this.x[i]!;
+    const yi = this.y[i]!;
+    const o = this.order[i]!;
+    let tgt = this.target[i]!;
+    let ground = false;
+
+    if (o === ORDER_FORCE_MOVE) {
+      tgt = -1;
+    } else if (o === ORDER_ATTACK) {
+      const t = this.orderTarget[i]!;
+      if (t < 0 || !this.alive[t]) {
+        this.resetOrder(i);
+        tgt = -1;
+      } else {
+        tgt = t;
+      }
+    } else if (o === ORDER_FORCE_FIRE) {
+      tgt = -1;
+      ground = true;
+    } else {
+      // Fire at what comes near. Guards look further, but only around the spot they guard.
+      const guard = o === ORDER_GUARD;
+      const radius = guard ? this.config.orders.guardRadius : tank.range;
+      if (guard && this.anchorUnit[i]! >= 0 && this.alive[this.anchorUnit[i]!]) {
+        this.anchorX[i] = this.x[this.anchorUnit[i]!]!;
+        this.anchorY[i] = this.y[this.anchorUnit[i]!]!;
+      }
+      if (tgt >= 0) {
+        const cx = guard ? this.anchorX[i]! : xi;
+        const cy = guard ? this.anchorY[i]! : yi;
+        const dx = this.x[tgt]! - cx;
+        const dy = this.y[tgt]! - cy;
+        if (!this.alive[tgt] || dx * dx + dy * dy > radius * radius) tgt = -1;
+      }
+      if (tgt < 0 && (i + this.tick) % tank.targetScanTicks === 0) tgt = this.nearestEnemy(i, radius);
+    }
+    this.target[i] = tgt;
+
+    let ax = this.hull[i]!;
+    let inRange = false;
+    if (ground) {
+      ax = A.atan2(this.fireY[i]! - yi, this.fireX[i]! - xi);
+      const dx = this.fireX[i]! - xi;
+      const dy = this.fireY[i]! - yi;
+      inRange = dx * dx + dy * dy <= range2;
+    } else if (tgt >= 0) {
+      ax = A.atan2(this.y[tgt]! - yi, this.x[tgt]! - xi);
+      const dx = this.x[tgt]! - xi;
+      const dy = this.y[tgt]! - yi;
+      inRange = dx * dx + dy * dy <= range2;
+    }
+    this.turret[i] = A.turnToward(this.turret[i]!, ax, tank.turretTurnRate);
+    if (this.reload[i]! > 0) this.reload[i]!--;
+    if (inRange && this.reload[i] === 0) {
+      const off = A.diff(this.turret[i]!, ax);
+      if (off <= tank.aimTolerance && off >= -tank.aimTolerance) {
+        if (ground) this.fireAt(i, this.fireX[i]!, this.fireY[i]!, -1);
+        else this.fire(i, tgt);
+      }
+    }
+  }
+
+  /** Fires a shell at a spot; target -1 hits everything near the spot. */
+  private fireAt(i: number, ex: Fixed, ey: Fixed, tgt: number): void {
+    const tank = this.config.tank;
+    if (this.shellCount >= this.shellImpact.length) return;
+    const t = this.turret[i]!;
+    const sx = this.x[i]! + ((A.cos(t) * tank.barrelLength) >> 10);
+    const sy = this.y[i]! + ((A.sin(t) * tank.barrelLength) >> 10);
+    const dist = F.distance(sx, sy, ex, ey);
+    const flight = Math.max(1, Math.floor((dist + tank.shellSpeed - 1) / tank.shellSpeed));
+    const s = this.shellCount++;
+    this.shellImpact[s] = this.tick + flight;
+    this.shellX[s] = ex;
+    this.shellY[s] = ey;
+    this.shellTarget[s] = tgt;
+    this.reload[i] = tank.reloadTicks + this.rng.nextInt(tank.reloadJitterTicks + 1);
+    this.emit(EV_FIRED, i, sx, sy, ex, ey, flight);
+  }
+
+  /** Decides where a player unit drives this update; returns its speed. */
+  private steerPlayer(i: number): number {
+    const tank = this.config.tank;
+    const orders = this.config.orders;
+    const o = this.order[i]!;
+    const x = this.x[i]!;
+    const y = this.y[i]!;
+    const near = (tank.range * 7) >> 3; // close enough to fire with a margin
+    switch (o) {
+      case ORDER_MOVE:
+      case ORDER_ATTACK_MOVE:
+      case ORDER_FORCE_MOVE: {
+        if (o === ORDER_ATTACK_MOVE && this.target[i]! >= 0) return 0; // stop and fight
+        const d = F.distance(x, y, this.destX[i]!, this.destY[i]!);
+        if (d <= orders.arriveRadius) {
+          this.onArrive(i);
+          return 0;
+        }
+        // Inside the stuck radius, a unit that stops getting closer has arrived
+        // as near as the crowd allows.
+        if (d <= orders.stuckRadius) {
+          this.stuck[i] = d >= this.lastDist[i]! - 8 ? this.stuck[i]! + 1 : 0;
+          if (this.stuck[i]! > orders.stuckTicks) {
+            this.onArrive(i);
+            return 0;
+          }
+        } else {
+          this.stuck[i] = 0;
+        }
+        this.lastDist[i] = d;
+        return this.driveToward(i, this.destX[i]!, this.destY[i]!, this.goal[i]!);
+      }
+      case ORDER_GUARD: {
+        const tgt = this.target[i]!;
+        if (tgt >= 0) {
+          if (F.distance(x, y, this.x[tgt]!, this.y[tgt]!) <= near) return 0;
+          return this.driveToward(i, this.x[tgt]!, this.y[tgt]!, -1);
+        }
+        const back = this.anchorUnit[i]! >= 0 ? orders.guardReturnRadius * 2 : orders.guardReturnRadius;
+        if (F.distance(x, y, this.anchorX[i]!, this.anchorY[i]!) <= back) return 0;
+        return this.driveToward(i, this.anchorX[i]!, this.anchorY[i]!, -1);
+      }
+      case ORDER_ATTACK: {
+        const t = this.orderTarget[i]!;
+        if (t < 0 || !this.alive[t]) return 0;
+        if (F.distance(x, y, this.x[t]!, this.y[t]!) <= near) return 0;
+        return this.driveToward(i, this.x[t]!, this.y[t]!, this.map.cellAt(this.x[t]!, this.y[t]!));
+      }
+      case ORDER_FORCE_FIRE:
+        if (F.distance(x, y, this.fireX[i]!, this.fireY[i]!) <= near) return 0;
+        return this.driveToward(i, this.fireX[i]!, this.fireY[i]!, this.map.cellAt(this.fireX[i]!, this.fireY[i]!));
+      default:
+        return 0;
+    }
+  }
+
+  /**
+   * Turns the hull toward (px, py) and returns the speed. Far away, the route
+   * follows the flow field for `goalCell` (-1 for none); close by, or while the
+   * field is not built yet within budget, it drives straight.
+   */
+  private driveToward(i: number, px: Fixed, py: Fixed, goalCell: number): number {
+    const tank = this.config.tank;
+    const size = this.map.size;
+    const x = this.x[i]!;
+    const y = this.y[i]!;
+    let tx = px;
+    let ty = py;
+    if (goalCell >= 0 && F.distance(x, y, px, py) > this.config.orders.directSteerDistance) {
+      const field = this.fieldFor(goalCell);
+      if (!field) return 0; // wait a moment for the route
+      const cell = this.map.cellAt(x, y);
+      const d = field.dir[cell]!;
+      if (d !== DIR_GOAL && d !== DIR_NONE) {
+        const cx = cell % size;
+        const cy = (cell - cx) / size;
+        tx = (cx + DIR_X[d]!) * F.ONE + F.HALF;
+        ty = (cy + DIR_Y[d]!) * F.ONE + F.HALF;
+      }
+    }
+    const want = A.atan2(ty - y, tx - x);
+    this.hull[i] = A.turnToward(this.hull[i]!, want, tank.hullTurnRate);
+    const off = A.diff(this.hull[i]!, want);
+    return off > 512 || off < -512 ? tank.speed >> 2 : tank.speed;
+  }
+
   // ---- output -----------------------------------------------------------
 
   private emit(type: number, a: number, b: number, c: number, d: number, e: number, f: number): void {
@@ -502,6 +1015,7 @@ export class World {
       out[o + U_TURRET] = this.turret[i]!;
       out[o + U_FLAGS] = (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0);
       out[o + U_HP] = this.hp[i]!;
+      out[o + U_ORDER] = this.order[i]!;
     }
   }
 
@@ -547,6 +1061,29 @@ export class World {
       mix(this.shellX[s]!);
       mix(this.shellY[s]!);
       mix(this.shellTarget[s]!);
+    }
+    if (this.mode === 'play') {
+      for (let i = 0; i < this.count; i++) {
+        mix(this.order[i]!);
+        mix(this.destX[i]!);
+        mix(this.destY[i]!);
+        mix(this.goal[i]!);
+        mix(this.anchorX[i]!);
+        mix(this.anchorY[i]!);
+        mix(this.anchorUnit[i]!);
+        mix(this.orderTarget[i]!);
+        mix(this.fireX[i]!);
+        mix(this.fireY[i]!);
+        mix(this.thenGuard[i]!);
+        mix(this.stuck[i]!);
+        mix(this.lastDist[i]!);
+        mix(this.wpIndex[i]!);
+        mix(this.wpLoop[i]!);
+        mix(this.wpMode[i]!);
+        const pts = this.waypoints[i];
+        mix(pts ? pts.length : -1);
+        if (pts) for (const v of pts) mix(v);
+      }
     }
     return h >>> 0;
   }

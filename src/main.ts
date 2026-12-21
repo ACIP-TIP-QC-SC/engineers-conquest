@@ -132,7 +132,7 @@ function startWorld(): void {
   next = new Int32Array(0);
   unitCount = 0;
   scene.reset();
-  const start: ToWorker = { type: 'start', seed: SEED, unitCount: settings.units };
+  const start: ToWorker = { type: 'start', seed: SEED, unitCount: settings.units, mode: 'stress' };
   worker.postMessage(start);
 }
 startWorld();

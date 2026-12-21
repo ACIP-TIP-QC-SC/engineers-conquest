@@ -1,12 +1,28 @@
 /** Messages between the screen (main thread) and the game rules (worker). */
+import type { Command } from './commands';
+import type { WorldMode } from './world';
 
 export interface StartMessage {
   type: 'start';
   seed: number;
   unitCount: number;
+  /** 'stress' for the Phase 1 test (both teams computer-run), 'play' to command team 0. */
+  mode: WorldMode;
 }
 
-export type ToWorker = StartMessage;
+/** Player orders, applied at the start of the next rules update. */
+export interface CommandMessage {
+  type: 'command';
+  command: Command;
+}
+
+/** Stops or restarts the rules clock (pause menu). */
+export interface PauseMessage {
+  type: 'pause';
+  paused: boolean;
+}
+
+export type ToWorker = StartMessage | CommandMessage | PauseMessage;
 
 export interface SnapshotMessage {
   type: 'snapshot';
