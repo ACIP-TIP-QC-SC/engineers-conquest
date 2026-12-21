@@ -1,5 +1,5 @@
 {
-  "_units": "Whole numbers only. Scrap is counted in hundredths inside the rules (cScrap). Distances are tiles unless named otherwise; times are rules updates (15 per second).",
+  "_units": "Whole numbers only. Scrap is counted in hundredths inside the rules (cScrap). Distances are tiles unless named otherwise; times are rules updates (15 per second). testTankCost prices the placeholder tank; repairBasis is the cost used to price repairs of free buildings such as the HQ.",
   "startScrap": 5000,
   "unitCap": 512,
   "buildRadius": 6,
@@ -12,5 +12,10 @@
   "harvesterResumeTicks": 45,
   "quarryIncomePerMinute": 150,
   "arriveSlack": 1536,
-  "workReach": 1536
+  "workReach": 1536,
+  "testTankCost": 600,
+  "queueLength": 5,
+  "repairBasis": 2000,
+  "nextSiteRadius": 8,
+  "wallMaxSegments": 24
 }

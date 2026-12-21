@@ -1,17 +1,17 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 4 · Last updated: 2026-12-21 (Phase 2 approved; Phase 3 plan approved on 2026-12-21; step 3a, the economy core, published as v0.4.0 for a short iPad check). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
+Hand-off 4 · Last updated: 2026-12-21 (Phase 2 approved; Phase 3 plan approved on 2026-12-21; step 3a, the economy core, published as v0.4.0; step 3b, production, repair, sell, walls and minimap, published as v0.5.0). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
-| Current phase | **Phase 3 (base and economy), step 3a published as v0.4.0**: a match on Map 1 with HQs, builders, placement by touch, construction, power, Scrap, refineries, harvesters and Quarry Pits. Phase 2 (camera and controls) passed and was approved on 2026-12-21 (v0.3.4). The iPad tests led to fixes in v0.3.1 (Scatter, big-group routes, respawned group members, hold-tap, top strip), v0.3.2 (formation moves, deeper strip), v0.3.3 (60-unit selection limit, `MAX_SELECTION` in `src/ui/controls.ts`) and v0.3.4 (messages hide fully instead of resting in the strip) |
-| Next task | The owner's short iPad check of 3a (below). Then **step 3b**: production queues and rally points (builders, harvesters and the test tank), repair, sell, walls, the minimap, and the minimap going dark in a shortage. Then **3c**: saving and Continue |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.4.0) |
+| Current phase | **Phase 3 (base and economy), steps 3a and 3b published (v0.5.0)**: a match on Map 1 with HQs, builders, placement by touch, construction, power, Scrap, refineries, harvesters and Quarry Pits (3a); production queues, rally points, repair, sell, walls drawn by dragging, builders moving on to the next site, and the minimap (3b). Phase 2 (camera and controls) passed and was approved on 2026-12-21 (v0.3.4). The iPad tests led to fixes in v0.3.1 (Scatter, big-group routes, respawned group members, hold-tap, top strip), v0.3.2 (formation moves, deeper strip), v0.3.3 (60-unit selection limit, `MAX_SELECTION` in `src/ui/controls.ts`) and v0.3.4 (messages hide fully instead of resting in the strip) |
+| Next task | **Step 3c**: autosave every minute and when leaving the app, Continue on the main menu, and the reload check (same checksum). Then the owner's full Phase 3 test |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.5.0) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The 3a check below; confirm the dark strip under the Home indicator is gone (Menu > Stress panel shows view height 820) |
+| Waiting on the owner | The 3b check below (it covers 3a too); confirm the dark strip under the Home indicator is gone (Menu > Stress panel shows view height 820) |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -92,25 +92,26 @@ None. Every question in the plan was answered on 2026-12-21.
 
 ## What is in the repository now
 
-Built in Phases 0 to 3a, on `main` (v0.4.0):
+Built in Phases 0 to 3b, on `main` (v0.5.0):
 
 | Part | What it does |
 | --- | --- |
 | `index.html`, `src/style.css`, `vite.config.ts` | Page shell with iPad Home Screen settings and the full-height fix; build, manifest and offline caching |
-| `src/main.ts` | Starts the rules worker and draw loop; wires touch, buttons, groups, menus and the test run; `window.__ec` hook for browser tests. Starts a match; `?mode=play` starts the Phase 2 tank battle; `?units=` and `?testMinutes=` link options. Build menu, placement bar and Scrap and power bar |
+| `src/main.ts` | Starts the rules worker and draw loop; wires touch, buttons, groups, menus and the test run; `window.__ec` hook for browser tests. Starts a match; `?mode=play` starts the Phase 2 tank battle; `?units=` and `?testMinutes=` link options. Build menu (Buildings, Defenses, Units), placement bar (walls drawn by dragging), selected-building panel (queue, Repair, Sell), minimap, and Scrap and power bar |
 | `src/sim/fixed.ts`, `angle.ts`, `angle-tables.ts` | Whole-number math: 1,024 sub-tiles per tile, square root, sine, cosine and atan2 from tables (4,096 steps a turn) |
 | `src/sim/map.ts`, `flowfield.ts`, `spatial.ts` | Tile map with rock and building footprints (largest open area counts as reachable), flow-field pathfinding with a fixed cache that resets when buildings go up, map buckets for neighbour searches |
-| `src/sim/base.ts`, `placement.ts`, `catalog.ts` | Match rules: buildings (planned, rising, done), builders, paying as it builds (Scrap in hundredths), power and the shortage slowdown, salvage fields, harvester loop, Quarry Pits; placement rules shared with the screen; faction, economy and Map 1 data joined into one list each |
+| `src/sim/base.ts`, `placement.ts`, `catalog.ts` | Match rules: buildings (planned, rising, done), builders, paying as it builds (Scrap in hundredths), power and the shortage slowdown, salvage fields, harvester loop, Quarry Pits, production queues and rally points, sell, repair, wall lines, builders moving on to the next site, ground shells damaging buildings; placement rules shared with the screen; faction, economy and Map 1 data joined into one list each |
 | `src/sim/world.ts` | Rules: match mode (with `base.ts`), and tank squads that drive, keep apart, aim, fire shells and respawn; in play mode team 0 follows player orders (move in formation groups that keep their shape along the route, attack, attack move, force move, force fire, guard, escort, scatter, stop, waypoints and patrol); every command logged with its tick; FNV-1a checksum |
 | `src/sim/commands.ts` | Command and order numbers shared by the screen and the rules |
 | `src/sim/sim.worker.ts`, `verify.worker.ts`, `protocol.ts` | Rules thread at 15 updates a second (start with a mode, commands, pause); repeat check in its own thread |
 | `data/` | All rules values, whole numbers: `stress-test.json` (tanks, orders), `economy.json`, `factions/civil.json` and `mechanical.json` (Tier 1 buildings, the Tier 2 and 3 labs, builder and harvester), `maps/map1.json` (Snowline City: city blocks, forests, 8 salvage fields, the same turned half a turn) |
 | `src/render/scene.ts`, `camera-rig.ts` | Instanced tanks (hull, turret, barrel), shells, flashes, explosions, rocks, shadows, selection rings, health bars, order markers; camera with anchored scroll and pinch, three view sizes and map-edge stops |
 | `src/ui/gestures/recognizer.ts` | Every touch rule in one pure state machine (tap, double-tap, box, hold, hold-tap, scroll, pinch threshold, mouse) |
-| `src/ui/controls.ts` | What taps, boxes, holds, the command bar and groups mean, without the DOM |
+| `src/ui/controls.ts` | What taps, boxes, holds, the command bar and groups mean, without the DOM; also placing (walls by dragging), selecting a building and its rally point |
+| `src/ui/minimap.ts` | The minimap: ground painted once, buildings, units and the view outline drawn a few times a second; dark without a minimap tower or in a power shortage |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 147 unit tests (rules, orders and replay, large-group routes, match economy, placement, gestures, camera, controls, test run); 25 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 168 unit tests (rules, orders and replay, large-group routes, match economy, production, sell, repair, walls, placement, gestures, camera, controls, test run); 29 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `docs/` | This hand-off and the development plan |
 
@@ -129,31 +130,32 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ## Next task in detail
 
-### Phase 3a check on the iPad (owner, about 10 minutes)
+### Phase 3b check on the iPad (owner, about 15 minutes)
 
-Open the app from the Home Screen while online so it updates (Menu > Stress panel shows the version, 0.4.0). A Civil match starts: the Site Office (HQ), one Surveyor, 5,000 Scrap.
+Open the app from the Home Screen while online so it updates (Menu > Stress panel shows the version, 0.5.0). A Civil match starts: the Site Office (HQ), one Surveyor, 5,000 Scrap. Steps 1 to 4 repeat the 3a check, which you haven't done yet.
 
-1. Tap Build. Batching Plant and others say what they need first.
-2. Tap Generator Yard. A green see-through building appears where it fits. Drag one finger or tap to move it: it turns red where it can't go (on the HQ, a salvage field, a city block, or more than 6 tiles from your buildings), and the bar at the bottom says why. Tap Place.
-3. The Surveyor walks over and the building rises; Scrap goes down while it builds, and Power shows 0 / 100 when it's done.
-4. Build a Batching Plant: a Dump Hauler comes out, drives to the nearest salvage field, loads, and brings Scrap back about every 40 seconds (Scrap jumps by 600). The piles on the field shrink.
-5. Select the Dump Hauler and tap another salvage field: it works that one. Move it somewhere else: after a few seconds it goes back to work by itself.
-6. Build Survey Towers until power used is more than power made: Power turns red, and the next building rises at half speed.
-7. Build a Quarry Pit: Scrap creeps up by itself (150 a minute).
-8. Hold while placing: placing is cancelled. Main menu > New match: Mechanical Engineering starts a Mechanical base.
-9. Main menu > Tank battle (controls test) still opens the Phase 2 battle.
+1. Tap Build, then Generator Yard. Drag or tap to move the green see-through building (red where it can't go; the bar says why), then tap Place. The Surveyor walks over and builds it.
+2. Build a Worker Camp, then a Batching Plant: a Dump Hauler comes out and brings Scrap back about every 40 seconds.
+3. The minimap (bottom-left) says "Needs a Survey Tower". Build one: the minimap lights up. Tap or drag on it: the view jumps there.
+4. Tap the Worker Camp: a panel opens on the right. Tap Surveyor twice: two wait in the queue and Scrap goes down while the first is made. Tap the second one in the queue to take it off. Tap the ground: a green flag marks the rally point, and the new Surveyor drives there.
+5. Tap Build > Units: Surveyor queues at the camp; Dump Hauler and Test tank say they need a Heavy Equipment Depot. Build one and queue a Test tank and a Dump Hauler (the hauler goes to work by itself).
+6. Build > Defenses > Concrete Wall. Drag one finger along a line near your base: green segments fit, red ones are left out, and the bar shows how many and the cost. Tap Place. The builders put up the whole line one segment after another without more taps.
+7. Damage a building: select the Test tank, tap Force fire, then tap your Generator Yard; let it hit a few times, then tap Stop. Tap the Generator Yard: HP is down. Tap Repair: the nearest Surveyor fixes it and Scrap goes down a little.
+8. Tap Sell on a building, then tap it again: half its price comes back. Selling a site still going up gives back all it took.
+9. Build Survey Towers until power runs short: the minimap goes dark ("Low power") and units train at half speed.
+10. Main menu > New match: Mechanical Engineering: Fitters' Barracks trains Fitters, Fabrication Bay trains Scrap Crawlers and test tanks, Steel Plate Wall is in Defenses.
 
-**Say:** whether placing by touch is easy, whether anything is hard to see or tap, and fps if you notice a drop.
+**Say:** whether the building panel, wall dragging and the minimap are easy to use and to read, and fps if you notice a drop.
 
-### Next: 3b and 3c
+### Next: 3c
 
-- **3b:** production queues for each barracks and factory (and the HQ for builders), rally points, repair, sell, walls by dragging, the minimap (on with a minimap tower and enough power), and everything else in the Phase 3 plan.
-- **3c:** autosave every minute and when leaving the app, Continue on the main menu, and the reload check. Then the full Phase 3 test.
+- **3c:** autosave every minute and when leaving the app, Continue on the main menu, and the reload check (the reloaded match gives the same checksum). Then the full Phase 3 test from the plan.
 
 ## Known iPad and web app pitfalls
 
 - **Status bar blur:** in a Home Screen app, iPadOS blurs the picture under the status bar. The battlefield starts below a black strip (`--top-strip`, 1.5 times the status bar: at least 36 points), so touch positions are measured from the canvas corner, not the page.
 - **Buildings and routes:** a building blocks its tiles only once work starts (`B_RISING`). Every footprint change must call `TileMap.refresh()` and `World.resetRoutes()` (both in `Base.mapChanged`), or units route through buildings. Builders work from outside the footprint, or the rising walls push them away mid-job. Events from commands (such as a refused placement) are kept for the next update's snapshot (`commandEvents` in `world.ts`).
+- **Production and building snapshots:** each building in a snapshot has `BUILDING_STRIDE` (17) values, including its queue, the first unit's progress and its rally point (`BS_*` in `src/sim/base.ts`); add new values at the end and update the stride. A finished unit waits in its building while the match is full (`World.addUnit` returns -1). New units reach their rally point through `World.moveUnit`, which is not a player command and so is not logged. Builders freed by a finished or sold site look for the nearest unstaffed site within `nextSiteRadius` tiles (`Base.nextSite`); this is what makes a wall line go up by itself.
 - **Big groups and routes:** a move makes a formation group (`MoveGroup` in `src/sim/world.ts`): one leader point follows the route (one shared route per stop) and each unit drives to its own place beside it. Never give each unit its own route: one route per unit overflows the 32-route cache at 2 builds per update and units stand still waiting. Stops and the leader keep a tank's width from rock (`roomy`), or the leader can be pushed back from a stop forever. Speed and waiting: `groupSpeed`, `groupLagDistance`, `groupWaitTicks`; blocked units sidestep right (`blockedTicks`, `dodgeTicks`, `dodgeAngle`), all in `data/stress-test.json`.
 
 - **Fast shared memory:** `SharedArrayBuffer` needs server headers that GitHub Pages can't set. Pass transferable `ArrayBuffer`s between threads instead.

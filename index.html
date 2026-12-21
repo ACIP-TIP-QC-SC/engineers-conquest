@@ -57,10 +57,30 @@
       <div class="tabs" role="tablist">
         <button type="button" data-tab="base" role="tab">Buildings</button>
         <button type="button" data-tab="defense" role="tab">Defenses</button>
+        <button type="button" data-tab="units" role="tab">Units</button>
       </div>
       <div id="cards"></div>
     </aside>
 
+    <aside id="bpanel" aria-label="Selected building" hidden>
+      <div class="head">
+        <strong id="bp-name"></strong>
+        <button type="button" id="bp-close" aria-label="Close">Close</button>
+      </div>
+      <div id="bp-status"></div>
+      <div class="hp"><i></i></div>
+      <div id="bp-train" hidden>
+        <span class="label">Queue (tap a unit to take it off)</span>
+        <div id="bp-queue"></div>
+        <div id="bp-units"></div>
+        <p class="note">Tap the ground to set where new units go.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="bp-repair">Repair</button>
+        <button type="button" id="bp-sell">Sell</button>
+      </div>
+    </aside>
+    <canvas id="minimap" aria-label="Minimap: tap to look there" hidden></canvas>
     <div id="place-bar" hidden>
       <span id="place-text"></span>
       <button type="button" id="place-cancel">Cancel</button>
@@ -155,6 +175,11 @@
           <table>
             <tr><th>Build</th><td>Tap Build, tap a building, drag it into place (green fits, red doesn't), then tap Place. The nearest builder goes, or the builders you selected</td></tr>
             <tr><th>More builders on a site</th><td>Select builders and tap the site</td></tr>
+            <tr><th>Walls</th><td>Build, Defenses, pick a wall, then drag one finger along the line you want and tap Place</td></tr>
+            <tr><th>Train units</th><td>Build, Units, then tap a unit card; or tap a barracks or factory and use its panel</td></tr>
+            <tr><th>Rally point</th><td>Tap a barracks or factory, then tap the ground</td></tr>
+            <tr><th>Repair or sell</th><td>Tap your building, then Repair or Sell (tap Sell twice). Or select builders and tap a damaged building</td></tr>
+            <tr><th>Minimap</th><td>Tap or drag on it to look there. Needs a finished minimap tower and enough power</td></tr>
             <tr><th>Send a harvester to another field</th><td>Select it and tap the field</td></tr>
             <tr><th>Select a unit</th><td>Tap it</td></tr>
             <tr><th>Select a group</th><td>Drag one finger to draw a box</td></tr>

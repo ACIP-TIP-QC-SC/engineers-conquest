@@ -474,6 +474,9 @@ button:active:not(:disabled) {
 
 #econ[hidden],
 #build[hidden],
+#bpanel[hidden],
+#bp-train[hidden],
+#minimap[hidden],
 #place-bar[hidden] {
   display: none;
 }
@@ -604,4 +607,152 @@ body[data-mode='match'] #hud {
 
 #place-bar.bad #place-text {
   color: #ffb3a8;
+}
+
+#build .tabs button {
+  flex: 1;
+}
+
+#cards .count {
+  font-size: 11px;
+  color: #9dffa6;
+}
+
+/* The selected building's panel. */
+#bpanel {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--top-strip) + 56px);
+  right: max(10px, env(safe-area-inset-right));
+  width: 300px;
+  max-height: calc(100% - var(--top-strip) - 140px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgb(20 24 18 / 0.88);
+}
+
+#bpanel .head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#bpanel .head strong {
+  flex: 1;
+  font-size: 15px;
+}
+
+#bpanel .head button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+#bp-status {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+#bpanel .hp {
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.15);
+  overflow: hidden;
+}
+
+#bpanel .hp i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #6fe07a;
+}
+
+#bpanel .label {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+#bp-queue {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-top: 4px;
+}
+
+#bp-queue button {
+  position: relative;
+  min-height: 48px;
+  padding: 2px;
+  font-size: 10px;
+  line-height: 1.1;
+  overflow: hidden;
+}
+
+#bp-queue button:disabled {
+  opacity: 0.35;
+}
+
+#bp-queue button .bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--accent);
+}
+
+#bp-units {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#bp-units button {
+  flex: 1;
+  min-height: 52px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+#bpanel .note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+#bpanel .row {
+  display: flex;
+  gap: 6px;
+}
+
+#bpanel .row button {
+  flex: 1;
+  min-height: 52px;
+}
+
+#bp-sell.armed {
+  border-color: #ff7a6a;
+  background: rgb(255 90 74 / 0.4);
+}
+
+/* Minimap: bottom-left, above the command bar. */
+#minimap {
+  position: fixed;
+  z-index: 2;
+  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px);
+  width: 160px;
+  height: 160px;
+  border: 1px solid rgb(232 236 223 / 0.35);
+  border-radius: 6px;
+  background: #0c0e0b;
+  touch-action: none;
+}
+
+/* With the minimap on, the selection line sits beside it. */
+body[data-mode='match'] #selection-info {
+  left: calc(max(10px, env(safe-area-inset-left)) + 250px);
 }

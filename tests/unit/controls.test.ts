@@ -5,6 +5,8 @@ import { PLACE_OK, PLACE_TOO_FAR } from '../../src/sim/placement';
 import {
   CMD_ATTACK,
   CMD_BUILD,
+  CMD_BUILD_WALL,
+  CMD_RALLY,
   CMD_FORCE_FIRE,
   CMD_HARVEST,
   CMD_GUARD,
@@ -466,5 +468,76 @@ describe('placing starts where the building fits', () => {
     const power = BUILDINGS.findIndex((b) => b.id === 'generatorYard');
     s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
     expect(s.c.placement).toMatchObject({ tx: 23, ok: true });
+  });
+});
+
+describe('buildings, rally points and walls (match mode)', () => {
+  /** Ground x 2000..2400 is the player's barracks (building 5); x 3000..3400 its power plant (building 6). */
+  function baseSetup() {
+    const s = setup();
+    const host = (s.c as unknown as { host: ControlsHost }).host;
+    host.roleOf = (u) => (u === 3 ? 'builder' : 'tank');
+    host.canPlace = (_t, tx) => (tx <= 12 ? PLACE_OK : PLACE_TOO_FAR);
+    host.buildingAt = (spot) => (spot.x >= 2000 && spot.x <= 2400 ? 5 : spot.x >= 3000 && spot.x <= 3400 ? 6 : -1);
+    host.trains = (id) => id === 5;
+    host.siteAt = () => -1;
+    return s;
+  }
+  const wall = BUILDINGS.findIndex((b) => b.id === 'concreteWall');
+
+  it('tapping your building selects it instead of the units; tapping a unit goes back to units', () => {
+    const s = baseSetup();
+    s.c.select([1]);
+    s.tap(220, 100);
+    expect(s.c.selectedBuilding).toBe(5);
+    expect(s.c.selection).toEqual([]);
+    expect(s.sent).toEqual([]);
+    s.tapUnit(1);
+    expect(s.c.selection).toEqual([1]);
+    expect(s.c.selectedBuilding).toBe(-1);
+  });
+
+  it('with a barracks selected, tapping the ground sets its rally point', () => {
+    const s = baseSetup();
+    s.tap(220, 100);
+    s.tap(800, 600);
+    expect(s.sent.at(-1)).toEqual({ kind: CMD_RALLY, units: [], target: 5, x: 8000, y: 6000 });
+    expect(s.c.selectedBuilding).toBe(5);
+  });
+
+  it('a building with no units to train lets go when the ground is tapped; hold also lets go', () => {
+    const s = baseSetup();
+    s.tap(320, 100);
+    expect(s.c.selectedBuilding).toBe(6);
+    s.tap(800, 600);
+    expect(s.c.selectedBuilding).toBe(-1);
+    expect(s.sent).toEqual([]);
+    s.tap(220, 100);
+    s.c.gesture({ kind: 'hold', x: 10, y: 10 });
+    expect(s.c.selectedBuilding).toBe(-1);
+  });
+
+  it('a wall is drawn by dragging: one segment per tile along the longer direction, red ones left out', () => {
+    const s = baseSetup();
+    s.c.select([3]);
+    s.c.startPlacing(wall, { x: 5 * 1024, y: 5 * 1024 });
+    expect(s.c.placement).toMatchObject({ wall: true, tx: 5, ty: 5, cells: [5, 5], ok: true });
+    // From tile (6, 4) to tile (16, 6): along x, 11 tiles; tiles past x 12 do not fit.
+    s.c.gesture({ kind: 'boxMove', x0: 6 * 102.4 + 10, y0: 4 * 102.4 + 10, x1: 16 * 102.4 + 10, y1: 6 * 102.4 + 10 });
+    const p = s.c.placement!;
+    expect([p.tx, p.ty, p.tx2, p.ty2]).toEqual([6, 4, 16, 4]);
+    expect(p.fits).toEqual([true, true, true, true, true, true, true, false, false, false, false]);
+    expect(p.ok).toBe(true);
+    expect(s.c.confirmPlacement()).toBe(true);
+    expect(s.sent.at(-1)).toEqual({ kind: CMD_BUILD_WALL, units: [3], building: wall, x: 6, y: 4, x2: 16, y2: 4 });
+  });
+
+  it('a wall with no segment that fits is not sent', () => {
+    const s = baseSetup();
+    s.c.startPlacing(wall, { x: 30 * 1024, y: 5 * 1024 });
+    s.c.gesture({ kind: 'boxMove', x0: 3000, y0: 500, x1: 3500, y1: 500 });
+    expect(s.c.placement?.ok).toBe(false);
+    expect(s.c.confirmPlacement()).toBe(false);
+    expect(s.sent).toEqual([]);
   });
 });

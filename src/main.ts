@@ -1,22 +1,35 @@
 import './style.css';
-import { BattleScene, MAX_UNITS } from './render/scene';
+import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
 import { BUILDINGS, FACTIONS, MAP1, UNITS } from './sim/catalog';
+import { CMD_BUILD, CMD_DEQUEUE, CMD_QUEUE, CMD_SELL, type Command } from './sim/commands';
+import { Minimap } from './ui/minimap';
 import {
+  BS_HP,
   BS_OWNER,
+  BS_PROGRESS,
+  BS_QUEUE,
+  BS_QUEUE_LEN,
+  BS_QUEUE_PROGRESS,
+  BS_RALLY_X,
+  BS_RALLY_Y,
   BS_STATE,
   BS_TX,
   BS_TY,
   BS_TYPE,
   BUILDING_STRIDE,
+  EV_BUILDING_LOST,
   EV_BUILT,
   EV_REFUSED,
+  EV_SOLD,
   EV_UNIT_READY,
+  QUEUE_SLOTS,
   FIELD_STRIDE,
   PLAYER_STRIDE,
 } from './sim/base';
 import {
   B_DONE,
+  B_GONE,
   B_PLANNED,
   B_RISING,
   PLACE_LOCKED,
@@ -201,6 +214,8 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     refreshEconomy();
     controls.refreshPlacement();
     for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) matchEvent(msg.events, e);
+    refreshBuildingPanel();
+    if (msg.tick % 4 === 0) drawMinimap();
   }
   // Every rules update, so a tank that dies (and later comes back) is never missed.
   controls.prune();
@@ -230,6 +245,28 @@ for (const [x, y, w, h] of [...MAP1.blocks, ...MAP1.forests]) {
   for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) mapRock[ty * MAP1.tiles + tx] = 1;
 }
 const placeWorld: PlaceWorld = { tiles: MAP1.tiles, rock: mapRock, buildings: placed, fields: MAP1.fields };
+
+/** One value of building `id` from the latest snapshot. */
+function bval(id: number, field: number): number {
+  return buildingBuf[id * BUILDING_STRIDE + field] ?? 0;
+}
+
+/** The player's finished building that trains units. */
+function trains(id: number): boolean {
+  const b = placed[id];
+  return !!b && b.owner === 0 && b.state === B_DONE && BUILDINGS[b.type]!.trains.length > 0;
+}
+
+/** The player's building at a tile, or -1. */
+function ownBuildingAt(tx: number, ty: number): number {
+  for (let id = 0; id < placed.length; id++) {
+    const b = placed[id]!;
+    const t = BUILDINGS[b.type]!;
+    if (b.owner !== 0 || b.state === B_GONE) continue;
+    if (tx >= b.tx && tx < b.tx + t.w && ty >= b.ty && ty < b.ty + t.h) return id;
+  }
+  return -1;
+}
 
 function readBuildings(): void {
   placed.length = 0;
@@ -272,7 +309,10 @@ function startWorld(newMode: WorldMode = 'match'): void {
   placed.length = 0;
   scene.setMap(mode === 'match' ? 'match' : 'test');
   buildEl.hidden = true;
+  bpanelEl.hidden = true;
   econEl.hidden = mode !== 'match';
+  minimapEl.hidden = mode !== 'match';
+  if (mode === 'match') minimap.setMap(MAP1);
   paused = false;
   document.body.dataset.mode = mode;
   document.body.dataset.paused = 'false';
@@ -379,9 +419,7 @@ const host: ControlsHost = {
   unitSpot: (u) => ({ x: next[u * UNIT_STRIDE + U_X] ?? 0, y: next[u * UNIT_STRIDE + U_Y] ?? 0 }),
   home: homeSpot,
   lookAt: (s) => scene.rig.glideTo(s.x / SUB, s.y / SUB),
-  send(command) {
-    worker.postMessage({ type: 'command', command } satisfies ToWorker);
-  },
+  send: (command) => sendCommand(command),
   marker: (s, kind) => scene.addMarker(s.x / SUB, s.y / SUB, kind, performance.now()),
   say: (text) => toast(text),
   sound: (kind) => sound.play(kind),
@@ -389,16 +427,15 @@ const host: ControlsHost = {
   canPlace: (type, tx, ty) => canPlace(placeWorld, 0, matchFaction, type, tx, ty),
   showGhost: (g) => scene.setGhost(g),
   siteAt(spot) {
-    const tx = Math.floor(spot.x / SUB);
-    const ty = Math.floor(spot.y / SUB);
-    for (let id = 0; id < placed.length; id++) {
-      const b = placed[id]!;
-      const t = BUILDINGS[b.type]!;
-      if (b.owner !== 0 || (b.state !== B_PLANNED && b.state !== B_RISING)) continue;
-      if (tx >= b.tx && tx < b.tx + t.w && ty >= b.ty && ty < b.ty + t.h) return id;
-    }
-    return -1;
+    // An unfinished site, or a damaged building builders can repair.
+    const id = ownBuildingAt(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB));
+    if (id < 0) return -1;
+    const b = placed[id]!;
+    const damaged = b.state === B_DONE && bval(id, BS_HP) < BUILDINGS[b.type]!.hp;
+    return b.state === B_PLANNED || b.state === B_RISING || damaged ? id : -1;
   },
+  buildingAt: (spot) => ownBuildingAt(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB)),
+  trains,
   fieldAt(spot) {
     for (let f = 0; f < MAP1.fields.length; f++) {
       const d = MAP1.fields[f]!;
@@ -410,7 +447,10 @@ const host: ControlsHost = {
 
 const controls = new Controls(host);
 const recognizer = new GestureRecognizer();
-controls.onChange = () => refreshPlayUi();
+controls.onChange = () => {
+  refreshPlayUi();
+  refreshBuildingPanel();
+};
 
 perf.onSample((sample) => {
   hud.update(sample, perf.recent);
@@ -745,7 +785,16 @@ const placeBar = $('#place-bar');
 const placeText = $('#place-text');
 const productionBtn = $<HTMLButtonElement>('#production-btn');
 const tabButtons = [...document.querySelectorAll<HTMLButtonElement>('#build [data-tab]')];
-let buildTab: 'base' | 'defense' = 'base';
+let buildTab: 'base' | 'defense' | 'units' = 'base';
+const bpanelEl = $('#bpanel');
+const sellBtn = $<HTMLButtonElement>('#bp-sell');
+const repairBtn = $<HTMLButtonElement>('#bp-repair');
+const minimapEl = $<HTMLCanvasElement>('#minimap');
+const minimap = new Minimap(minimapEl);
+
+function sendCommand(command: Command): void {
+  worker.postMessage({ type: 'command', command } satisfies ToWorker);
+}
 
 /** Scrap and power in the top bar. */
 function refreshEconomy(): void {
@@ -765,8 +814,12 @@ function refreshEconomy(): void {
 /** Building cards for the player's faction, with what each still needs. */
 function refreshCards(): void {
   for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === buildTab));
+  if (buildTab === 'units') {
+    refreshUnitCards();
+    return;
+  }
   const want = BUILDINGS.filter(
-    (t) => t.faction === matchFaction && t.role !== 'hq' && t.role !== 'wall' && (t.role === 'defense') === (buildTab === 'defense'),
+    (t) => t.faction === matchFaction && t.role !== 'hq' && (t.role === 'defense' || t.role === 'wall') === (buildTab === 'defense'),
   );
   const key = want.map((t) => `${t.index}:${lockReason(placeWorld, 0, matchFaction, t.index)}`).join(',');
   if (cardsEl.dataset.key === key) return;
@@ -805,6 +858,264 @@ function refreshCards(): void {
   );
 }
 
+/** The player's finished buildings that train unit `u`. */
+function producersOf(u: number): number[] {
+  const out: number[] = [];
+  for (let id = 0; id < placed.length; id++) if (trains(id) && BUILDINGS[placed[id]!.type]!.trains.includes(u)) out.push(id);
+  return out;
+}
+
+/** Queues unit `u` at the building that trains it with the shortest queue. */
+function queueUnit(u: number): void {
+  const at = producersOf(u)
+    .filter((id) => bval(id, BS_QUEUE_LEN) < QUEUE_SLOTS)
+    .sort((a, b) => bval(a, BS_QUEUE_LEN) - bval(b, BS_QUEUE_LEN) || a - b)[0];
+  if (at === undefined) {
+    toast(producersOf(u).length ? 'Every queue is full (5 each)' : 'Nothing can train that yet');
+    sound.play('cancel');
+    return;
+  }
+  sendCommand({ kind: CMD_QUEUE, units: [], target: at, unit: u });
+  sound.play('order');
+}
+
+/** Unit cards: what the faction's barracks and factories train. */
+function refreshUnitCards(): void {
+  const units: number[] = [];
+  for (const t of BUILDINGS) {
+    if (t.faction !== matchFaction) continue;
+    for (const u of t.trains) if (!units.includes(u)) units.push(u);
+  }
+  const queued = (u: number): number => {
+    let n = 0;
+    for (const id of producersOf(u)) {
+      for (let k = 0; k < bval(id, BS_QUEUE_LEN); k++) if (bval(id, BS_QUEUE + k) === u) n++;
+    }
+    return n;
+  };
+  const key = 'units:' + units.map((u) => `${u}:${producersOf(u).length}:${queued(u)}`).join(',');
+  if (cardsEl.dataset.key === key) return;
+  cardsEl.dataset.key = key;
+  cardsEl.replaceChildren(
+    ...units.map((u) => {
+      const t = UNITS[u]!;
+      const makers = producersOf(u);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.unit = t.id;
+      b.classList.toggle('locked', makers.length === 0);
+      b.innerHTML = `<strong></strong><span class="cost"></span><span class="why"></span><span class="count"></span>`;
+      b.querySelector('strong')!.textContent = t.name;
+      b.querySelector('.cost')!.textContent = `${t.cost} Scrap · ${Math.ceil(t.cost / 60)} s`;
+      if (makers.length === 0) {
+        const where = BUILDINGS.filter((x) => x.faction === matchFaction && x.trains.includes(u)).map((x) => x.name);
+        b.querySelector('.why')!.textContent = `Needs ${where.join(' or ')}`;
+      }
+      const n = queued(u);
+      b.querySelector('.count')!.textContent = n ? `${n} queued` : '';
+      b.addEventListener('click', () => queueUnit(u));
+      return b;
+    }),
+  );
+}
+
+let sellArmedFor = -1;
+let sellTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The selected building's panel: name, state, HP, queue, Repair and Sell. */
+function refreshBuildingPanel(): void {
+  let id = controls.selectedBuilding;
+  const b = id >= 0 ? placed[id] : undefined;
+  if (id >= 0 && (!b || b.state === B_GONE || b.owner !== 0)) {
+    controls.selectBuilding(-1);
+    return;
+  }
+  if (!b || mode !== 'match') {
+    bpanelEl.hidden = true;
+    scene.setBuildingMark(null);
+    id = -1;
+    return;
+  }
+  if (!buildEl.hidden) buildEl.hidden = true;
+  bpanelEl.hidden = false;
+  const t = BUILDINGS[b.type]!;
+  const hp = bval(id, BS_HP);
+  $('#bp-name').textContent = t.name;
+  $('#bp-status').textContent =
+    b.state === B_DONE
+      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}`
+      : b.state === B_RISING
+        ? `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%`
+        : 'Waiting for a builder';
+  $('#bpanel .hp i').style.width = `${Math.max(0, Math.min(100, (hp / t.hp) * 100))}%`;
+  const training = b.state === B_DONE && t.trains.length > 0;
+  $('#bp-train').hidden = !training;
+  if (training) {
+    const qlen = bval(id, BS_QUEUE_LEN);
+    const slots = $('#bp-queue');
+    const key = `${id}:` + Array.from({ length: QUEUE_SLOTS }, (_, k) => bval(id, BS_QUEUE + k)).join(',');
+    if (slots.dataset.key !== key) {
+      slots.dataset.key = key;
+      slots.replaceChildren(
+        ...Array.from({ length: QUEUE_SLOTS }, (_, k) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const u = k < qlen ? bval(id, BS_QUEUE + k) : -1;
+          btn.disabled = u < 0;
+          btn.textContent = u >= 0 ? UNITS[u]!.name : '';
+          if (k === 0) btn.append(Object.assign(document.createElement('span'), { className: 'bar' }));
+          btn.addEventListener('click', () => {
+            sendCommand({ kind: CMD_DEQUEUE, units: [], target: id, slot: k });
+            sound.play('cancel');
+          });
+          return btn;
+        }),
+      );
+      const adds = $('#bp-units');
+      adds.replaceChildren(
+        ...t.trains.map((u) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.unit = UNITS[u]!.id;
+          btn.textContent = `${UNITS[u]!.name}\n${UNITS[u]!.cost}`;
+          btn.style.whiteSpace = 'pre-line';
+          btn.addEventListener('click', () => {
+            if (bval(id, BS_QUEUE_LEN) >= QUEUE_SLOTS) {
+              toast('The queue is full (5)');
+              sound.play('cancel');
+              return;
+            }
+            sendCommand({ kind: CMD_QUEUE, units: [], target: id, unit: u });
+            sound.play('order');
+          });
+          return btn;
+        }),
+      );
+    }
+    const bar = slots.querySelector<HTMLElement>('.bar');
+    if (bar) bar.style.width = qlen > 0 ? `${bval(id, BS_QUEUE_PROGRESS) / 10}%` : '0';
+  }
+  repairBtn.hidden = b.state !== B_DONE;
+  repairBtn.disabled = hp >= t.hp;
+  sellBtn.hidden = t.role === 'hq';
+  const back = b.state === B_DONE ? Math.floor(t.cost / 2) : Math.floor((t.cost * bval(id, BS_PROGRESS)) / 1000);
+  sellBtn.textContent = sellArmedFor === id ? `Tap again to sell (+${back})` : b.state === B_DONE ? 'Sell' : 'Cancel site';
+  sellBtn.classList.toggle('armed', sellArmedFor === id);
+  const rx = bval(id, BS_RALLY_X);
+  scene.setBuildingMark({
+    tx: b.tx,
+    ty: b.ty,
+    w: t.w,
+    h: t.h,
+    height: b.state === B_DONE ? buildingHeight(t.role) : 0.3,
+    ...(training && rx >= 0 ? { rallyX: rx / SUB, rallyZ: bval(id, BS_RALLY_Y) / SUB } : {}),
+  });
+}
+
+sellBtn.addEventListener('click', () => {
+  const id = controls.selectedBuilding;
+  if (id < 0) return;
+  if (sellArmedFor !== id) {
+    sellArmedFor = id;
+    clearTimeout(sellTimer);
+    sellTimer = setTimeout(() => {
+      sellArmedFor = -1;
+      refreshBuildingPanel();
+    }, 3000);
+  } else {
+    sellArmedFor = -1;
+    sendCommand({ kind: CMD_SELL, units: [], target: id });
+    sound.play('order');
+  }
+  refreshBuildingPanel();
+});
+repairBtn.addEventListener('click', () => {
+  const id = controls.selectedBuilding;
+  if (id < 0) return;
+  // The nearest builder goes (or the selected ones, but a building is selected now).
+  sendCommand({ kind: CMD_BUILD, units: [], target: id });
+  sound.play('order');
+  toast('A builder is on the way');
+});
+$('#bp-close').addEventListener('click', () => controls.selectBuilding(-1));
+
+/** Whether the minimap works: a finished minimap tower and enough power. */
+function minimapDark(): string {
+  const tower = placed.some((b) => b.owner === 0 && b.state === B_DONE && BUILDINGS[b.type]!.role === 'radar');
+  if (!tower) {
+    const name = BUILDINGS.find((t) => t.faction === matchFaction && t.role === 'radar')?.name ?? 'a minimap tower';
+    return `Needs a\n${name}`;
+  }
+  if (playerBuf.length >= PLAYER_STRIDE && playerBuf[3]! > playerBuf[2]!) return 'Low power';
+  return '';
+}
+
+function drawMinimap(): void {
+  if (minimapEl.hidden) return;
+  const dark = minimapDark();
+  document.body.dataset.minimap = dark ? 'dark' : 'on';
+  if (dark) {
+    minimap.draw({ dark, buildings: [], mine: [], theirs: [], view: [] });
+    return;
+  }
+  const buildings = placed
+    .filter((b) => b.state !== B_GONE)
+    .map((b) => {
+      const t = BUILDINGS[b.type]!;
+      const colour = b.state === B_DONE ? FACTIONS[t.faction]!.colour : '#d8d2c0';
+      return { tx: b.tx, ty: b.ty, w: t.w, h: t.h, colour };
+    });
+  const mine: number[] = [];
+  const theirs: number[] = [];
+  for (let o = 0; o < next.length; o += UNIT_STRIDE) {
+    const f = next[o + U_FLAGS]!;
+    if (!(f & FLAG_ALIVE)) continue;
+    (f & FLAG_TEAM ? theirs : mine).push(next[o + U_X]! / SUB, next[o + U_Y]! / SUB);
+  }
+  const view: number[] = [];
+  const w = scene.rig.viewWidth;
+  const h = scene.rig.viewHeight;
+  for (const [x, y] of [
+    [0, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+  ] as const) {
+    const g = scene.rig.screenToGround(x, y);
+    if (g) view.push(g.x, g.z);
+  }
+  minimap.draw({ dark: '', buildings, mine, theirs, view });
+}
+
+let minimapPointer = -1;
+function minimapLook(e: PointerEvent): void {
+  if (minimapDark()) return;
+  const [x, y] = minimap.tileAt(e.clientX, e.clientY);
+  scene.rig.jumpTo(x, y);
+  refreshViewLabel();
+  drawMinimap();
+}
+minimapEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  sound.unlock();
+  if (paused) return;
+  minimapPointer = e.pointerId;
+  try {
+    minimapEl.setPointerCapture(e.pointerId);
+  } catch {
+    // Not a live pointer; taps still work.
+  }
+  minimapLook(e);
+});
+minimapEl.addEventListener('pointermove', (e) => {
+  if (e.pointerId === minimapPointer) minimapLook(e);
+});
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  minimapEl.addEventListener(type, (e) => {
+    if (e.pointerId === minimapPointer) minimapPointer = -1;
+  });
+}
+
 /** Messages for buildings finished, placements refused and new units. */
 function matchEvent(ev: Int32Array, e: number): void {
   const type = ev[e]!;
@@ -816,12 +1127,18 @@ function matchEvent(ev: Int32Array, e: number): void {
     sound.play('cancel');
   } else if (type === EV_UNIT_READY && ev[e + 3] === 0) {
     toast(`${UNITS[ev[e + 2]!]!.name} ready`);
+  } else if (type === EV_SOLD && ev[e + 3] === 0) {
+    toast(`${BUILDINGS[ev[e + 2]!]!.name} sold: +${ev[e + 4]} Scrap`);
+  } else if (type === EV_BUILDING_LOST && ev[e + 3] === 0) {
+    toast(`${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
+    sound.play('cancel');
   }
 }
 
 productionBtn.addEventListener('click', () => {
   if (mode !== 'match') return;
   controls.cancelPlacement(true);
+  if (controls.selectedBuilding >= 0) controls.selectBuilding(-1);
   buildEl.hidden = !buildEl.hidden;
   if (!buildEl.hidden) {
     cardsEl.dataset.key = '';
@@ -831,7 +1148,7 @@ productionBtn.addEventListener('click', () => {
 });
 for (const b of tabButtons) {
   b.addEventListener('click', () => {
-    buildTab = b.dataset.tab === 'defense' ? 'defense' : 'base';
+    buildTab = b.dataset.tab === 'defense' ? 'defense' : b.dataset.tab === 'units' ? 'units' : 'base';
     refreshCards();
   });
 }
@@ -880,9 +1197,20 @@ function refreshPlayUi(): void {
   placeBar.hidden = placing === null;
   if (placing) {
     const t = BUILDINGS[placing.type]!;
-    const why = canPlace(placeWorld, 0, matchFaction, placing.type, placing.tx, placing.ty);
-    placeText.textContent = why === PLACE_OK ? `${t.name}: fits here` : `${t.name}: ${PLACE_MESSAGES[why] ?? 'cannot go here'}`;
-    placeBar.classList.toggle('bad', why !== PLACE_OK);
+    if (placing.wall) {
+      const n = placing.fits?.filter((f) => f).length ?? 0;
+      const all = placing.fits?.length ?? 0;
+      const why = canPlace(placeWorld, 0, matchFaction, placing.type, placing.tx, placing.ty);
+      placeText.textContent =
+        n > 0
+          ? `${t.name}: ${n} ${n === 1 ? 'segment' : 'segments'}, ${n * t.cost} Scrap${n < all ? ` (${all - n} red ones left out)` : ''}`
+          : `${t.name}: ${PLACE_MESSAGES[why] ?? 'cannot go here'}`;
+      placeBar.classList.toggle('bad', n === 0);
+    } else {
+      const why = canPlace(placeWorld, 0, matchFaction, placing.type, placing.tx, placing.ty);
+      placeText.textContent = why === PLACE_OK ? `${t.name}: fits here` : `${t.name}: ${PLACE_MESSAGES[why] ?? 'cannot go here'}`;
+      placeBar.classList.toggle('bad', why !== PLACE_OK);
+    }
   }
   productionBtn.disabled = mode !== 'match';
   productionBtn.setAttribute('aria-pressed', String(!buildEl.hidden));
@@ -1053,6 +1381,26 @@ hudEl.hidden = !settings.hud;
   scrap: () => (playerBuf.length ? playerBuf[1]! : -1),
   factions: () => FACTIONS.map((f) => f.id),
   fields: () => Array.from({ length: fieldBuf.length / FIELD_STRIDE }, (_, f) => fieldBuf[f * FIELD_STRIDE + 3]!),
+  /** The player's buildings: [id, catalog id, state, HP, queue length, centre tile x, centre tile y]. */
+  buildingList: () =>
+    placed.flatMap((b, id) => {
+      if (b.owner !== 0) return [];
+      const t = BUILDINGS[b.type]!;
+      return [[id, t.id, b.state, bval(id, BS_HP), bval(id, BS_QUEUE_LEN), b.tx + (t.w >> 1), b.ty + (t.h >> 1)]];
+    }),
+  selectedBuilding: () => controls.selectedBuilding,
+  rally: (id: number) => [bval(id, BS_RALLY_X), bval(id, BS_RALLY_Y)],
+  /** The player's units by role. */
+  unitRoles() {
+    const out: Record<string, number> = {};
+    for (const u of host.allMine()) {
+      const r = UNITS[typeOf(u)]?.role ?? 'tank';
+      out[r] = (out[r] ?? 0) + 1;
+    }
+    return out;
+  },
+  /** Sends a rules command directly (browser tests set up a base faster this way). */
+  command: (c: Command) => sendCommand(c),
 };
 
 // ---- page-level touch rules ---------------------------------------------------

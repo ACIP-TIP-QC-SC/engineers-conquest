@@ -28,6 +28,19 @@ export const CMD_WAYPOINTS = 7;
 export const CMD_BUILD = 8;
 /** Match mode: send harvesters to salvage field `target`. */
 export const CMD_HARVEST = 9;
+/** Match mode: add unit type `unit` to the queue of building `target`. */
+export const CMD_QUEUE = 10;
+/** Match mode: take queue slot `slot` off building `target`; what it cost so far comes back. */
+export const CMD_DEQUEUE = 11;
+/** Match mode: new units from building `target` drive to `x`, `y`. */
+export const CMD_RALLY = 12;
+/** Match mode: sell building `target` (half its cost back; a site not finished gives back all it took). */
+export const CMD_SELL = 13;
+/**
+ * Match mode: a line of wall segments of type `building` from tile (`x`, `y`)
+ * towards tile (`x2`, `y2`), straight along the longer direction.
+ */
+export const CMD_BUILD_WALL = 14;
 
 /** Fire at targets of opportunity while driving. */
 export const MOVE_NORMAL = 0;
@@ -46,14 +59,25 @@ export interface Command {
   mode?: number;
   /** For CMD_MOVE: 1 to guard the spot on arrival (move and guard). */
   thenGuard?: number;
-  /** For CMD_ATTACK: the unit to attack or escort. For CMD_BUILD: a site to join. For CMD_HARVEST: a field. */
+  /**
+   * For CMD_ATTACK: the unit to attack or escort. For CMD_BUILD: a site to join
+   * or a damaged building to repair. For CMD_HARVEST: a field. For CMD_QUEUE,
+   * CMD_DEQUEUE, CMD_RALLY and CMD_SELL: a building.
+   */
   target?: number;
   /** For CMD_WAYPOINTS: x, y pairs. */
   points?: number[];
   /** For CMD_WAYPOINTS: 1 to loop back to the first spot (patrol). */
   loop?: number;
-  /** For CMD_BUILD: building type (index in the catalog). */
+  /** For CMD_BUILD and CMD_BUILD_WALL: building type (index in the catalog). */
   building?: number;
+  /** For CMD_QUEUE: unit type (index in the catalog). */
+  unit?: number;
+  /** For CMD_DEQUEUE: queue slot, 0 being the unit in production. */
+  slot?: number;
+  /** For CMD_BUILD_WALL: the far end of the line, in tiles. */
+  x2?: number;
+  y2?: number;
 }
 
 /** A command stamped with the rules update it was applied at, for replays. */

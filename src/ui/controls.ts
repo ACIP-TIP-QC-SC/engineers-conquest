@@ -1,10 +1,12 @@
 import {
   CMD_ATTACK,
   CMD_BUILD,
+  CMD_BUILD_WALL,
   CMD_FORCE_FIRE,
   CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
+  CMD_RALLY,
   CMD_SCATTER,
   CMD_STOP,
   CMD_WAYPOINTS,
@@ -16,6 +18,7 @@ import {
 import type { GestureEvent } from './gestures/recognizer';
 import { BUILDINGS } from '../sim/catalog';
 import { PLACE_MESSAGES, PLACE_OK } from '../sim/placement';
+import { wallLine } from '../sim/base';
 
 /**
  * What the player's taps mean: selection, the command bar, groups and alerts.
@@ -64,18 +67,31 @@ export interface ControlsHost {
   canPlace?(type: number, tx: number, ty: number): number;
   /** Shows the see-through building while placing, or hides it with null. */
   showGhost?(ghost: Placement | null): void;
-  /** The player's unfinished building site at a ground spot, or -1. */
+  /** The player's unfinished building site, or damaged building, at a ground spot, or -1. */
   siteAt?(spot: Spot): number;
+  /** Any of the player's buildings at a ground spot (finished or not), or -1. */
+  buildingAt?(spot: Spot): number;
+  /** Whether the player's building trains units (so it has a rally point). */
+  trains?(building: number): boolean;
   /** The salvage field at a ground spot, or -1. */
   fieldAt?(spot: Spot): number;
 }
 
-/** A building being placed: its type, top-left tile, and whether it fits there. */
+/**
+ * A building being placed: its type, top-left tile, and whether it fits there.
+ * A wall is a line from (tx, ty) to (tx2, ty2): `cells` holds its tiles as x, y
+ * pairs and `fits` says which of them may be built; `ok` when any may.
+ */
 export interface Placement {
   type: number;
   tx: number;
   ty: number;
   ok: boolean;
+  wall?: boolean;
+  tx2?: number;
+  ty2?: number;
+  cells?: number[];
+  fits?: boolean[];
 }
 
 /** Commands that wait for the next tap, plus Queue moves which stays on. */
@@ -102,6 +118,7 @@ export class Controls {
   private alert: Spot | null = null;
   private lastAlertToast = -1e9;
   private placing: Placement | null = null;
+  private building = -1;
   /** The most units selected at once; a test may lower it. */
   maxSelection = MAX_SELECTION;
   /** Called after anything the buttons show changes. */
@@ -127,6 +144,19 @@ export class Controls {
     return this.alert;
   }
 
+  /** The player's building selected (its panel shows), or -1. */
+  get selectedBuilding(): number {
+    return this.building;
+  }
+
+  /** Selects one of the player's buildings, dropping any unit selection. */
+  selectBuilding(id: number): void {
+    this.clearMode();
+    this.sel = [];
+    this.building = id;
+    this.onChange();
+  }
+
   /** The building being placed, or null. */
   get placement(): Placement | null {
     return this.placing;
@@ -138,7 +168,9 @@ export class Controls {
   startPlacing(type: number, at: Spot): void {
     if (!BUILDINGS[type]) return;
     this.clearMode();
-    this.placing = { type, tx: 0, ty: 0, ok: false };
+    this.building = -1;
+    const wall = BUILDINGS[type]!.role === 'wall';
+    this.placing = wall ? { type, tx: 0, ty: 0, ok: false, wall: true } : { type, tx: 0, ty: 0, ok: false };
     this.movePlacement(at);
     // Start on the nearest spot that fits, searching outward from the middle.
     const p = this.placing;
@@ -151,24 +183,60 @@ export class Controls {
           for (let dx = -r; dx <= r; dx++) {
             if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
             if (canPlace(type, cx + dx, cy + dy) === PLACE_OK) {
-              p.tx = cx + dx;
-              p.ty = cy + dy;
-              p.ok = true;
-              this.host.showGhost?.({ ...p });
-              this.onChange();
+              if (p.wall) {
+                this.setWall(cx + dx, cy + dy, cx + dx, cy + dy);
+              } else {
+                p.tx = cx + dx;
+                p.ty = cy + dy;
+                p.ok = true;
+                this.host.showGhost?.({ ...p });
+                this.onChange();
+              }
               break search;
             }
           }
         }
       }
     }
-    this.host.say('Drag or tap to move it, then tap Place. Hold to cancel.');
+    this.host.say(
+      wall ? 'Drag one finger to draw the wall, then tap Place. Hold to cancel.' : 'Drag or tap to move it, then tap Place. Hold to cancel.',
+    );
+  }
+
+  /** Sets a wall line from tile (x, y) towards tile (x2, y2) and checks each segment. */
+  private setWall(x: number, y: number, x2: number, y2: number): void {
+    const p = this.placing;
+    if (!p) return;
+    const cells = wallLine(x, y, x2, y2);
+    const fits: boolean[] = [];
+    for (let k = 0; k < cells.length; k += 2) fits.push((this.host.canPlace?.(p.type, cells[k]!, cells[k + 1]!) ?? PLACE_OK) === PLACE_OK);
+    p.tx = x;
+    p.ty = y;
+    p.tx2 = cells[cells.length - 2]!;
+    p.ty2 = cells[cells.length - 1]!;
+    p.cells = cells;
+    p.fits = fits;
+    p.ok = fits.some((f) => f);
+    this.host.showGhost?.({ ...p, cells: [...cells], fits: [...fits] });
+    this.onChange();
+  }
+
+  /** Wall placing: a drag from one ground spot to another draws the line. */
+  dragWall(from: Spot, to: Spot): void {
+    if (!this.placing?.wall) return;
+    this.setWall(Math.floor(from.x / 1024), Math.floor(from.y / 1024), Math.floor(to.x / 1024), Math.floor(to.y / 1024));
   }
 
   /** Centres the building being placed on a ground spot, snapped to whole tiles. */
   movePlacement(at: Spot): void {
     const p = this.placing;
     if (!p) return;
+    if (p.wall) {
+      const x = Math.floor(at.x / 1024);
+      const y = Math.floor(at.y / 1024);
+      this.setWall(x, y, x, y);
+      return;
+    }
     const t = BUILDINGS[p.type]!;
     p.tx = Math.round(at.x / 1024 - t.w / 2);
     p.ty = Math.round(at.y / 1024 - t.h / 2);
@@ -181,6 +249,14 @@ export class Controls {
   refreshPlacement(): void {
     const p = this.placing;
     if (!p) return;
+    if (p.wall) {
+      const cells = p.cells ?? [];
+      const same = (p.fits ?? []).every(
+        (f, k) => f === ((this.host.canPlace?.(p.type, cells[2 * k]!, cells[2 * k + 1]!) ?? PLACE_OK) === PLACE_OK),
+      );
+      if (!same) this.setWall(p.tx, p.ty, p.tx2 ?? p.tx, p.ty2 ?? p.ty);
+      return;
+    }
     const ok = (this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK) === PLACE_OK;
     if (ok !== p.ok) {
       p.ok = ok;
@@ -193,13 +269,25 @@ export class Controls {
   confirmPlacement(): boolean {
     const p = this.placing;
     if (!p) return false;
+    const builders = this.sel.filter((u) => this.host.roleOf?.(u) === 'builder');
+    if (p.wall) {
+      if (!p.ok) {
+        this.host.say(PLACE_MESSAGES[this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK] ?? 'The wall cannot go there');
+        this.host.sound('cancel');
+        return false;
+      }
+      this.host.send({ kind: CMD_BUILD_WALL, units: builders, building: p.type, x: p.tx, y: p.ty, x2: p.tx2 ?? p.tx, y2: p.ty2 ?? p.ty });
+      this.host.marker({ x: p.tx * 1024 + 512, y: p.ty * 1024 + 512 }, 'move');
+      this.host.sound('order');
+      this.cancelPlacement(true);
+      return true;
+    }
     const why = this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK;
     if (why !== PLACE_OK) {
       this.host.say(PLACE_MESSAGES[why] ?? 'It cannot go there');
       this.host.sound('cancel');
       return false;
     }
-    const builders = this.sel.filter((u) => this.host.roleOf?.(u) === 'builder');
     this.host.send({ kind: CMD_BUILD, units: builders, building: p.type, x: p.tx, y: p.ty });
     const t = BUILDINGS[p.type]!;
     this.host.marker({ x: (p.tx + t.w / 2) * 1024, y: (p.ty + t.h / 2) * 1024 }, 'move');
@@ -229,7 +317,13 @@ export class Controls {
       case 'boxMove':
       case 'boxEnd': {
         const spot = this.host.ground(e.x1, e.y1);
-        if (spot) this.movePlacement(spot);
+        if (this.placing?.wall) {
+          // A wall is drawn from where the finger went down to where it is.
+          const from = this.host.ground(e.x0, e.y0);
+          if (from && spot) this.dragWall(from, spot);
+        } else if (spot) {
+          this.movePlacement(spot);
+        }
         break;
       }
       case 'hold':
@@ -290,12 +384,14 @@ export class Controls {
       this.host.say(`${this.maxSelection} of ${total} units selected (the most at once)`);
     }
     this.sel = pool.sort((a, b) => a - b);
+    if (this.sel.length) this.building = -1;
     if (this.sel.length === 0) this.clearMode();
     this.onChange();
   }
 
   reset(): void {
     this.placing = null;
+    this.building = -1;
     this.host.showGhost?.(null);
     this.sel = [];
     this.tapMode = null;
@@ -400,6 +496,26 @@ export class Controls {
         return;
       }
     }
+    if (spot && !enemy) {
+      // Your own building: select it (its panel shows queue, Repair and Sell).
+      const own = this.host.buildingAt?.(spot) ?? -1;
+      if (own >= 0) {
+        this.selectBuilding(own);
+        this.host.sound('select');
+        return;
+      }
+      // The ground, with a building selected: set its rally point.
+      if (this.building >= 0 && !have) {
+        if (this.host.trains?.(this.building)) {
+          this.host.send({ kind: CMD_RALLY, units: [], target: this.building, x: spot.x, y: spot.y });
+          this.host.marker(spot, 'guard');
+          this.host.sound('order');
+        } else {
+          this.selectBuilding(-1);
+        }
+        return;
+      }
+    }
     if (enemy && have) {
       this.attack(unit);
     } else if (spot && have) {
@@ -456,6 +572,9 @@ export class Controls {
       this.clearMode();
     } else if (this.sel.length) {
       this.sel = [];
+      this.onChange();
+    } else if (this.building >= 0) {
+      this.building = -1;
       this.onChange();
     } else {
       return;

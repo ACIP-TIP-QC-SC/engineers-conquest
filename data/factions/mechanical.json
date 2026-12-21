@@ -7,18 +7,19 @@
   "buildRatePercent": 100,
   "formwork": 0,
   "units": [
-    { "id": "fitter", "name": "Fitter", "role": "builder", "cost": 300, "hp": 110, "speed": 160 },
+    { "id": "fitter", "name": "Fitter", "role": "builder", "cost": 300, "hp": 110, "speed": 160, "repairPercent": 100 },
     { "id": "scrapCrawler", "name": "Scrap Crawler", "role": "harvester", "cost": 1400, "hp": 550, "speed": 160, "load": 500 }
   ],
   "buildings": [
     { "id": "assemblyHall", "name": "Assembly Hall", "role": "hq", "size": [4, 4], "cost": 0, "power": 0, "hp": 3000, "tier": 1, "requires": [] },
     { "id": "combustionPlant", "name": "Combustion Plant", "role": "power", "size": [2, 2], "cost": 600, "power": 100, "hp": 750, "tier": 1, "requires": [] },
     { "id": "salvageMill", "name": "Salvage Mill", "role": "refinery", "size": [3, 3], "cost": 1800, "power": -20, "hp": 1200, "tier": 1, "requires": ["combustionPlant"] },
-    { "id": "fittersBarracks", "name": "Fitters' Barracks", "role": "barracks", "size": [3, 2], "cost": 400, "power": -10, "hp": 800, "tier": 1, "requires": ["combustionPlant"] },
-    { "id": "fabricationBay", "name": "Fabrication Bay", "role": "factory", "size": [4, 3], "cost": 1800, "power": -30, "hp": 1500, "tier": 1, "requires": ["salvageMill"] },
+    { "id": "fittersBarracks", "name": "Fitters' Barracks", "role": "barracks", "size": [3, 2], "cost": 400, "power": -10, "hp": 800, "tier": 1, "requires": ["combustionPlant"], "trains": ["fitter"] },
+    { "id": "fabricationBay", "name": "Fabrication Bay", "role": "factory", "size": [4, 3], "cost": 1800, "power": -30, "hp": 1500, "tier": 1, "requires": ["salvageMill"], "trains": ["scrapCrawler", "testTank"] },
     { "id": "gyroTower", "name": "Gyro Tower", "role": "radar", "size": [2, 2], "cost": 800, "power": -40, "hp": 800, "tier": 1, "requires": ["salvageMill"] },
     { "id": "rotaryCannonTurret", "name": "Rotary Cannon Turret", "role": "defense", "size": [2, 2], "cost": 600, "power": -15, "hp": 900, "tier": 1, "requires": ["fittersBarracks"] },
     { "id": "flakTurret", "name": "Flak Turret", "role": "defense", "size": [2, 2], "cost": 700, "power": -20, "hp": 700, "tier": 1, "requires": ["fittersBarracks"] },
+    { "id": "steelPlateWall", "name": "Steel Plate Wall", "role": "wall", "size": [1, 1], "cost": 30, "power": 0, "hp": 300, "tier": 1, "requires": ["combustionPlant"] },
     { "id": "machineShop", "name": "Machine Shop", "role": "lab", "size": [3, 3], "cost": 1500, "power": -50, "hp": 1200, "tier": 2, "requires": ["fabricationBay", "gyroTower"] },
     { "id": "provingGrounds", "name": "Proving Grounds", "role": "lab", "size": [3, 3], "cost": 2000, "power": -100, "hp": 1200, "tier": 3, "requires": ["machineShop"] }
   ]

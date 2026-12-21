@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.5.0: Phase 3b, production, repair, sell, walls and the minimap
+
+- Tap one of your buildings to select it. A panel shows its HP, power and, for a
+  barracks or factory, its queue. Hold, Close, or tapping a unit lets it go.
+- Production: barracks train builders; factories train harvesters and the Phase 1
+  test tank (a stand-in until the real fighting units come in Phase 4). Up to 5 in
+  each queue, paid as they are made (60 Scrap a second, half in a power shortage),
+  pausing at 0 Scrap and waiting while the match is full. Tap a queued unit to take
+  it off; what it cost so far comes back.
+- Build menu: a new Units tab queues at whichever building has the shortest queue,
+  and says what a locked unit needs.
+- Rally points: with a barracks or factory selected, tap the ground. New units drive
+  there; new harvesters go straight to work.
+- Sell: tap Sell twice. A finished building gives half its price back; a site not
+  finished gives back everything it took. The HQ can't be sold.
+- Repair: tap Repair (the nearest builder goes), or select builders and tap a damaged
+  building. A full repair costs half the building's price; Surveyors repair 50%
+  faster. Until fighting arrives in Phase 4, a test tank's Force fire at your own
+  building is the way to damage one.
+- Walls: Concrete Wall (Civil) and Steel Plate Wall (Mechanical) in the Defenses tab.
+  Drag one finger to draw a straight line (up to 24 segments); red segments are left
+  out. Builders that finish a site move on to the nearest unstaffed site within 8
+  tiles by themselves, so a line of wall goes up without more taps.
+- Minimap in the bottom-left corner: ground, buildings, units and the view. Tap or
+  drag on it to look there. It is dark without a finished Survey Tower or Gyro Tower,
+  and during a power shortage.
+
 ## 0.4.0: Phase 3a, the economy core
 
 - A match starts by default on Map 1, Snowline City: a city of blocks in the middle,

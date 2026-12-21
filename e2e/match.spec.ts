@@ -96,3 +96,138 @@ test('the main menu starts a Mechanical match', async ({ page }) => {
   await page.locator('#production-btn').click();
   await expect(page.locator('[data-building="combustionPlant"]')).toBeVisible();
 });
+
+// ---- 3b: production, rally, sell, walls, minimap ----
+
+interface Ec3 extends Ec {
+  /** [id, catalog id, state, HP, queue length, centre tile x, centre tile y] */
+  buildingList(): [number, string, number, number, number, number, number][];
+  selectedBuilding(): number;
+  rally(id: number): [number, number];
+  unitRoles(): Record<string, number>;
+  camera(): { x: number; z: number };
+}
+
+const ec3 = <T>(page: Page, fn: (ec: Ec3) => T): Promise<T> => page.evaluate(`(${fn.toString()})(window.__ec)`) as Promise<T>;
+
+/** Places a building where the menu first puts it, and waits for it to be finished. */
+async function placeAndWait(page: Page, id: string, tab = 'Buildings'): Promise<void> {
+  await page.locator('#production-btn').click();
+  await page.getByRole('tab', { name: tab }).click();
+  await page.locator(`[data-building="${id}"]`).click();
+  await expect.poll(() => ec(page, (e) => e.placement()?.ok)).toBe(true);
+  await page.locator('#place-ok').click();
+  await expect
+    .poll(() => page.evaluate(`window.__ec.buildings().some((b) => b[0] === '${id}' && b[1] === 3)`), { timeout: 45_000 })
+    .toBe(true);
+}
+
+/** A one-finger touch drag on an element, in page points, in a few steps. */
+async function dragAt(page: Page, sel: string, x0: number, y0: number, x1: number, y1: number): Promise<void> {
+  await page.evaluate(
+    ([sel, x0, y0, x1, y1]) => {
+      const el = document.querySelector(sel)!;
+      const send = (type: string, x: number, y: number) =>
+        el.dispatchEvent(
+          new PointerEvent(type, { pointerId: 2, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true }),
+        );
+      send('pointerdown', x0, y0);
+      for (let k = 1; k <= 8; k++) send('pointermove', x0 + ((x1 - x0) * k) / 8, y0 + ((y1 - y0) * k) / 8);
+      send('pointerup', x1, y1);
+    },
+    [sel, x0, y0, x1, y1] as const,
+  );
+}
+
+async function tapBuilding(page: Page, id: string): Promise<number> {
+  const b = (await ec3(page, (e) => e.buildingList())).find((x) => x[1] === id)!;
+  const [x, y] = await page.evaluate(([tx, ty]) => (window as unknown as { __ec: Ec }).__ec.tileScreen(tx, ty), [b[5], b[6]] as const);
+  await tapAt(page, x, y);
+  return b[0];
+}
+
+test('tap a barracks: queue builders, set the rally point, then sell it', async ({ page }) => {
+  test.setTimeout(90_000);
+  await ready(page);
+  await placeAndWait(page, 'generatorYard');
+  await placeAndWait(page, 'workerCamp');
+  const camp = await tapBuilding(page, 'workerCamp');
+  await expect(page.locator('#bpanel')).toBeVisible();
+  await expect(page.locator('#bp-name')).toHaveText('Worker Camp');
+  expect(await ec3(page, (e) => e.selectedBuilding())).toBe(camp);
+  await page.locator('#bp-units [data-unit="surveyor"]').click();
+  await page.locator('#bp-units [data-unit="surveyor"]').click();
+  await expect(page.locator('#bp-queue button:not([disabled])')).toHaveCount(2);
+  // Take the second off again.
+  await page.locator('#bp-queue button').nth(1).click();
+  await expect(page.locator('#bp-queue button:not([disabled])')).toHaveCount(1);
+  // Tap the ground: the rally point.
+  const [gx, gy] = await ec(page, (e) => e.tileScreen(16, 112));
+  await tapAt(page, gx, gy);
+  await expect.poll(() => ec3(page, (e) => e.rally(e.selectedBuilding())[0])).toBeGreaterThan(16 * 1024);
+  await expect.poll(() => ec3(page, (e) => e.unitRoles().builder ?? 0), { timeout: 20_000 }).toBe(2);
+  await expect(page.locator('#toast')).toContainText('Surveyor ready');
+  // Sell: the first tap asks, the second sells for half the price.
+  const before = await ec(page, (e) => e.scrap());
+  await page.locator('#bp-sell').click();
+  await expect(page.locator('#bp-sell')).toContainText('Tap again to sell (+160)');
+  await page.locator('#bp-sell').click();
+  await expect(page.locator('#bpanel')).toBeHidden();
+  await expect.poll(() => ec(page, (e) => e.scrap())).toBeGreaterThanOrEqual(before + 160);
+  await expect(page.locator('#toast')).toContainText('Worker Camp sold: +160 Scrap');
+});
+
+test('the Units tab says what each unit needs, and queues at a barracks', async ({ page }) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await page.locator('#production-btn').click();
+  await page.getByRole('tab', { name: 'Units' }).click();
+  await expect(page.locator('[data-unit="surveyor"]')).toContainText('Needs Worker Camp');
+  await expect(page.locator('[data-unit="dumpHauler"]')).toContainText('Needs Heavy Equipment Depot');
+  await expect(page.locator('[data-unit="testTank"]')).toHaveClass(/locked/);
+  await page.locator('#production-btn').click();
+  await placeAndWait(page, 'generatorYard');
+  await placeAndWait(page, 'workerCamp');
+  await page.locator('#production-btn').click();
+  await page.getByRole('tab', { name: 'Units' }).click();
+  await expect(page.locator('[data-unit="surveyor"]')).not.toHaveClass(/locked/);
+  await page.locator('[data-unit="surveyor"]').click();
+  await expect(page.locator('[data-unit="surveyor"]')).toContainText('1 queued');
+  await expect.poll(() => ec3(page, (e) => e.unitRoles().builder ?? 0), { timeout: 20_000 }).toBe(2);
+});
+
+test('draw a wall by dragging, and builders put it up', async ({ page }) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await placeAndWait(page, 'generatorYard');
+  await page.locator('#production-btn').click();
+  await page.getByRole('tab', { name: 'Defenses' }).click();
+  await page.locator('[data-building="concreteWall"]').click();
+  await expect(page.locator('#place-bar')).toBeVisible();
+  const [ax, ay] = await ec(page, (e) => e.tileScreen(8, 112));
+  const [bx, by] = await ec(page, (e) => e.tileScreen(13, 112));
+  await dragAt(page, '#game', ax, ay, bx, by);
+  await expect(page.locator('#place-text')).toContainText('6 segments, 144 Scrap');
+  await page.locator('#place-ok').click();
+  await expect
+    .poll(() => page.evaluate(`window.__ec.buildings().filter((b) => b[0] === 'concreteWall' && b[1] === 3).length`), { timeout: 30_000 })
+    .toBe(6);
+});
+
+test('the minimap is dark until a Survey Tower stands, then a tap there moves the view', async ({ page }) => {
+  test.setTimeout(120_000);
+  await ready(page);
+  await expect(page.locator('#minimap')).toBeVisible();
+  await expect.poll(() => page.locator('body').getAttribute('data-minimap')).toBe('dark');
+  await placeAndWait(page, 'generatorYard');
+  await placeAndWait(page, 'batchingPlant');
+  await placeAndWait(page, 'surveyTower');
+  await expect.poll(() => page.locator('body').getAttribute('data-minimap')).toBe('on');
+  const box = (await page.locator('#minimap').boundingBox())!;
+  // The top-right corner of the minimap is the far corner of the map.
+  const [mx, my] = [box.x + box.width * 0.85, box.y + box.height * 0.15];
+  await dragAt(page, '#minimap', mx, my, mx, my);
+  const cam = await ec3(page, (e) => e.camera());
+  expect(cam.x).toBeGreaterThan(100);
+  expect(cam.z).toBeLessThan(30);
+});

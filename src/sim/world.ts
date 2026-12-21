@@ -13,8 +13,8 @@ import { BucketGrid } from './spatial';
 import {
   CMD_ATTACK,
   CMD_BUILD,
+  CMD_BUILD_WALL,
   CMD_FORCE_FIRE,
-  CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
   CMD_SCATTER,
@@ -501,6 +501,7 @@ export class World {
           const dy = this.y[j]! - this.shellY[s]!;
           if (dx * dx + dy * dy <= hit2) this.damage(j);
         }
+        this.base?.shellHit(this.shellX[s]!, this.shellY[s]!, this.config.tank.damage);
       } else if (this.alive[tgt]) {
         const dx = this.x[tgt]! - this.shellX[s]!;
         const dy = this.y[tgt]! - this.shellY[s]!;
@@ -696,7 +697,7 @@ export class World {
       if (this.base && this.team[u] !== PLAYER_TEAM) continue;
       units.push(u);
     }
-    if (cmd.kind === CMD_BUILD || cmd.kind === CMD_HARVEST) {
+    if (cmd.kind >= CMD_BUILD && cmd.kind <= CMD_BUILD_WALL) {
       units.sort((a, b) => a - b);
       this.base?.command(cmd, units);
       return;
@@ -824,6 +825,12 @@ export class World {
       return i;
     }
     return -1;
+  }
+
+  /** Sends one unit to a spot (a new unit heading for its rally point). Not a player command, so not logged. */
+  moveUnit(u: number, x: Fixed, y: Fixed): void {
+    const c = this.snapToReachable(this.clampCoord(x), this.clampCoord(y));
+    if (c) this.startGroup([u], c, MOVE_NORMAL, 0, 0);
   }
 
   /** Forgets every route: buildings went up or came down. */

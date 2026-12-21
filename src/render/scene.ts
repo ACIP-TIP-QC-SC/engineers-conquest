@@ -64,13 +64,38 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   wall: 1.0,
 };
 
-/** The see-through building shown while choosing where to place one. */
+/** How tall a finished building of this role is drawn, in tiles. */
+export function buildingHeight(role: BuildingRole): number {
+  return BUILDING_HEIGHT[role];
+}
+
+/**
+ * The see-through building shown while choosing where to place one. A wall
+ * shows one block per segment in `cells` (x, y tile pairs), coloured by `fits`.
+ */
 export interface Ghost {
   type: number;
   tx: number;
   ty: number;
   ok: boolean;
+  cells?: number[];
+  fits?: boolean[];
 }
+
+/** The selected building's outline and, for a producer, its rally point (tiles). */
+export interface BuildingMark {
+  tx: number;
+  ty: number;
+  w: number;
+  h: number;
+  height: number;
+  rallyX?: number;
+  rallyZ?: number;
+}
+
+const GHOST_MAX = 32;
+const GHOST_OK = new THREE.Color(0x6fe07a);
+const GHOST_BAD = new THREE.Color(0xff5a4a);
 
 const HULL_TOP = 0.65;
 const TURRET_Y = HULL_TOP + 0.17;
@@ -177,8 +202,10 @@ export class BattleScene {
   private readonly stacks: THREE.InstancedMesh;
   private readonly plans: THREE.InstancedMesh;
   private readonly piles: THREE.InstancedMesh;
-  private readonly ghostMesh: THREE.Mesh;
-  private readonly ghostMat: THREE.MeshBasicMaterial;
+  private readonly ghostMesh: THREE.InstancedMesh;
+  private readonly outline: THREE.LineSegments;
+  private readonly rallyPole: THREE.Mesh;
+  private readonly rallyLine: THREE.Line;
   /** Salvage field discs, built with the map. */
   private fieldDiscs: { x: number; z: number; r: number }[] = [];
 
@@ -259,11 +286,31 @@ export class BattleScene {
     this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), MAX_BUILDINGS * 2, true);
     this.plans = this.instanced(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.04, 0), overlay(0xffffff, 0.35), MAX_BUILDINGS, false, true);
     this.piles = this.instanced(new THREE.BoxGeometry(0.7, 0.45, 0.7).translate(0, 0.22, 0), lambert(0x6f6a62), 8 * PILES_PER_FIELD, true, false);
-    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x6fe07a, transparent: true, opacity: 0.45, depthWrite: false });
-    this.ghostMesh = new THREE.Mesh(box.clone(), this.ghostMat);
+    const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
+    this.ghostMesh = new THREE.InstancedMesh(box.clone(), ghostMat, GHOST_MAX);
+    for (let k = 0; k < GHOST_MAX; k++) this.ghostMesh.setColorAt(k, GHOST_OK);
+    this.ghostMesh.frustumCulled = false;
     this.ghostMesh.visible = false;
     this.ghostMesh.renderOrder = 4;
     this.scene.add(this.ghostMesh);
+
+    // The selected building: a bright outline, and a flag on a line to its rally point.
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x7dff8a, depthTest: false, transparent: true });
+    this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(box.clone()), lineMat);
+    this.outline.renderOrder = 5;
+    this.outline.visible = false;
+    this.rallyPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6).translate(0, 1.1, 0),
+      new THREE.MeshBasicMaterial({ color: 0x7dff8a }),
+    );
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.55).translate(0.45, 1.9, 0), new THREE.MeshBasicMaterial({ color: 0x7dff8a, side: THREE.DoubleSide }));
+    this.rallyPole.add(flag);
+    this.rallyPole.visible = false;
+    this.rallyLine = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), lineMat);
+    this.rallyLine.frustumCulled = false;
+    this.rallyLine.renderOrder = 5;
+    this.rallyLine.visible = false;
+    this.scene.add(this.outline, this.rallyPole, this.rallyLine);
 
     this.setMap('test');
     this.setShadows(true);
@@ -350,8 +397,10 @@ export class BattleScene {
       const rising = state === B_RISING;
       const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
       const height = BUILDING_HEIGHT[t.role] * p;
-      const w = t.w - 0.3;
-      const h = t.h - 0.3;
+      // Walls fill their tile so a line of them joins up.
+      const inset = t.role === 'wall' ? 0.04 : 0.3;
+      const w = t.w - inset;
+      const h = t.h - inset;
       this.tmp.makeScale(w, height, h).setPosition(cx, 0, cz).toArray(body, nb * 16);
       // Going up: pale scaffold colour, flickering while builders work.
       this.col.copy(colour);
@@ -418,10 +467,36 @@ export class BattleScene {
       return;
     }
     const t = BUILDINGS[g.type]!;
+    const cells = g.cells ?? [g.tx, g.ty];
+    const n = Math.min(GHOST_MAX, cells.length >> 1);
+    const height = BUILDING_HEIGHT[t.role];
+    for (let k = 0; k < n; k++) {
+      this.tmp.makeScale(t.w, height, t.h).setPosition(cells[2 * k]! + t.w / 2, 0, cells[2 * k + 1]! + t.h / 2);
+      this.ghostMesh.setMatrixAt(k, this.tmp);
+      this.ghostMesh.setColorAt(k, (g.fits ? g.fits[k] : g.ok) ? GHOST_OK : GHOST_BAD);
+    }
+    this.ghostMesh.count = n;
+    this.ghostMesh.instanceMatrix.needsUpdate = true;
+    this.ghostMesh.instanceColor!.needsUpdate = true;
     this.ghostMesh.visible = true;
-    this.ghostMesh.scale.set(t.w, BUILDING_HEIGHT[t.role], t.h);
-    this.ghostMesh.position.set(g.tx + t.w / 2, 0, g.ty + t.h / 2);
-    this.ghostMat.color.set(g.ok ? 0x6fe07a : 0xff5a4a);
+  }
+
+  /** Outlines the selected building and shows its rally point, or hides both with null. */
+  setBuildingMark(m: BuildingMark | null): void {
+    this.outline.visible = m !== null;
+    const rally = m !== null && m.rallyX !== undefined && m.rallyZ !== undefined;
+    this.rallyPole.visible = rally;
+    this.rallyLine.visible = rally;
+    if (!m) return;
+    this.outline.scale.set(m.w + 0.2, m.height + 0.1, m.h + 0.2);
+    this.outline.position.set(m.tx + m.w / 2, 0, m.ty + m.h / 2);
+    if (rally) {
+      this.rallyPole.position.set(m.rallyX!, 0, m.rallyZ!);
+      const pos = this.rallyLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+      pos.setXYZ(0, m.tx + m.w / 2, 0.15, m.ty + m.h / 2);
+      pos.setXYZ(1, m.rallyX!, 0.15, m.rallyZ!);
+      pos.needsUpdate = true;
+    }
   }
 
   resize(width: number, height: number): void {
@@ -656,6 +731,7 @@ export class BattleScene {
     this.markerList = [];
     this.queueSpots = [];
     this.ghostMesh.visible = false;
+    this.setBuildingMark(null);
     this.selected.fill(0);
     this.drawFlags.fill(0);
   }
