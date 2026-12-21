@@ -291,10 +291,22 @@ test('hold one finger and tap a selected tank with a second: only that tank leav
   const spot = await emptySpot(page);
   await finger(page, 'down', 1, spot.x, spot.y);
   await page.waitForTimeout(700); // the ring fills; the hold waits for the lift
+  // On a slow machine, frames (and so the hold) can lag: wait until the ring is full.
+  await expect.poll(() => page.evaluate(() => Number(document.getElementById('hold-ring')!.style.getPropertyValue('--p') || 0))).toBe(1);
   // Where the tank is now: it may have moved during the hold on a slow machine.
   const p = (await page.evaluate((u) => window.__ec.unitScreen(u), u))!;
-  await finger(page, 'down', 2, p[0], p[1]);
-  await finger(page, 'up', 2, p[0], p[1]);
+  // Down and up in one go: a slow test machine can take longer than a tap per round trip.
+  await page.evaluate(
+    ([x, y]) => {
+      const canvas = document.getElementById('game')!;
+      for (const type of ['pointerdown', 'pointerup']) {
+        canvas.dispatchEvent(
+          new PointerEvent(type, { pointerId: 2, clientX: x, clientY: y, pointerType: 'touch', isPrimary: false, button: 0, bubbles: true, cancelable: true }),
+        );
+      }
+    },
+    [p[0], p[1]] as const,
+  );
   await finger(page, 'up', 1, spot.x, spot.y);
   const after = await ec(page, (e) => e.selection());
   expect(after).toEqual(before.filter((x) => x !== u));

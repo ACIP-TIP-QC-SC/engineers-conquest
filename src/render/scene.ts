@@ -780,6 +780,8 @@ export class BattleScene {
       [this.legs, nl],
     ] as const) {
       m.count = c;
+      // Skip empty kinds entirely (no draw call or shadow pass for them).
+      m.visible = c > 0;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
