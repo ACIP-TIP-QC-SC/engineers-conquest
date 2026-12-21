@@ -23,9 +23,12 @@ body {
 
 #game {
   position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  /* Large viewport height reaches under the iPad Home indicator in a Home Screen app. */
+  height: 100vh;
+  height: 100lvh;
   display: block;
 }
 

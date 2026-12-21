@@ -16,7 +16,9 @@ const scene = new BattleScene(canvas);
 const hud = new Hud(hudEl);
 
 function fit(): void {
-  scene.resize(window.innerWidth, window.innerHeight);
+  // Size the drawing to the canvas as laid out, which includes the Home indicator area.
+  const rect = canvas.getBoundingClientRect();
+  scene.resize(Math.round(rect.width), Math.round(rect.height));
 }
 window.addEventListener('resize', fit);
 fit();
