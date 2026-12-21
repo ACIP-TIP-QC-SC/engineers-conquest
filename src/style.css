@@ -51,7 +51,7 @@ html.home-screen {
 #hud {
   position: fixed;
   top: max(10px, env(safe-area-inset-top));
-  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--panel);
@@ -61,25 +61,16 @@ html.home-screen {
   pointer-events: none;
 }
 
+#hud[hidden] {
+  display: none;
+}
+
 #hud .big {
   font-size: 20px;
   font-weight: 700;
 }
 
-#controls {
-  position: fixed;
-  top: max(10px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 300px;
-  padding: 10px;
-  border-radius: 12px;
-  background: var(--panel);
-}
-
-#controls .label {
+.label {
   display: block;
   margin: 0 0 4px 2px;
   font-size: 12px;
@@ -91,6 +82,10 @@ html.home-screen {
 .row {
   display: flex;
   gap: 6px;
+}
+
+.row > .group {
+  flex: 1;
 }
 
 button {
@@ -120,14 +115,177 @@ button.primary {
 }
 
 button:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
 }
 
 button:active:not(:disabled) {
   translate: 0 1px;
 }
 
-#results {
+/* ---- play screen ---- */
+
+#side {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  width: 68px;
+}
+
+#side button {
+  flex: 0 0 auto;
+  min-height: 64px;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.15;
+  background: var(--panel);
+  hyphens: manual;
+}
+
+#view-label {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+#groups {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
+  display: flex;
+  gap: 6px;
+}
+
+#groups[hidden] {
+  display: none;
+}
+
+#groups button {
+  --p: 0;
+  position: relative;
+  width: 52px;
+  flex: 0 0 52px;
+  min-height: 52px;
+  background: var(--panel);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* Hold ring: fills while a number is held to save a group. */
+#groups button::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 10px;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1turn), transparent 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  padding: 3px;
+  pointer-events: none;
+}
+
+#groups button.has-units {
+  border-color: rgb(232 236 223 / 0.6);
+}
+
+#groups button.selected {
+  border-color: #6fe07a;
+  background: rgb(111 224 122 / 0.35);
+}
+
+#groups button small {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+#commands {
+  position: fixed;
+  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 5px;
+}
+
+#commands[hidden] {
+  display: none;
+}
+
+#commands button {
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 3px;
+  font-size: 12px;
+  line-height: 1.15;
+  background: var(--panel);
+}
+
+#commands button.lit {
+  border-color: var(--accent);
+  background: rgb(224 164 58 / 0.55);
+  color: #fff;
+}
+
+#selection-info {
+  position: fixed;
+  left: calc(max(10px, env(safe-area-inset-left)) + 84px);
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 64px);
+  font-size: 13px;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+
+#box {
+  position: fixed;
+  border: 1.5px solid #9dffa6;
+  background: rgb(125 255 138 / 0.12);
+  pointer-events: none;
+}
+
+#box[hidden],
+#hold-ring[hidden] {
+  display: none;
+}
+
+#hold-ring {
+  --p: 0;
+  position: fixed;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  pointer-events: none;
+}
+
+#hold-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+#hold-ring circle {
+  fill: none;
+  stroke-width: 5;
+}
+
+#hold-ring .track {
+  stroke: rgb(0 0 0 / 0.35);
+}
+
+#hold-ring .fill {
+  stroke: #fff;
+  stroke-dasharray: calc(var(--p) * 100) 100;
+  stroke-linecap: round;
+}
+
+/* ---- overlays ---- */
+
+.overlay {
   position: fixed;
   inset: 0;
   display: grid;
@@ -135,12 +293,12 @@ button:active:not(:disabled) {
   background: rgb(0 0 0 / 0.55);
 }
 
-#results[hidden] {
+.overlay[hidden] {
   display: none;
 }
 
-#results .sheet {
-  width: min(900px, calc(100vw - 48px));
+.sheet {
+  width: min(760px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
@@ -148,11 +306,41 @@ button:active:not(:disabled) {
   padding: 16px;
   border-radius: 14px;
   background: #23281f;
+  overflow: auto;
 }
 
-#results h2 {
+.sheet.narrow {
+  width: min(420px, calc(100vw - 48px));
+}
+
+.sheet h2 {
   margin: 0;
   font-size: 20px;
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  text-align: center;
+}
+
+.note {
+  margin: 0;
+  opacity: 0.8;
+  text-align: center;
+}
+
+#controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#results .sheet {
+  width: min(900px, calc(100vw - 48px));
+  overflow: hidden;
 }
 
 #results pre {
@@ -166,19 +354,54 @@ button:active:not(:disabled) {
   touch-action: pan-y;
 }
 
-#title {
+.help-text {
+  overflow: auto;
+  touch-action: pan-y;
+}
+
+.help-text table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.help-text th,
+.help-text td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgb(232 236 223 / 0.12);
+  text-align: left;
+  vertical-align: top;
+}
+
+.help-text th {
+  width: 45%;
+  font-weight: 600;
+}
+
+.help-text p {
+  line-height: 1.45;
+}
+
+#portrait {
   position: fixed;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  right: max(16px, env(safe-area-inset-right));
-  margin: 0;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: #1c1f1a;
   font-size: 22px;
-  letter-spacing: 0.04em;
-  color: var(--accent);
-  pointer-events: none;
+  text-align: center;
+  padding: 24px;
+  z-index: 10;
+}
+
+@media (orientation: portrait) {
+  #portrait {
+    display: grid;
+  }
 }
 
 #toast {
   position: fixed;
+  z-index: 5;
   top: 12px;
   left: 50%;
   translate: -50% -60px;

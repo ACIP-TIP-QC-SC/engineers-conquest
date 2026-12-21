@@ -103,6 +103,9 @@ export class BattleScene {
   private readonly barFills: THREE.InstancedMesh;
   private readonly markers: THREE.InstancedMesh;
   private markerList: Marker[] = [];
+  /** Stops waiting in Queue moves, shown until sent. Tiles. */
+  private queueSpots: { x: number; z: number }[] = [];
+  private readonly queueColour = new THREE.Color(MARKER_COLOURS.guard);
   private readonly billboard = new THREE.Quaternion();
   private readonly pos = new THREE.Vector3();
   private readonly scl = new THREE.Vector3();
@@ -314,6 +317,11 @@ export class BattleScene {
     return this.drawnCount;
   }
 
+  /** Stops waiting to be sent by Queue moves (tiles). */
+  setQueue(spots: { x: number; z: number }[]): void {
+    this.queueSpots = spots;
+  }
+
   /** Shows a short-lived marker on the ground where an order was given. */
   addMarker(x: number, z: number, kind: MarkerKind, now: number): void {
     if (this.markerList.length >= MAX_MARKERS) this.markerList.shift();
@@ -381,6 +389,7 @@ export class BattleScene {
     this.blastList = [];
     this.lastFire.fill(-1e9);
     this.markerList = [];
+    this.queueSpots = [];
     this.selected.fill(0);
     this.drawFlags.fill(0);
   }
@@ -420,6 +429,14 @@ export class BattleScene {
       mc[k * 3] = m.colour.r * fade;
       mc[k * 3 + 1] = m.colour.g * fade;
       mc[k * 3 + 2] = m.colour.b * fade;
+      k++;
+    }
+    for (const q of this.queueSpots) {
+      if (k >= MAX_MARKERS) break;
+      this.tmp.makeScale(1, 1, 1).setPosition(q.x, 0, q.z).toArray(mm, k * 16);
+      mc[k * 3] = this.queueColour.r;
+      mc[k * 3 + 1] = this.queueColour.g;
+      mc[k * 3 + 2] = this.queueColour.b;
       k++;
     }
     this.markers.count = k;
@@ -494,7 +511,8 @@ export class BattleScene {
 function overlay(colour: number, opacity = 1): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({
     color: colour,
-    transparent: opacity < 1,
+    // Transparent so these draw after the opaque tanks, in renderOrder.
+    transparent: true,
     opacity,
     depthWrite: false,
     side: THREE.DoubleSide,

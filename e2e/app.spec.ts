@@ -7,6 +7,10 @@ test('opens, runs the rules and draws', async ({ page }) => {
   await expect(page.locator('#game')).toBeVisible();
   // The rules worker is ticking.
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);
+  // The measurement panel is in the Menu during play.
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Stress panel' }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.locator('#hud')).toContainText('100 tanks');
   await expect(page.locator('#hud')).toContainText('fps');
   expect(errors).toEqual([]);
@@ -20,7 +24,7 @@ test('works with no network after the first visit', async ({ page, context, brow
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator('#title')).toHaveText("Engineer's Conquest");
+  await expect(page).toHaveTitle("Engineer's Conquest");
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);
 });
 

@@ -1,29 +1,45 @@
 import { expect, test } from '@playwright/test';
 
-const tick = async (page: import('@playwright/test').Page): Promise<number> =>
-  Number(await page.locator('body').getAttribute('data-tick'));
+type Page = import('@playwright/test').Page;
+
+const tick = async (page: Page): Promise<number> => Number(await page.locator('body').getAttribute('data-tick'));
+
+/** The stress test controls live in the Menu. */
+async function openMenu(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await expect(page.locator('#menu')).toBeVisible();
+}
+
+async function showPanel(page: Page): Promise<void> {
+  await openMenu(page);
+  if ((await page.locator('#hud-btn').getAttribute('aria-pressed')) !== 'true') await page.locator('#hud-btn').click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+}
 
 test('tank count, resolution and shadow buttons work', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
+  await showPanel(page);
   await expect(page.locator('#hud')).toContainText('300 tanks');
 
+  await openMenu(page);
   await page.getByRole('button', { name: '500', exact: true }).click();
-  await expect(page.locator('#hud')).toContainText('500 tanks', { timeout: 5_000 });
   await expect(page.getByRole('button', { name: '500', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('button', { name: '1.5', exact: true }).click();
   await expect(page.getByRole('button', { name: '1.5', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Off', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(page.locator('#hud')).toContainText('500 tanks', { timeout: 5_000 });
   await expect(page.locator('#hud')).toContainText('draws');
 
-  // Settings are remembered for the next launch.
+  // Settings, including the panel, are remembered for the next launch.
   await page.reload();
   await expect(page.locator('#hud')).toContainText('500 tanks', { timeout: 10_000 });
-  await expect(page.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-shadows="off"]')).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
 
@@ -32,9 +48,13 @@ test('a short test run records windows and reports every check', async ({ page, 
   await page.goto('./?testMinutes=0.1&units=100');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
 
+  await openMenu(page);
   await page.getByRole('button', { name: /Start .* test/ }).click();
   await expect(page.locator('body')).toHaveAttribute('data-run-status', 'running');
-  await expect(page.getByRole('button', { name: '200', exact: true })).toBeDisabled();
+  // The test runs with the computer playing both sides, menus closed.
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'stress');
+  await expect(page.locator('#menu')).toBeHidden();
+  await expect(page.locator('[data-units="200"]')).toBeDisabled();
   await expect(page.locator('#hud')).toContainText('TEST RUNNING');
 
   // 6 seconds of play, then the repeat check.
@@ -57,6 +77,7 @@ test('a short test run records windows and reports every check', async ({ page, 
   }
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('#results')).toBeHidden();
+  await openMenu(page);
   await page.getByRole('button', { name: 'Last results' }).click();
   await expect(page.locator('#results')).toBeVisible();
 });
@@ -64,6 +85,7 @@ test('a short test run records windows and reports every check', async ({ page, 
 test('a run cut short by a reload is reported as interrupted', async ({ page }) => {
   await page.goto('./?testMinutes=1&units=100');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
+  await openMenu(page);
   await page.getByRole('button', { name: /Start .* test/ }).click();
   await expect(page.locator('#hud')).toContainText('TEST RUNNING', { timeout: 5_000 });
   await page.reload();
@@ -76,6 +98,7 @@ test('a run cut short by a reload is reported as interrupted', async ({ page }) 
 test('repeat check gives the same checksum twice', async ({ page }) => {
   await page.goto('./?units=100');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
+  await openMenu(page);
   await page.getByRole('button', { name: 'Repeat check' }).click();
   await expect(page.locator('body')).toHaveAttribute('data-repeat', 'pass', { timeout: 20_000 });
   await expect(page.locator('#toast')).toContainText('Repeat check passed');

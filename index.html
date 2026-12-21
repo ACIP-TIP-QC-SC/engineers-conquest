@@ -16,39 +16,143 @@
   </head>
   <body>
     <canvas id="game" aria-label="Battlefield"></canvas>
-    <div id="hud" role="status">Loading…</div>
-    <section id="controls" aria-label="Stress test controls">
-      <div class="group">
-        <span class="label">Tanks</span>
-        <div class="row">
-          <button type="button" data-units="100">100</button>
-          <button type="button" data-units="200">200</button>
-          <button type="button" data-units="300">300</button>
-          <button type="button" data-units="400">400</button>
-          <button type="button" data-units="500">500</button>
-        </div>
-      </div>
-      <div class="group">
-        <span class="label">Resolution</span>
-        <div class="row">
-          <button type="button" data-scale="1.5">1.5</button>
-          <button type="button" data-scale="2">2</button>
-        </div>
-      </div>
-      <div class="group">
-        <span class="label">Shadows</span>
-        <div class="row">
-          <button type="button" data-shadows="on">On</button>
-          <button type="button" data-shadows="off">Off</button>
-        </div>
-      </div>
-      <button type="button" id="run-btn" class="wide primary">Start test</button>
-      <div class="row">
-        <button type="button" id="repeat-btn" class="half">Repeat check</button>
-        <button type="button" id="last-btn" class="half">Last results</button>
-      </div>
+    <div id="box" hidden></div>
+    <div id="hold-ring" aria-hidden="true" hidden>
+      <svg viewBox="0 0 48 48">
+        <circle class="track" cx="24" cy="24" r="19" />
+        <circle class="fill" cx="24" cy="24" r="19" pathLength="100" />
+      </svg>
+    </div>
+    <div id="hud" role="status" hidden>Loading…</div>
+
+    <nav id="side" aria-label="Game buttons">
+      <button type="button" id="main-menu-btn">Main<br />menu</button>
+      <button type="button" id="menu-btn">Menu</button>
+      <button type="button" id="view-btn">View<br /><span id="view-label">wide</span></button>
+      <button type="button" id="help-btn">Help</button>
+      <button type="button" id="groups-btn" aria-pressed="false">Groups</button>
+      <button type="button" id="production-btn" disabled>Produc&shy;tion</button>
+      <button type="button" id="commands-btn" aria-pressed="true">Com&shy;mands</button>
+    </nav>
+
+    <div id="groups" aria-label="Unit groups" hidden>
+      <button type="button" data-group="0">1</button>
+      <button type="button" data-group="1">2</button>
+      <button type="button" data-group="2">3</button>
+      <button type="button" data-group="3">4</button>
+      <button type="button" data-group="4">5</button>
+      <button type="button" data-group="5">6</button>
+      <button type="button" data-group="6">7</button>
+      <button type="button" data-group="7">8</button>
+      <button type="button" data-group="8">9</button>
+    </div>
+
+    <div id="selection-info" aria-live="polite"></div>
+
+    <section id="commands" aria-label="Commands">
+      <button type="button" data-cmd="ability" disabled>Ability</button>
+      <button type="button" data-cmd="guard">Guard</button>
+      <button type="button" data-cmd="stop">Stop</button>
+      <button type="button" data-cmd="scatter">Scatter</button>
+      <button type="button" data-cmd="forceFire">Force fire</button>
+      <button type="button" data-cmd="forceMove">Force move</button>
+      <button type="button" data-cmd="attackMove">Attack move</button>
+      <button type="button" data-cmd="moveGuard">Move &amp; guard</button>
+      <button type="button" data-cmd="queue">Queue moves</button>
+      <button type="button" data-cmd="sameType">Same type</button>
+      <button type="button" data-cmd="allOnScreen">All on screen</button>
+      <button type="button" data-cmd="nextUnit">Next unit</button>
+      <button type="button" data-cmd="home">Home</button>
+      <button type="button" data-cmd="lastAlert">Last alert</button>
     </section>
-    <div id="results" hidden>
+
+    <div id="main-menu" class="overlay" hidden>
+      <div class="sheet narrow" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+        <h1 id="main-menu-title" class="title">Engineer's Conquest</h1>
+        <p class="note">Phase 2 test: camera and controls. You command the orange tanks.</p>
+        <button type="button" id="mm-resume" class="primary">Resume</button>
+        <button type="button" id="mm-new">New battle</button>
+      </div>
+    </div>
+
+    <div id="menu" class="overlay" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+        <h2 id="menu-title">Paused</h2>
+        <div class="row">
+          <button type="button" id="resume-btn" class="primary">Resume</button>
+          <button type="button" id="restart-btn">Restart battle</button>
+        </div>
+        <div class="group">
+          <span class="label">Settings</span>
+          <div class="row">
+            <button type="button" id="fps-btn" aria-pressed="false">30 fps battery saver</button>
+            <button type="button" id="hud-btn" aria-pressed="false">Stress panel</button>
+          </div>
+        </div>
+        <section id="controls" aria-label="Stress test controls">
+          <div class="group">
+            <span class="label">Tanks (restarts the battle)</span>
+            <div class="row">
+              <button type="button" data-units="100">100</button>
+              <button type="button" data-units="200">200</button>
+              <button type="button" data-units="300">300</button>
+              <button type="button" data-units="400">400</button>
+              <button type="button" data-units="500">500</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="group">
+              <span class="label">Resolution</span>
+              <div class="row">
+                <button type="button" data-scale="1.5">1.5</button>
+                <button type="button" data-scale="2">2</button>
+              </div>
+            </div>
+            <div class="group">
+              <span class="label">Shadows</span>
+              <div class="row">
+                <button type="button" data-shadows="on">On</button>
+                <button type="button" data-shadows="off">Off</button>
+              </div>
+            </div>
+          </div>
+          <div class="group">
+            <span class="label">Stress test (computer plays both sides)</span>
+            <button type="button" id="run-btn" class="wide">Start test</button>
+            <div class="row">
+              <button type="button" id="repeat-btn" class="half">Repeat check</button>
+              <button type="button" id="last-btn" class="half">Last results</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="help" class="overlay" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <h2 id="help-title">Controls</h2>
+        <div class="help-text">
+          <table>
+            <tr><th>Select a tank</th><td>Tap it</td></tr>
+            <tr><th>Select a group</th><td>Drag one finger to draw a box</td></tr>
+            <tr><th>Select all of one type on screen</th><td>Double-tap a tank</td></tr>
+            <tr><th>Move</th><td>Tap the ground</td></tr>
+            <tr><th>Attack</th><td>Tap an enemy (blue)</td></tr>
+            <tr><th>Deselect, or cancel a waiting command</th><td>Hold one finger still until the ring fills</td></tr>
+            <tr><th>Take one tank out of the selection</th><td>Hold one finger, then tap the tank with a second</td></tr>
+            <tr><th>Move the map</th><td>Drag two or three fingers</td></tr>
+            <tr><th>Zoom</th><td>Pinch or spread two fingers, or tap View</td></tr>
+            <tr><th>Save a group</th><td>Groups, then hold a number until its ring fills</td></tr>
+            <tr><th>Select a group / jump to it</th><td>Tap its number / tap it twice</td></tr>
+            <tr><th>Mouse</th><td>Left button selects and orders, right button cancels, wheel zooms</td></tr>
+          </table>
+          <p>Commands: select tanks first. Force fire, Force move, Attack move and Move &amp; guard apply to your next tap; tap a lit button to switch it off. Queue moves: each tap adds a stop; tap the first stop again to patrol, or tap Queue moves to send. Same type and All on screen: tap twice for the whole map.</p>
+        </div>
+        <button type="button" id="help-close" class="primary">Close</button>
+      </div>
+    </div>
+
+    <div id="results" class="overlay" hidden>
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="results-title">
         <h2 id="results-title">Results</h2>
         <pre id="results-text"></pre>
@@ -58,8 +162,11 @@
         </div>
       </div>
     </div>
+
+    <div id="portrait" role="alert">
+      <p>Turn your iPad sideways to play.</p>
+    </div>
     <div id="toast" role="status"></div>
-    <h1 id="title">Engineer's Conquest</h1>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
