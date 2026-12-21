@@ -68,6 +68,23 @@ function saveSettings(): void {
   }
 }
 
+// ---- screen ----------------------------------------------------------------
+
+/** True when opened from the Home Screen icon rather than a Safari tab. */
+const homeScreen =
+  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+  matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+if (homeScreen) document.documentElement.classList.add('home-screen');
+
+/** Viewport and screen sizes, so a report shows whether the game fills the screen. */
+function describeScreen(): string {
+  const where = homeScreen ? 'Home Screen app' : 'browser tab';
+  return (
+    `view ${window.innerWidth}x${window.innerHeight}, screen ${screen.width}x${screen.height} ` +
+    `at ${window.devicePixelRatio}x, ${where}`
+  );
+}
+
 // ---- scene and rules worker ---------------------------------------------
 
 const scene = new BattleScene(canvas);
@@ -188,7 +205,7 @@ runBtn.addEventListener('click', () => {
       units: settings.units,
       scale: settings.scale,
       shadows: settings.shadows,
-      screen: `${window.innerWidth}x${window.innerHeight} at ${window.devicePixelRatio}x`,
+      screen: describeScreen(),
       userAgent: navigator.userAgent,
       version: __APP_VERSION__,
     },

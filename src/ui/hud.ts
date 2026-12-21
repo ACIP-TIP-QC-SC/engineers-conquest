@@ -27,6 +27,7 @@ export class Hud {
       `memory: JS ${heap} · graphics ~${sample.gpuEstimateMB.toFixed(0)} MB`,
       `${this.units} tanks · ${this.shells} shells · tick ${this.tick}`,
       `checksum ${this.checksum.toString(16).padStart(8, '0')} · ${online} · v${__APP_VERSION__}`,
+      `view ${window.innerWidth}x${window.innerHeight} of screen ${screen.width}x${screen.height}`,
     ];
     if (this.testLine) lines.push(this.testLine);
     this.el.innerHTML = lines.join('\n');

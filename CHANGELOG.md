@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Home Screen app fills the whole screen on iPadOS 26 and later, which opens these
+  apps about one status bar short and left a dark strip at the bottom.
+- The panel and the test report show the view and screen sizes, and whether the game
+  runs as a Home Screen app or in a browser tab.
+
 ## 0.2.0: Phase 1 stress test
 
 - Two teams of simple tanks (box hull, turret, barrel) in squads of ten. They drive

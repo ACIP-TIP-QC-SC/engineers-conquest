@@ -21,6 +21,22 @@ body {
   overscroll-behavior: none;
 }
 
+/*
+ * iPadOS 26 and later start a Home Screen app with a viewport about one status bar
+ * shorter than the screen, which leaves a dark strip at the bottom. A page at least
+ * screen-tall makes iPadOS give it the full height. The min() cap stops the page
+ * scrolling when there is no top inset.
+ */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+  }
+}
+
+html.home-screen {
+  min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+}
+
 #game {
   position: fixed;
   top: 0;
