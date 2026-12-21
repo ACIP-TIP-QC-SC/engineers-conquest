@@ -258,6 +258,18 @@ test('on the Home Screen a black strip sits under the status bar and touches sti
   await expect.poll(() => ec(page, (e) => e.selection())).toEqual([t.u]);
 });
 
+test('a message leaves nothing behind in the top strip once it goes', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => document.documentElement.classList.add('home-screen'));
+  const toast = page.locator('#toast');
+  await expect(toast).toBeHidden();
+  await page.getByRole('button', { name: 'Stop' }).click(); // nothing selected: "Select units first"
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveText('Select units first');
+  await expect(toast).toBeHidden({ timeout: 5000 });
+  expect(await toast.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+});
+
 test('hold one finger and tap a selected tank with a second: only that tank leaves', async ({ page }) => {
   await ready(page);
   await finger(page, 'down', 1, 120, 60);

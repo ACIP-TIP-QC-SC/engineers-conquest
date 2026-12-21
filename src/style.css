@@ -425,16 +425,28 @@ button:active:not(:disabled) {
   z-index: 5;
   top: calc(var(--top-strip) + 12px);
   left: 50%;
+  /* Hidden: slid up, see-through and invisible, so no part rests in the top strip. */
   translate: -50% -60px;
+  opacity: 0;
+  visibility: hidden;
   padding: 8px 14px;
   border-radius: 8px;
   background: var(--panel);
-  transition: translate 0.25s ease-out;
+  transition:
+    translate 0.25s ease-out,
+    opacity 0.25s ease-out,
+    visibility 0s linear 0.25s;
   pointer-events: none;
 }
 
 #toast.show {
   translate: -50% 0;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    translate 0.25s ease-out,
+    opacity 0.25s ease-out,
+    visibility 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {

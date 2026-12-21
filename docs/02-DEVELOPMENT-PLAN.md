@@ -30,7 +30,7 @@ Four factions, each built on an engineering discipline, fight over Scrap:
 
 Version 1 is one player against one computer opponent at four difficulty levels, on three maps, with the approved faction design built in playable stages. It is single-player only. Anyone with the link can install and play it.
 
-Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21. Phase 2 (camera and controls) was approved and built on 2026-12-21 (v0.3.0) and is waiting for your 10-minute iPad test.
+Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21. Phase 2 (camera and controls) was built on 2026-12-21 (v0.3.0), fixed after your iPad tests (v0.3.1 to v0.3.4) and approved on 2026-12-21. Phase 3 (base and economy) is next.
 
 ## What is needed from you
 
@@ -390,7 +390,7 @@ flowchart TD
     P0["Phase 0: Setup (passed)"] --> P1["Phase 1: Stress test (passed)"]
     P1 --> G{"300 tanks at 37.5 fps<br/>in the last minute?"}
     G -- "no: simplify, retest" --> P1
-    G -- yes --> P2["Phase 2: Camera and controls"]
+    G -- yes --> P2["Phase 2: Camera and controls (passed)"]
     P2 --> P3["Phase 3: Base and economy"]
     P3 --> P4["Phase 4: Combat, in four build stages"]
     P4 --> P5["Phase 5: Computer opponent"]
@@ -405,7 +405,7 @@ If simplifying still leaves the stress test under the pass rate, we lower the ba
 | --- | --- | --- | --- |
 | 0. Setup (passed 2026-12-21) | Godot removed; web app, fixed-point rules worker, automatic tests, GitHub Pages, offline install | Install the app from the link | Opens in Airplane Mode. Result: passed, 60 fps with 300 boxes |
 | 1. Stress test (passed 2026-12-21) | 300 simple tanks (box hull, turret, barrel) driving, avoiding each other and firing; angle table and lint rule; fps, memory and heat panel | Run it for 15 minutes with your usual apps open | 37.5 fps or better in the last minute, rules under 24 ms, memory under 400 MB, same seed gives the same result, no crash. Result: passed, 60 fps in every minute, rules 6 ms at most, no slowdown, no crash, same checksum as on the build computer |
-| 2. Camera and controls | Map, camera, pinch zoom, gestures, side buttons, selecting and moving the test tanks, unit groups, 30 fps battery-saver setting | Play with the controls for 10 minutes | No accidental orders, pinch and scroll never fight, and every gesture rule has an automatic test |
+| 2. Camera and controls (passed 2026-12-21) | Map, camera, pinch zoom, gestures, side buttons, selecting and moving the test tanks, unit groups, 30 fps battery-saver setting | Play with the controls for 10 minutes | No accidental orders, pinch and scroll never fight, and every gesture rule has an automatic test |
 | 3. Base and economy | Scrap, salvage fields, harvesters, refineries, power, builders, construction, build radius, three tiers, saving; Civil and Mechanical buildings first | Build a full base from nothing | You reach Tier 3 without help, power shortages behave as designed, and a save reloads |
 | 4. Combat | Units, damage table, crushing, veterancy, fog, garrisons, transports, abilities, command bar, Capstones, in the four build stages below | Fight set battles and try every command at each stage | Every unit has a job and a counter, every command works by touch, and the stress test still passes with faction effects |
 | 5. Computer opponent | Building, scouting, harvesting, attack squads, Capstone use, Easy, Moderate, Hard and Expert, for each faction, on all three maps | Play five full matches | It plays every faction, finishes a match alone and beats a passive player |
@@ -497,9 +497,10 @@ The biggest risk is scope, not the iPad.
 - [ ] You: confirm the dark strip is gone (the panel should show a view height of 820)
 - [x] You: approve Phase 1 (2026-12-21)
 - [x] Claude: plan Phase 2 (camera and controls) for your approval (approved 2026-12-21)
-- [x] Claude: build and publish Phase 2 (v0.3.0); fixes from your iPad tests in v0.3.1 and v0.3.2 (formation moves, deeper top strip)
-- [ ] You: play with the controls on the iPad for 10 minutes, using the checklist in the hand-off
-- [ ] You: approve Phase 2, then Claude plans Phase 3 (base and economy)
+- [x] Claude: build and publish Phase 2 (v0.3.0); fixes from your iPad tests in v0.3.1 to v0.3.4 (formation moves, deeper top strip, 60-unit selection limit, messages clear the strip)
+- [x] You: play with the controls on the iPad for 10 minutes, using the checklist in the hand-off
+- [x] You: approve Phase 2 (2026-12-21)
+- [ ] Claude: plan Phase 3 (base and economy) for your approval
 
 ## Appendix A: faction design (approved)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4: messages clear the top strip
+
+- Messages such as "Your units are under attack" fade out and disappear completely.
+  Before, the deeper strip meant a hidden message still showed half inside it.
+
 ## 0.3.3: 60-unit selection limit
 
 - At most 60 units can be selected at once. When a box, Same type, All on screen or

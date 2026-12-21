@@ -1,17 +1,17 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 3 · Last updated: 2026-12-21 (Phase 2, camera and controls, published as v0.3.0; the owner's first iPad test found five issues, fixed in v0.3.1; the re-test asked for formation moves and a deeper strip, in v0.3.2, plus a 60-unit selection limit in v0.3.3; waiting for a re-test). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
+Hand-off 3 · Last updated: 2026-12-21 (Phase 2, camera and controls, approved by the owner on 2026-12-21 after fixes in v0.3.1 to v0.3.4; next: plan Phase 3, base and economy). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
-| Current phase | **Phase 2 (camera and controls)**: v0.3.0 tested on the iPad on 2026-12-21. Steps 1 to 6, 12 and 13 passed; Scatter, queued moves with large groups, group membership after respawn and hold-tap needed fixes, fixed in v0.3.1. The v0.3.1 re-test passed Scatter, respawn groups and hold-tap; big-group queued moves still bunched into a line, so v0.3.2 moves groups in formation, and the top strip is 1.5 times deeper. At the owner's request v0.3.3 limits a selection to 60 units (`MAX_SELECTION` in `src/ui/controls.ts`; the nearest 60 to the middle are kept) |
-| Next task | The owner re-tests step 8 (queued moves with a big group) the top strip and the 60-unit selection limit on v0.3.3. After approval: **plan Phase 3 (base and economy)** and wait for approval |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.3.3) |
+| Current phase | **Phase 2 (camera and controls): passed and approved on 2026-12-21** (v0.3.4). The iPad tests led to fixes in v0.3.1 (Scatter, big-group routes, respawned group members, hold-tap, top strip), v0.3.2 (formation moves, deeper strip), v0.3.3 (60-unit selection limit, `MAX_SELECTION` in `src/ui/controls.ts`) and v0.3.4 (messages hide fully instead of resting in the strip) |
+| Next task | **Plan Phase 3 (base and economy)** and wait for the owner's approval, then build it |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.3.4) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The Phase 2 test results; confirm the dark strip under the Home indicator is gone (Menu > Stress panel shows view height 820) |
+| Waiting on the owner | Approval of the Phase 3 plan; confirm the dark strip under the Home indicator is gone (Menu > Stress panel shows view height 820) |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -92,7 +92,7 @@ None. Every question in the plan was answered on 2026-12-21.
 
 ## What is in the repository now
 
-Built in Phases 0 to 2, on `main` (v0.3.3):
+Built in Phases 0 to 2, on `main` (v0.3.4):
 
 | Part | What it does |
 | --- | --- |
@@ -109,7 +109,7 @@ Built in Phases 0 to 2, on `main` (v0.3.3):
 | `src/ui/controls.ts` | What taps, boxes, holds, the command bar and groups mean, without the DOM |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 122 unit tests (rules, orders and replay, large-group routes, gestures, camera, controls, test run); 20 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 122 unit tests (rules, orders and replay, large-group routes, gestures, camera, controls, test run); 21 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `docs/` | This hand-off and the development plan |
 
