@@ -277,7 +277,17 @@ test('hold one finger and tap a selected tank with a second: only that tank leav
   await finger(page, 'up', 1, 1150, 740);
   const before = await ec(page, (e) => e.selection());
   expect(before.length).toBeGreaterThan(2);
-  const u = before[0]!;
+  // A selected tank with no other tank close by on screen, so the tap can only mean it.
+  const u = await page.evaluate((sel) => {
+    const ec = window.__ec;
+    const all = Array.from({ length: 400 }, (_, i) => i).filter((i) => ec.unitScreen(i) !== null);
+    return (
+      sel.find((s) => {
+        const p = ec.unitScreen(s)!;
+        return all.every((o) => o === s || Math.hypot(ec.unitScreen(o)![0] - p[0], ec.unitScreen(o)![1] - p[1]) > 40);
+      }) ?? sel[0]!
+    );
+  }, before);
   const spot = await emptySpot(page);
   await finger(page, 'down', 1, spot.x, spot.y);
   await page.waitForTimeout(700); // the ring fills; the hold waits for the lift
