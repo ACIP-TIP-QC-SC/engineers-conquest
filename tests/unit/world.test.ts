@@ -19,7 +19,7 @@ describe('game rules are repeatable', () => {
   // A fixed "golden" value: if this changes, the rules changed, and old
   // replays and saves would play out differently. Update it on purpose only.
   it('matches the recorded result', () => {
-    expect(run(20261221, 300, 900).checksum()).toMatchInlineSnapshot(`2726401802`);
+    expect(run(20261221, 300, 900).checksum()).toMatchInlineSnapshot(`4118647532`);
   });
 
   it('keeps units on the map', () => {

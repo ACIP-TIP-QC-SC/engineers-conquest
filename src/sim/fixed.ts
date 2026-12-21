@@ -1,14 +1,14 @@
 /**
- * Fixed-point math (Q16.16) for the game rules.
+ * Fixed-point math for the game rules: 1 tile = 1,024 sub-tiles (10 fraction bits).
  *
  * Rules use whole numbers only, never floating point, so the same commands
  * give exactly the same result on every device and every run. That keeps bugs
  * repeatable, makes replays possible, and leaves room for online play.
  */
 
-export type Fixed = number; // a 32-bit integer holding value * 65536
+export type Fixed = number; // a 32-bit integer holding value * 1024
 
-export const FRACTION_BITS = 16;
+export const FRACTION_BITS = 10;
 export const ONE: Fixed = 1 << FRACTION_BITS;
 export const HALF: Fixed = ONE >> 1;
 
@@ -47,8 +47,8 @@ export function div(a: Fixed, b: Fixed): Fixed {
 /** Integer square root of a fixed value (result is fixed). Deterministic, no Math.sqrt. */
 export function sqrt(a: Fixed): Fixed {
   if (a < 0) throw new RangeError('fixed-point sqrt of a negative number');
-  // sqrt(a / 2^16) * 2^16 = sqrt(a * 2^16), found with integer Newton steps.
-  const n = BigInt(a) << 16n;
+  // sqrt(a / ONE) * ONE = sqrt(a * ONE), found with integer Newton steps.
+  const n = BigInt(a) << BigInt(FRACTION_BITS);
   if (n < 2n) return Number(n);
   let x = n;
   let y = (x + 1n) >> 1n;
@@ -63,6 +63,6 @@ export function sqrt(a: Fixed): Fixed {
 export function distance(ax: Fixed, ay: Fixed, bx: Fixed, by: Fixed): Fixed {
   const dx = ax - bx;
   const dy = ay - by;
-  // Square in float64: exact while |dx|,|dy| < 2^26 (1,024 tiles), then shift down.
+  // Square in float64: exact while |dx|,|dy| < 2^26 (65,536 tiles), then scale down.
   return sqrt(Math.floor((dx * dx + dy * dy) / ONE));
 }
