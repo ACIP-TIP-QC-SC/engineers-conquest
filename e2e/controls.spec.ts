@@ -251,7 +251,7 @@ test('on the Home Screen a black strip sits under the status bar and touches sti
     window.dispatchEvent(new Event('resize'));
   });
   const top = await page.evaluate(() => document.getElementById('game')!.getBoundingClientRect().top);
-  expect(top).toBe(24);
+  expect(top).toBe(36);
   await page.waitForTimeout(200); // a frame with the new camera size
   const t = await ownTank(page);
   await tap(page, t.x, t.y);

@@ -46,6 +46,12 @@ export interface StressConfig {
     dodgeTicks: number;
     /** How far right of its route a sidestepping unit turns (4,096 a turn). */
     dodgeAngle: number;
+    /** How far a group's leader point moves each update (a little under tank speed, so units keep up). */
+    groupSpeed: number;
+    /** A member farther than this from its place holds the group up. */
+    groupLagDistance: number;
+    /** After waiting this long for stragglers, a group goes on slowly. */
+    groupWaitTicks: number;
   };
 }
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.2: formation moves for big groups
+
+- Moves and queued moves keep the group in formation. One leader point follows the
+  route and every tank keeps its own place beside it, so each tank drives its own
+  lane and members don't cross each other's paths or bunch into a line. The leader
+  slows down for stragglers and waits briefly for tanks held up in a fight on an
+  attack move. Near rock, places squeeze in toward the leader and spread out again
+  in the open. Checked with groups of 20 to 250 tanks on four routes: every group
+  finishes, so no limit on group size is needed.
+- The black strip at the top is half again as deep (36 points on the Home Screen).
+
 ## 0.3.1: fixes from the first Phase 2 iPad test
 
 - Queued moves with large groups no longer jam. Every stop now routes the whole group

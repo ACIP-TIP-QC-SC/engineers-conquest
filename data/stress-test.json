@@ -159,6 +159,9 @@
     "directSteerDistance": 10240,
     "blockedTicks": 10,
     "dodgeTicks": 15,
-    "dodgeAngle": 1024
+    "dodgeAngle": 1024,
+    "groupSpeed": 176,
+    "groupLagDistance": 2048,
+    "groupWaitTicks": 45
   }
 }

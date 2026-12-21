@@ -497,7 +497,7 @@ The biggest risk is scope, not the iPad.
 - [ ] You: confirm the dark strip is gone (the panel should show a view height of 820)
 - [x] You: approve Phase 1 (2026-12-21)
 - [x] Claude: plan Phase 2 (camera and controls) for your approval (approved 2026-12-21)
-- [x] Claude: build and publish Phase 2 (v0.3.0)
+- [x] Claude: build and publish Phase 2 (v0.3.0); fixes from your iPad tests in v0.3.1 and v0.3.2 (formation moves, deeper top strip)
 - [ ] You: play with the controls on the iPad for 10 minutes, using the checklist in the hand-off
 - [ ] You: approve Phase 2, then Claude plans Phase 3 (base and economy)
 

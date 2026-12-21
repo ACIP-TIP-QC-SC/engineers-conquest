@@ -83,6 +83,26 @@ interface Squad {
   retargetAt: number;
 }
 
+/** Units moving together in formation behind a leader point (see startGroup). */
+interface MoveGroup {
+  members: number[];
+  /** Stops as x, y pairs, on open ground. */
+  stops: number[];
+  /** The stop the leader point is heading for. */
+  index: number;
+  /** 1 to go back to the first stop after the last (patrol). */
+  loop: number;
+  /** The leader point. */
+  ax: Fixed;
+  ay: Fixed;
+  /** 1 once the leader point has reached the last stop. */
+  done: number;
+  /** How far the leader point moved this update. */
+  speed: number;
+  /** Updates spent waiting for stragglers. */
+  waited: number;
+}
+
 export class World {
   tick = 0;
   readonly rng: Rng;
@@ -131,11 +151,13 @@ export class World {
   private readonly blocked: Int32Array;
   /** Updates left of sidestepping to the right after being blocked. */
   private readonly dodge: Int32Array;
-  /** Stops as [slotX, slotY, groupX, groupY] per stop: drive to the slot, route by the group's spot. */
-  private readonly waypoints: (number[] | null)[];
-  private readonly wpIndex: Int32Array;
-  private readonly wpLoop: Uint8Array;
-  private readonly wpMode: Uint8Array;
+  /** The moving group each unit belongs to (index into moveGroups), or -1. */
+  private readonly groupOf: Int32Array;
+  /** Each unit's place in its group's formation, relative to the group's leader point. */
+  private readonly offX: Int32Array;
+  private readonly offY: Int32Array;
+  /** Groups moving together; null entries are free and reused. */
+  private readonly moveGroups: (MoveGroup | null)[] = [];
   private buildBudget = 0;
   /** Every command applied, with the update it applied at, for replays. */
   readonly commandLog: LoggedCommand[] = [];
@@ -201,10 +223,9 @@ export class World {
     this.seenY = new Int32Array(n);
     this.blocked = new Int32Array(n);
     this.dodge = new Int32Array(n);
-    this.waypoints = new Array<number[] | null>(n).fill(null);
-    this.wpIndex = new Int32Array(n);
-    this.wpLoop = new Uint8Array(n);
-    this.wpMode = new Uint8Array(n);
+    this.groupOf = new Int32Array(n).fill(-1);
+    this.offX = new Int32Array(n);
+    this.offY = new Int32Array(n);
 
     // Units alternate teams; each team's units are grouped into squads in ID order.
     const size = config.squad.size;
@@ -464,6 +485,7 @@ export class World {
 
     // 1. Push apart from neighbours, from current positions (order-independent).
     this.computeSeparation();
+    if (this.mode === 'play') this.updateGroups();
 
     // 2. Drive along the squad's flow field.
     for (let i = 0; i < this.count; i++) {
@@ -699,28 +721,7 @@ export class World {
         if (spots.length === 0) return;
         const mode = cmd.mode === MOVE_ATTACK || cmd.mode === MOVE_FORCE ? cmd.mode : 0;
         const loop = cmd.kind === CMD_WAYPOINTS && cmd.loop === 1 && spots.length >= 4 ? 1 : 0;
-        // A crowd can't all reach their exact slots: the bigger the formation, the
-        // farther from its slot a blocked unit may stop and still count as arrived.
-        let cols = 1;
-        while (cols * cols < units.length) cols++;
-        const slack = this.config.orders.stuckRadius + ((cols * this.config.orders.formationSpacing) >> 1);
-        units.forEach((u, k) => {
-          this.resetOrder(u);
-          // Each unit gets its own slot around every spot, so the group spreads out,
-          // but routes by the group's shared spot, so the whole group shares one route.
-          const pts: number[] = [];
-          for (let p = 0; p < spots.length; p += 2) {
-            const [sx, sy] = this.formationSlot(spots[p]!, spots[p + 1]!, k, units.length);
-            pts.push(sx, sy, spots[p]!, spots[p + 1]!);
-          }
-          this.waypoints[u] = pts.length > 4 ? pts : null;
-          this.wpIndex[u] = 0;
-          this.wpLoop[u] = loop;
-          this.wpMode[u] = mode;
-          this.thenGuard[u] = cmd.kind === CMD_MOVE && cmd.thenGuard === 1 ? 1 : 0;
-          this.startLeg(u, pts[0]!, pts[1]!, pts[2]!, pts[3]!, mode);
-          this.slack[u] = slack;
-        });
+        this.startGroup(units, spots, mode, loop, cmd.kind === CMD_MOVE && cmd.thenGuard === 1 ? 1 : 0);
         break;
       }
     }
@@ -736,10 +737,224 @@ export class World {
     this.stuck[i] = 0;
     this.lastDist[i] = 0;
     this.slack[i] = this.config.orders.stuckRadius;
-    this.waypoints[i] = null;
-    this.wpIndex[i] = 0;
-    this.wpLoop[i] = 0;
-    this.wpMode[i] = 0;
+    // Leaves its moving group; the group drops it at its next update.
+    this.groupOf[i] = -1;
+    this.offX[i] = 0;
+    this.offY[i] = 0;
+  }
+
+  /**
+   * Moves units as a formation. A leader point follows the route through the
+   * stops; each unit keeps its own place beside it, so every unit has its own
+   * lane, parallel to the others, and the group never funnels into one line or
+   * crosses itself. Places follow how the units already stand, so nobody has to
+   * cut across the group to reach theirs.
+   */
+  private startGroup(units: number[], stops: number[], mode: number, loop: number, thenGuard: number): void {
+    const n = units.length;
+    const gap = this.config.orders.formationSpacing;
+    // Stops keep a tank's width from rock, the same as the leader point, so it can reach them.
+    stops = [...stops];
+    for (let k = 0; k + 1 < stops.length; k += 2) [stops[k], stops[k + 1]] = this.roomy(stops[k]!, stops[k + 1]!);
+    let cols = 1;
+    while (cols * cols < n) cols++;
+    // Rows from the front (top of the map) back, then left to right in each row.
+    const byRow = [...units].sort((a, b) => this.y[a]! - this.y[b]! || a - b);
+    const rows = Math.ceil(n / cols);
+    for (let r = 0; r < rows; r++) {
+      const row = byRow.slice(r * cols, (r + 1) * cols).sort((a, b) => this.x[a]! - this.x[b]! || a - b);
+      row.forEach((u, c) => {
+        this.resetOrder(u);
+        this.offX[u] = ((2 * c - (row.length - 1)) * gap) >> 1;
+        this.offY[u] = ((2 * r - (rows - 1)) * gap) >> 1;
+      });
+    }
+    // The leader point starts in the middle of the group.
+    let cx = 0;
+    let cy = 0;
+    for (const u of units) {
+      cx += this.x[u]!;
+      cy += this.y[u]!;
+    }
+    const start = this.snapToReachable(this.clampCoord(Math.trunc(cx / n)), this.clampCoord(Math.trunc(cy / n))) ?? [
+      stops[0]!,
+      stops[1]!,
+    ];
+    let g = this.moveGroups.indexOf(null);
+    if (g < 0) g = this.moveGroups.length;
+    this.moveGroups[g] = {
+      members: [...units],
+      stops,
+      index: 0,
+      loop,
+      ax: start[0],
+      ay: start[1],
+      done: 0,
+      speed: 0,
+      waited: 0,
+    };
+    // A crowd can't all reach their exact places: the bigger the formation, the
+    // farther from its place a blocked unit may stop and still count as arrived.
+    const slack = this.config.orders.stuckRadius + ((cols * gap) >> 1);
+    const order = mode === MOVE_ATTACK ? ORDER_ATTACK_MOVE : mode === MOVE_FORCE ? ORDER_FORCE_MOVE : ORDER_MOVE;
+    for (const u of units) {
+      this.order[u] = order;
+      this.groupOf[u] = g;
+      this.thenGuard[u] = thenGuard;
+      this.slack[u] = slack;
+      if (mode === MOVE_FORCE) this.target[u] = -1;
+      this.destX[u] = this.clampCoord(start[0] + this.offX[u]!);
+      this.destY[u] = this.clampCoord(start[1] + this.offY[u]!);
+    }
+  }
+
+  /** Advances each group's leader point along its route, waiting for stragglers. */
+  private updateGroups(): void {
+    const orders = this.config.orders;
+    for (let g = 0; g < this.moveGroups.length; g++) {
+      const grp = this.moveGroups[g];
+      if (!grp) continue;
+      grp.members = grp.members.filter((u) => this.alive[u] && this.groupOf[u] === g);
+      if (grp.members.length === 0) {
+        this.moveGroups[g] = null;
+        continue;
+      }
+      grp.speed = 0;
+      if (grp.done) continue;
+      // Members fighting on an attack move, or far from their place, hold the group up.
+      let behind = 0;
+      for (const u of grp.members) {
+        const [tx, ty] = this.placeOf(u, grp);
+        if (
+          (this.order[u] === ORDER_ATTACK_MOVE && this.target[u]! >= 0) ||
+          F.distance(this.x[u]!, this.y[u]!, tx, ty) > orders.groupLagDistance
+        ) {
+          behind++;
+        }
+      }
+      let speed = orders.groupSpeed;
+      if (behind * 4 > grp.members.length) speed = 0;
+      else if (behind * 8 > grp.members.length) speed >>= 1;
+      // Never wait forever for a unit that is stuck: after a while, go on slowly.
+      if (speed === 0) {
+        grp.waited++;
+        if (grp.waited > orders.groupWaitTicks) speed = orders.groupSpeed >> 2;
+      } else {
+        grp.waited = 0;
+      }
+      if (speed === 0) continue;
+
+      const sx = grp.stops[grp.index * 2]!;
+      const sy = grp.stops[grp.index * 2 + 1]!;
+      const d = F.distance(grp.ax, grp.ay, sx, sy);
+      if (d <= Math.max(speed, orders.arriveRadius)) {
+        grp.ax = sx;
+        grp.ay = sy;
+        if ((grp.index + 1) * 2 < grp.stops.length) grp.index++;
+        else if (grp.loop) grp.index = 0;
+        else grp.done = 1;
+        grp.speed = speed;
+        continue;
+      }
+      let tx = sx;
+      let ty = sy;
+      if (!this.clearLine(grp.ax, grp.ay, sx, sy)) {
+        const field = this.fieldFor(this.map.cellAt(sx, sy));
+        if (!field) continue; // wait a moment for the route
+        const cell = this.map.cellAt(grp.ax, grp.ay);
+        const dir = field.dir[cell]!;
+        if (dir !== DIR_GOAL && dir !== DIR_NONE) {
+          const size = this.map.size;
+          const cx = cell % size;
+          const cy = (cell - cx) / size;
+          tx = (cx + DIR_X[dir]!) * F.ONE + F.HALF;
+          ty = (cy + DIR_Y[dir]!) * F.ONE + F.HALF;
+        }
+      }
+      const dx = tx - grp.ax;
+      const dy = ty - grp.ay;
+      const len = F.distance(0, 0, dx, dy);
+      if (len > 0) {
+        const step = Math.min(speed, len);
+        // The leader point keeps a tank's width from rock, so places beside it fit tanks.
+        [grp.ax, grp.ay] = this.roomy(grp.ax + Math.trunc((dx * step) / len), grp.ay + Math.trunc((dy * step) / len));
+      }
+      grp.speed = speed;
+    }
+  }
+
+  /**
+   * A unit's place in its group right now: beside the leader point, kept on the
+   * map. A place inside rock is pulled in toward the leader point, half a tile at
+   * a time, until it is on open ground: the formation squeezes past rock and
+   * spreads out again after it, keeping each unit's lane.
+   */
+  private placeOf(u: number, grp: MoveGroup): [Fixed, Fixed] {
+    const ox = this.offX[u]!;
+    const oy = this.offY[u]!;
+    const len = Math.abs(ox) + Math.abs(oy);
+    const steps = Math.max(1, Math.ceil(len / F.HALF));
+    for (let k = steps; k > 0; k--) {
+      const x = this.clampCoord(grp.ax + Math.trunc((ox * k) / steps));
+      const y = this.clampCoord(grp.ay + Math.trunc((oy * k) / steps));
+      if (this.map.reachable[this.map.cellAt(x, y)]) return this.roomy(x, y);
+    }
+    return [grp.ax, grp.ay];
+  }
+
+  /** The spot moved away from rock faces so a tank fits there (unchanged if that lands in rock). */
+  private roomy(x: Fixed, y: Fixed): [Fixed, Fixed] {
+    this.resolveRocks(x, y, this.config.tank.radius + (F.ONE >> 3));
+    return this.map.reachable[this.map.cellAt(this.outX, this.outY)] ? [this.outX, this.outY] : [x, y];
+  }
+
+  /** Drives a group member toward its place; returns its speed. */
+  private steerMember(i: number, grp: MoveGroup): number {
+    const orders = this.config.orders;
+    const x = this.x[i]!;
+    const y = this.y[i]!;
+    const [tx, ty] = this.placeOf(i, grp);
+    this.destX[i] = tx;
+    this.destY[i] = ty;
+    const d = F.distance(x, y, tx, ty);
+    if (grp.done) {
+      if (d <= orders.arriveRadius) {
+        this.finishMove(i);
+        return 0;
+      }
+      // Inside the slack, a unit that stops getting closer has arrived as near as the crowd allows.
+      if (d <= this.slack[i]!) {
+        this.stuck[i] = d >= this.lastDist[i]! - 8 ? this.stuck[i]! + 1 : 0;
+        if (this.stuck[i]! > orders.stuckTicks) {
+          this.finishMove(i);
+          return 0;
+        }
+      } else {
+        this.stuck[i] = 0;
+      }
+      this.lastDist[i] = d;
+    }
+    // Straight to its place when no rock is in the way; otherwise along the group's
+    // route, or, once the group has stopped, along a route to its own place.
+    const routeCell = grp.done
+      ? this.map.cellAt(tx, ty)
+      : this.map.cellAt(grp.stops[grp.index * 2]!, grp.stops[grp.index * 2 + 1]!);
+    const speed = this.driveToward(i, tx, ty, routeCell, true);
+    // Keep pace with the leader point instead of overshooting the place.
+    return Math.min(speed, Math.max(grp.speed, d >> 2));
+  }
+
+  /** A group member has reached its place at the last stop. */
+  private finishMove(i: number): void {
+    const x = this.destX[i]!;
+    const y = this.destY[i]!;
+    const guard = this.thenGuard[i]!;
+    this.resetOrder(i);
+    if (guard) {
+      this.order[i] = ORDER_GUARD;
+      this.anchorX[i] = x;
+      this.anchorY[i] = y;
+    }
   }
 
   /** Starts driving to (px, py), routing by the group's shared spot (gx, gy). */
@@ -753,18 +968,8 @@ export class World {
     if (mode === MOVE_FORCE) this.target[i] = -1;
   }
 
+  /** A unit on a single leg of its own (such as Scatter) has arrived. */
   private onArrive(i: number): void {
-    const pts = this.waypoints[i];
-    if (pts) {
-      let next = this.wpIndex[i]! + 1;
-      if (next * 4 >= pts.length && this.wpLoop[i]) next = 0;
-      if (next * 4 < pts.length) {
-        this.wpIndex[i] = next;
-        const o = next * 4;
-        this.startLeg(i, pts[o]!, pts[o + 1]!, pts[o + 2]!, pts[o + 3]!, this.wpMode[i]!);
-        return;
-      }
-    }
     if (this.thenGuard[i]) {
       const gx = this.destX[i]!;
       const gy = this.destY[i]!;
@@ -775,19 +980,6 @@ export class World {
       return;
     }
     this.resetOrder(i);
-  }
-
-  /** Slot k of n in a square grid centred on (x, y), kept on open ground. */
-  private formationSlot(x: Fixed, y: Fixed, k: number, n: number): [Fixed, Fixed] {
-    let cols = 1;
-    while (cols * cols < n) cols++;
-    const rows = Math.ceil(n / cols);
-    const c = k % cols;
-    const r = Math.floor(k / cols);
-    const gap = this.config.orders.formationSpacing;
-    const sx = this.clampCoord(x + (((2 * c - (cols - 1)) * gap) >> 1));
-    const sy = this.clampCoord(y + (((2 * r - (rows - 1)) * gap) >> 1));
-    return this.map.reachable[this.map.cellAt(sx, sy)] ? [sx, sy] : [x, y];
   }
 
   /** Keeps a position on the map, a tank's radius from the edge. */
@@ -953,6 +1145,8 @@ export class World {
       case ORDER_ATTACK_MOVE:
       case ORDER_FORCE_MOVE: {
         if (o === ORDER_ATTACK_MOVE && this.target[i]! >= 0) return 0; // stop and fight
+        const grp = this.groupOf[i]! >= 0 ? this.moveGroups[this.groupOf[i]!] : null;
+        if (grp) return this.steerMember(i, grp);
         const d = F.distance(x, y, this.destX[i]!, this.destY[i]!);
         if (d <= orders.arriveRadius) {
           this.onArrive(i);
@@ -1001,7 +1195,7 @@ export class World {
    * follows the flow field for `goalCell` (-1 for none); close by, or while the
    * field is not built yet within budget, it drives straight.
    */
-  private driveToward(i: number, px: Fixed, py: Fixed, goalCell: number): number {
+  private driveToward(i: number, px: Fixed, py: Fixed, goalCell: number, straightWhenClear = false): number {
     const tank = this.config.tank;
     const size = this.map.size;
     const x = this.x[i]!;
@@ -1011,7 +1205,7 @@ export class World {
     // Straight at the spot only when it is near and no rock is in the way.
     const far = F.distance(x, y, px, py) > this.config.orders.directSteerDistance;
     const clear = goalCell >= 0 ? this.clearLine(x, y, px, py) : true;
-    if (goalCell >= 0 && (far || !clear)) {
+    if (goalCell >= 0 && (!clear || (far && !straightWhenClear))) {
       let field = this.fieldFor(goalCell);
       if (!field) return 0; // wait a moment for the route
       const cell = this.map.cellAt(x, y);
@@ -1021,7 +1215,8 @@ export class World {
       // At the group's spot, the group's route has done its job: from here on, drive
       // straight to the unit's own slot, or route to it if rock is in the way.
       // (Switching back would make the unit circle the group's spot.)
-      if ((d === DIR_GOAL || d === DIR_NONE) && slotCell !== goalCell) {
+      // (Not for group members: their place moves with the group and has its own rule.)
+      if ((d === DIR_GOAL || d === DIR_NONE) && slotCell !== goalCell && !straightWhenClear) {
         const own = this.goal[i] === goalCell;
         if (clear) {
           if (own) this.goal[i] = -1;
@@ -1175,12 +1370,27 @@ export class World {
         mix(this.dodge[i]!);
         mix(this.seenX[i]!);
         mix(this.seenY[i]!);
-        mix(this.wpIndex[i]!);
-        mix(this.wpLoop[i]!);
-        mix(this.wpMode[i]!);
-        const pts = this.waypoints[i];
-        mix(pts ? pts.length : -1);
-        if (pts) for (const v of pts) mix(v);
+        mix(this.groupOf[i]!);
+        mix(this.offX[i]!);
+        mix(this.offY[i]!);
+      }
+      mix(this.moveGroups.length);
+      for (const grp of this.moveGroups) {
+        if (!grp) {
+          mix(-1);
+          continue;
+        }
+        mix(grp.members.length);
+        for (const u of grp.members) mix(u);
+        mix(grp.stops.length);
+        for (const v of grp.stops) mix(v);
+        mix(grp.index);
+        mix(grp.loop);
+        mix(grp.ax);
+        mix(grp.ay);
+        mix(grp.done);
+        mix(grp.speed);
+        mix(grp.waited);
       }
     }
     return h >>> 0;

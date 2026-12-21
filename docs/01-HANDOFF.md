@@ -1,14 +1,14 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 3 · Last updated: 2026-12-21 (Phase 2, camera and controls, published as v0.3.0; the owner's first iPad test found five issues, fixed in v0.3.1; waiting for a re-test). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
+Hand-off 3 · Last updated: 2026-12-21 (Phase 2, camera and controls, published as v0.3.0; the owner's first iPad test found five issues, fixed in v0.3.1; the re-test asked for formation moves and a deeper strip, in v0.3.2; waiting for a re-test). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
-| Current phase | **Phase 2 (camera and controls)**: v0.3.0 tested on the iPad on 2026-12-21. Steps 1 to 6, 12 and 13 passed; Scatter, queued moves with large groups, group membership after respawn and hold-tap needed fixes, now in v0.3.1 with a black strip under the status bar |
-| Next task | The owner re-tests steps 7 to 11 of the checklist below on v0.3.1. After approval: **plan Phase 3 (base and economy)** and wait for approval |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.3.1) |
+| Current phase | **Phase 2 (camera and controls)**: v0.3.0 tested on the iPad on 2026-12-21. Steps 1 to 6, 12 and 13 passed; Scatter, queued moves with large groups, group membership after respawn and hold-tap needed fixes, fixed in v0.3.1. The v0.3.1 re-test passed Scatter, respawn groups and hold-tap; big-group queued moves still bunched into a line, so v0.3.2 moves groups in formation, and the top strip is 1.5 times deeper |
+| Next task | The owner re-tests step 8 (queued moves with a big group) and the top strip on v0.3.2. After approval: **plan Phase 3 (base and economy)** and wait for approval |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.3.2) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
 | Waiting on the owner | The Phase 2 test results; confirm the dark strip under the Home indicator is gone (Menu > Stress panel shows view height 820) |
@@ -92,7 +92,7 @@ None. Every question in the plan was answered on 2026-12-21.
 
 ## What is in the repository now
 
-Built in Phases 0 to 2, on `main` (v0.3.1):
+Built in Phases 0 to 2, on `main` (v0.3.2):
 
 | Part | What it does |
 | --- | --- |
@@ -100,7 +100,7 @@ Built in Phases 0 to 2, on `main` (v0.3.1):
 | `src/main.ts` | Starts the rules worker and draw loop; wires touch, buttons, groups, menus and the test run; `window.__ec` hook for browser tests. `?units=` and `?testMinutes=` link options |
 | `src/sim/fixed.ts`, `angle.ts`, `angle-tables.ts` | Whole-number math: 1,024 sub-tiles per tile, square root, sine, cosine and atan2 from tables (4,096 steps a turn) |
 | `src/sim/map.ts`, `flowfield.ts`, `spatial.ts` | Tile map with rock, flow-field pathfinding with a fixed cache, map buckets for neighbour searches |
-| `src/sim/world.ts` | Rules: tank squads that drive, keep apart, aim, fire shells and respawn; in play mode team 0 follows player orders (move with formation, attack, attack move, force move, force fire, guard, escort, scatter, stop, waypoints and patrol); every command logged with its tick; FNV-1a checksum |
+| `src/sim/world.ts` | Rules: tank squads that drive, keep apart, aim, fire shells and respawn; in play mode team 0 follows player orders (move in formation groups that keep their shape along the route, attack, attack move, force move, force fire, guard, escort, scatter, stop, waypoints and patrol); every command logged with its tick; FNV-1a checksum |
 | `src/sim/commands.ts` | Command and order numbers shared by the screen and the rules |
 | `src/sim/sim.worker.ts`, `verify.worker.ts`, `protocol.ts` | Rules thread at 15 updates a second (start with a mode, commands, pause); repeat check in its own thread |
 | `data/stress-test.json` | All rules values, including the `orders` block, whole numbers |
@@ -154,8 +154,8 @@ As in the plan's phase table: Scrap, salvage fields, harvesters, refineries, pow
 
 ## Known iPad and web app pitfalls
 
-- **Status bar blur:** in a Home Screen app, iPadOS blurs the picture under the status bar. The battlefield starts below a black strip (`--top-strip`, at least 24 points), so touch positions are measured from the canvas corner, not the page.
-- **Big groups and routes:** every unit of a group must route by the group's shared spot. One route per unit overflows the 32-route cache at 2 builds per update and units stand still waiting. Blocked units sidestep right (`blockedTicks`, `dodgeTicks`, `dodgeAngle` in `data/stress-test.json`).
+- **Status bar blur:** in a Home Screen app, iPadOS blurs the picture under the status bar. The battlefield starts below a black strip (`--top-strip`, 1.5 times the status bar: at least 36 points), so touch positions are measured from the canvas corner, not the page.
+- **Big groups and routes:** a move makes a formation group (`MoveGroup` in `src/sim/world.ts`): one leader point follows the route (one shared route per stop) and each unit drives to its own place beside it. Never give each unit its own route: one route per unit overflows the 32-route cache at 2 builds per update and units stand still waiting. Stops and the leader keep a tank's width from rock (`roomy`), or the leader can be pushed back from a stop forever. Speed and waiting: `groupSpeed`, `groupLagDistance`, `groupWaitTicks`; blocked units sidestep right (`blockedTicks`, `dodgeTicks`, `dodgeAngle`), all in `data/stress-test.json`.
 
 - **Fast shared memory:** `SharedArrayBuffer` needs server headers that GitHub Pages can't set. Pass transferable `ArrayBuffer`s between threads instead.
 - **Site address:** the game sits in the `/engineers-conquest/` subfolder. Keep Vite's relative `base` and the service worker scope relative, or set both to that subfolder.

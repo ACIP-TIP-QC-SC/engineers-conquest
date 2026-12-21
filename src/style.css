@@ -3,8 +3,9 @@
   /*
    * Black strip under the status bar (clock and battery). iPadOS blurs the
    * picture there in a Home Screen app, so the battlefield starts below it.
+   * The strip is half again as deep as the status bar, to clear the blur.
    */
-  --top-strip: env(safe-area-inset-top, 0px);
+  --top-strip: calc(env(safe-area-inset-top, 0px) * 1.5);
   --ink: #e8ecdf;
   --accent: #e0a43a;
   --panel: rgb(20 24 18 / 0.72);
@@ -40,8 +41,8 @@ body {
 
 html.home-screen {
   min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
-  /* The iPad status bar is 24 points tall, even when iPadOS reports no inset. */
-  --top-strip: max(env(safe-area-inset-top, 0px), 24px);
+  /* The iPad status bar is 24 points tall, even when iPadOS reports no inset; the strip is 1.5 times that. */
+  --top-strip: calc(max(env(safe-area-inset-top, 0px), 24px) * 1.5);
 }
 
 body::before {
