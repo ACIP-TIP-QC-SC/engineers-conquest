@@ -10,10 +10,15 @@ export class TileMap {
   readonly blocked: Uint8Array;
   /** 1 where an open tile is connected to the first spawn area. */
   readonly reachable: Uint8Array;
+  /** Building standing on each tile (match mode), or -1. Buildings block like rock. */
+  readonly building: Int32Array;
+  /** 1 where the map itself is blocked (rock, city blocks, forest), whatever stands on it. */
+  readonly rock: Uint8Array;
 
   constructor(size: number, rocks: readonly Rect[], spawn: Rect) {
     this.size = size;
     this.blocked = new Uint8Array(size * size);
+    this.building = new Int32Array(size * size).fill(-1);
     for (const [x, y, w, h] of rocks) {
       for (let ty = y; ty < y + h; ty++) {
         for (let tx = x; tx < x + w; tx++) {
@@ -21,7 +26,47 @@ export class TileMap {
         }
       }
     }
+    this.rock = this.blocked.slice();
     this.reachable = this.flood(spawn[1] * size + spawn[0]);
+  }
+
+  /** Puts building `id` on a rectangle of tiles, or clears it with -1. Call refresh() after. */
+  setFootprint(tx: number, ty: number, w: number, h: number, id: number): void {
+    for (let y = ty; y < ty + h; y++) {
+      for (let x = tx; x < tx + w; x++) {
+        if (x < 0 || y < 0 || x >= this.size || y >= this.size) continue;
+        const c = y * this.size + x;
+        this.building[c] = id;
+        this.blocked[c] = this.rock[c] || id >= 0 ? 1 : 0;
+      }
+    }
+  }
+
+  /**
+   * Recomputes reachable ground as the largest connected open area (the lowest
+   * tile wins a tie), so a building on a start tile can't cut the map off.
+   */
+  refresh(): void {
+    const cells = this.size * this.size;
+    const label = new Int32Array(cells).fill(-1);
+    let best = -1;
+    let bestSize = 0;
+    for (let c = 0; c < cells; c++) {
+      if (this.blocked[c] || label[c]! >= 0) continue;
+      const area = this.flood(c);
+      let n = 0;
+      for (let k = 0; k < cells; k++) {
+        if (area[k]) {
+          label[k] = c;
+          n++;
+        }
+      }
+      if (n > bestSize) {
+        bestSize = n;
+        best = c;
+      }
+    }
+    for (let c = 0; c < cells; c++) this.reachable[c] = best >= 0 && label[c] === best ? 1 : 0;
   }
 
   isBlocked(tx: number, ty: number): boolean {

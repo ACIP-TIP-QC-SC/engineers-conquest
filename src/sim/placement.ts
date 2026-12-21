@@ -1,0 +1,118 @@
+import { BUILDINGS, ECONOMY, FACTIONS, type FieldDef } from './catalog';
+
+/**
+ * Where a building may go. Pure functions over plain numbers, used by the rules
+ * to accept or refuse a placement and by the screen to colour the see-through
+ * building green or red, so the two always agree.
+ */
+
+export const PLACE_OK = 0;
+export const PLACE_OFF_MAP = 1;
+export const PLACE_BLOCKED = 2;
+export const PLACE_ON_FIELD = 3;
+export const PLACE_TOO_FAR = 4;
+export const PLACE_LOCKED = 5;
+export const PLACE_LIMIT = 6;
+export const PLACE_NOT_BUILDABLE = 7;
+/** Not a placement rule: the rules refused a site because no builder could take it. */
+export const PLACE_NO_BUILDER = 8;
+/** Not a placement rule: the footprint is cut off from the rest of the map. */
+export const PLACE_UNREACHABLE = 9;
+
+export const PLACE_MESSAGES: Record<number, string> = {
+  [PLACE_OFF_MAP]: 'Too close to the map edge',
+  [PLACE_BLOCKED]: 'Something is in the way',
+  [PLACE_ON_FIELD]: 'Not on a salvage field',
+  [PLACE_TOO_FAR]: 'Too far from your base',
+  [PLACE_LOCKED]: 'Needs another building first',
+  [PLACE_LIMIT]: 'You have the most allowed',
+  [PLACE_NOT_BUILDABLE]: 'Cannot be built',
+  [PLACE_NO_BUILDER]: 'You need a builder',
+  [PLACE_UNREACHABLE]: 'Builders cannot reach that spot',
+};
+
+/** Building state: removed, placed but not started, going up, finished. */
+export const B_GONE = 0;
+export const B_PLANNED = 1;
+export const B_RISING = 2;
+export const B_DONE = 3;
+
+/** What placement needs to know about one building. */
+export interface PlacedBuilding {
+  type: number;
+  owner: number;
+  tx: number;
+  ty: number;
+  state: number;
+}
+
+export interface PlaceWorld {
+  tiles: number;
+  /** 1 where the ground itself is blocked (city blocks, forest). */
+  rock: Uint8Array;
+  buildings: readonly PlacedBuilding[];
+  fields: readonly FieldDef[];
+}
+
+/** Why `owner` (playing `faction`) may not start building `type` now: PLACE_OK, PLACE_LOCKED, PLACE_LIMIT or PLACE_NOT_BUILDABLE. */
+export function lockReason(w: PlaceWorld, owner: number, faction: number, type: number): number {
+  const t = BUILDINGS[type];
+  if (!t || t.faction !== faction || t.cost <= 0 || t.role === 'hq') return PLACE_NOT_BUILDABLE;
+  for (const need of t.requires) {
+    if (!w.buildings.some((b) => b.owner === owner && b.type === need && b.state === B_DONE)) return PLACE_LOCKED;
+  }
+  if (t.max > 0) {
+    let n = 0;
+    for (const b of w.buildings) if (b.owner === owner && b.type === type && b.state !== B_GONE) n++;
+    if (n >= t.max) return PLACE_LIMIT;
+  }
+  return PLACE_OK;
+}
+
+/** Gap in whole tiles between two rectangles (0 when they touch or overlap). */
+function gap(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): number {
+  const gx = Math.max(0, bx - (ax + aw), ax - (bx + bw));
+  const gy = Math.max(0, by - (ay + ah), ay - (by + bh));
+  return Math.max(gx, gy);
+}
+
+/** Whether `owner` may place `type` with its top-left tile at (tx, ty). PLACE_OK or a reason. */
+export function canPlace(w: PlaceWorld, owner: number, faction: number, type: number, tx: number, ty: number): number {
+  const lock = lockReason(w, owner, faction, type);
+  if (lock !== PLACE_OK) return lock;
+  const t = BUILDINGS[type]!;
+  // Keep a one-tile lane along the map edge.
+  if (tx < 1 || ty < 1 || tx + t.w > w.tiles - 1 || ty + t.h > w.tiles - 1) return PLACE_OFF_MAP;
+  for (let y = ty; y < ty + t.h; y++) {
+    for (let x = tx; x < tx + t.w; x++) if (w.rock[y * w.tiles + x]) return PLACE_BLOCKED;
+  }
+  for (const b of w.buildings) {
+    if (b.state === B_GONE) continue;
+    const bt = BUILDINGS[b.type]!;
+    if (overlaps(tx, ty, t.w, t.h, b.tx, b.ty, bt.w, bt.h)) return PLACE_BLOCKED;
+  }
+  for (const f of w.fields) {
+    // Closest point of the footprint to the field's centre tile.
+    const cx = Math.max(tx, Math.min(f.x, tx + t.w - 1));
+    const cy = Math.max(ty, Math.min(f.y, ty + t.h - 1));
+    const dx = cx - f.x;
+    const dy = cy - f.y;
+    if (dx * dx + dy * dy <= (f.radius + 1) * (f.radius + 1)) return PLACE_ON_FIELD;
+  }
+  const formwork = FACTIONS[faction]?.formwork === 1 && (t.role === 'defense' || t.role === 'wall');
+  const reach = formwork ? ECONOMY.formworkRadius : ECONOMY.buildRadius;
+  let near = false;
+  for (const b of w.buildings) {
+    if (b.owner !== owner || b.state === B_GONE) continue;
+    const bt = BUILDINGS[b.type]!;
+    if (gap(tx, ty, t.w, t.h, b.tx, b.ty, bt.w, bt.h) <= reach) {
+      near = true;
+      break;
+    }
+  }
+  return near ? PLACE_OK : PLACE_TOO_FAR;
+}
+
+function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): boolean {
+  return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+}

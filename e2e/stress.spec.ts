@@ -19,7 +19,7 @@ async function showPanel(page: Page): Promise<void> {
 test('tank count, resolution and shadow buttons work', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?mode=play');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
   await showPanel(page);
   await expect(page.locator('#hud')).toContainText('300 tanks');
@@ -45,7 +45,7 @@ test('tank count, resolution and shadow buttons work', async ({ page }) => {
 
 test('a short test run records windows and reports every check', async ({ page, context, browserName }) => {
   if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('./?testMinutes=0.1&units=100');
+  await page.goto('./?mode=play&testMinutes=0.1&units=100');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
 
   await openMenu(page);
@@ -83,7 +83,7 @@ test('a short test run records windows and reports every check', async ({ page, 
 });
 
 test('a run cut short by a reload is reported as interrupted', async ({ page }) => {
-  await page.goto('./?testMinutes=1&units=100');
+  await page.goto('./?mode=play&testMinutes=1&units=100');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
   await openMenu(page);
   await page.getByRole('button', { name: /Start .* test/ }).click();
@@ -96,7 +96,7 @@ test('a run cut short by a reload is reported as interrupted', async ({ page }) 
 });
 
 test('repeat check gives the same checksum twice', async ({ page }) => {
-  await page.goto('./?units=100');
+  await page.goto('./?mode=play&units=100');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
   await openMenu(page);
   await page.getByRole('button', { name: 'Repeat check' }).click();

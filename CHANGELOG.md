@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0: Phase 3a, the economy core
+
+- A match starts by default on Map 1, Snowline City: a city of blocks in the middle,
+  snowy ground and forests toward the corners, and eight salvage fields. The map is
+  the same turned half a turn, so neither start has an edge.
+- Pick Civil or Mechanical Engineering from the main menu. You start with your HQ,
+  one builder and 5,000 Scrap; the other faction's base stands still (fighting comes
+  in Phase 4, the computer opponent in Phase 5).
+- Build menu (the Build button): every Tier 1 building of both factions and the
+  Tier 2 and Tier 3 labs, with cost and power. Locked cards say what they need.
+- Placing by touch: a see-through building appears where it fits; drag or tap to
+  move it (green fits, red doesn't, the bar says why), then tap Place. Hold cancels.
+  Buildings must be within 6 tiles of yours (Civil defenses 12).
+- Builders walk to the site and raise it, paying Scrap as it goes and pausing at 0.
+  Several builders build faster. Civil builds 25% faster.
+- Power: plants make it, other buildings use it. In a shortage, building runs at half
+  speed and the power bar turns red.
+- Refineries come with a harvester that works the nearest salvage field and brings a
+  load about every 40 seconds. Tap a field with a harvester selected to send it
+  there; moved harvesters go back to work by themselves. Fields grow back slowly.
+- Quarry Pits (Civil, at most 3) add 150 Scrap a minute.
+- The Phase 2 tank battle is in the main menu (or `?mode=play`).
+
 ## 0.3.4: messages clear the top strip
 
 - Messages such as "Your units are under attack" fade out and disappear completely.

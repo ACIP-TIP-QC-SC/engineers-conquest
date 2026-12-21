@@ -454,3 +454,154 @@ button:active:not(:disabled) {
     transition: none;
   }
 }
+
+/* ---- base building (match mode) ---- */
+
+#econ {
+  position: fixed;
+  z-index: 2;
+  top: calc(var(--top-strip) + 10px);
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+#econ[hidden],
+#build[hidden],
+#place-bar[hidden] {
+  display: none;
+}
+
+#scrap {
+  font-weight: 700;
+  color: #f0d79a;
+}
+
+#power {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#power .meter {
+  position: relative;
+  width: 70px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.45);
+  overflow: hidden;
+}
+
+#power .meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: #6fe07a;
+}
+
+#econ.low #power-text {
+  color: #ff7a6a;
+  font-weight: 700;
+}
+
+#econ.low #power .meter i {
+  background: #ff5a4a;
+}
+
+/* With the Scrap bar on top, the stress panel sits below it. */
+body[data-mode='match'] #hud {
+  top: calc(var(--top-strip) + 56px);
+}
+
+#build {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--top-strip) + 56px);
+  right: max(10px, env(safe-area-inset-right));
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px);
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgb(20 24 18 / 0.88);
+}
+
+#build .tabs {
+  display: flex;
+  gap: 6px;
+}
+
+#build .tabs button[aria-selected='true'] {
+  border-color: var(--accent);
+  background: rgb(224 164 58 / 0.3);
+}
+
+#cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  overflow: auto;
+  touch-action: pan-y;
+}
+
+#cards button {
+  min-height: 74px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+#cards .cost {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+#cards .why {
+  font-size: 11px;
+  color: #ffb3a8;
+}
+
+#cards button.locked {
+  opacity: 0.5;
+}
+
+#place-bar {
+  position: fixed;
+  z-index: 3;
+  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+#place-bar #place-text {
+  flex: 1;
+  padding: 0 8px;
+}
+
+#place-bar button {
+  flex: 0 0 150px;
+  min-height: 56px;
+}
+
+#place-bar.bad #place-text {
+  color: #ffb3a8;
+}

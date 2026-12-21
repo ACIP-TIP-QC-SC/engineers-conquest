@@ -1,6 +1,8 @@
 import {
   CMD_ATTACK,
+  CMD_BUILD,
   CMD_FORCE_FIRE,
+  CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
   CMD_SCATTER,
@@ -12,6 +14,8 @@ import {
   type Command,
 } from '../sim/commands';
 import type { GestureEvent } from './gestures/recognizer';
+import { BUILDINGS } from '../sim/catalog';
+import { PLACE_MESSAGES, PLACE_OK } from '../sim/placement';
 
 /**
  * What the player's taps mean: selection, the command bar, groups and alerts.
@@ -52,6 +56,26 @@ export interface ControlsHost {
   say(text: string): void;
   /** Confirmation sound. */
   sound(kind: 'select' | 'order' | 'cancel' | 'group'): void;
+
+  // Match mode only (base building). Leave out for the tank tests.
+  /** 'tank', 'builder' or 'harvester'. */
+  roleOf?(unit: number): string;
+  /** PLACE_OK, or why the player's building `type` can't go at tile (tx, ty). */
+  canPlace?(type: number, tx: number, ty: number): number;
+  /** Shows the see-through building while placing, or hides it with null. */
+  showGhost?(ghost: Placement | null): void;
+  /** The player's unfinished building site at a ground spot, or -1. */
+  siteAt?(spot: Spot): number;
+  /** The salvage field at a ground spot, or -1. */
+  fieldAt?(spot: Spot): number;
+}
+
+/** A building being placed: its type, top-left tile, and whether it fits there. */
+export interface Placement {
+  type: number;
+  tx: number;
+  ty: number;
+  ok: boolean;
 }
 
 /** Commands that wait for the next tap, plus Queue moves which stays on. */
@@ -77,6 +101,7 @@ export class Controls {
   private nextCursor = -1;
   private alert: Spot | null = null;
   private lastAlertToast = -1e9;
+  private placing: Placement | null = null;
   /** The most units selected at once; a test may lower it. */
   maxSelection = MAX_SELECTION;
   /** Called after anything the buttons show changes. */
@@ -100,6 +125,121 @@ export class Controls {
 
   get lastAlert(): Spot | null {
     return this.alert;
+  }
+
+  /** The building being placed, or null. */
+  get placement(): Placement | null {
+    return this.placing;
+  }
+
+  // ---- placing buildings (match mode) ---------------------------------------------
+
+  /** Starts placing `type`, centred on the ground spot `at` (the middle of the screen). */
+  startPlacing(type: number, at: Spot): void {
+    if (!BUILDINGS[type]) return;
+    this.clearMode();
+    this.placing = { type, tx: 0, ty: 0, ok: false };
+    this.movePlacement(at);
+    // Start on the nearest spot that fits, searching outward from the middle.
+    const p = this.placing;
+    const canPlace = this.host.canPlace;
+    if (!p.ok && canPlace) {
+      const cx = p.tx;
+      const cy = p.ty;
+      search: for (let r = 1; r <= 12; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            if (canPlace(type, cx + dx, cy + dy) === PLACE_OK) {
+              p.tx = cx + dx;
+              p.ty = cy + dy;
+              p.ok = true;
+              this.host.showGhost?.({ ...p });
+              this.onChange();
+              break search;
+            }
+          }
+        }
+      }
+    }
+    this.host.say('Drag or tap to move it, then tap Place. Hold to cancel.');
+  }
+
+  /** Centres the building being placed on a ground spot, snapped to whole tiles. */
+  movePlacement(at: Spot): void {
+    const p = this.placing;
+    if (!p) return;
+    const t = BUILDINGS[p.type]!;
+    p.tx = Math.round(at.x / 1024 - t.w / 2);
+    p.ty = Math.round(at.y / 1024 - t.h / 2);
+    p.ok = (this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK) === PLACE_OK;
+    this.host.showGhost?.({ ...p });
+    this.onChange();
+  }
+
+  /** Re-checks the spot (the base may have changed since). */
+  refreshPlacement(): void {
+    const p = this.placing;
+    if (!p) return;
+    const ok = (this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK) === PLACE_OK;
+    if (ok !== p.ok) {
+      p.ok = ok;
+      this.host.showGhost?.({ ...p });
+      this.onChange();
+    }
+  }
+
+  /** Place: sends the builders, or says why it can't go there. Returns true when sent. */
+  confirmPlacement(): boolean {
+    const p = this.placing;
+    if (!p) return false;
+    const why = this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK;
+    if (why !== PLACE_OK) {
+      this.host.say(PLACE_MESSAGES[why] ?? 'It cannot go there');
+      this.host.sound('cancel');
+      return false;
+    }
+    const builders = this.sel.filter((u) => this.host.roleOf?.(u) === 'builder');
+    this.host.send({ kind: CMD_BUILD, units: builders, building: p.type, x: p.tx, y: p.ty });
+    const t = BUILDINGS[p.type]!;
+    this.host.marker({ x: (p.tx + t.w / 2) * 1024, y: (p.ty + t.h / 2) * 1024 }, 'move');
+    this.host.sound('order');
+    this.cancelPlacement(true);
+    return true;
+  }
+
+  cancelPlacement(quiet = false): void {
+    if (!this.placing) return;
+    this.placing = null;
+    this.host.showGhost?.(null);
+    if (!quiet) this.host.sound('cancel');
+    this.onChange();
+  }
+
+  /** While placing, one finger moves the building and a hold cancels. */
+  private placingGesture(e: GestureEvent): void {
+    switch (e.kind) {
+      case 'tap':
+      case 'doubleTap': {
+        const spot = this.host.ground(e.x, e.y);
+        if (spot) this.movePlacement(spot);
+        break;
+      }
+      case 'boxStart':
+      case 'boxMove':
+      case 'boxEnd': {
+        const spot = this.host.ground(e.x1, e.y1);
+        if (spot) this.movePlacement(spot);
+        break;
+      }
+      case 'hold':
+      case 'holdTap':
+      case 'cancel':
+        this.cancelPlacement();
+        break;
+      default:
+        break;
+    }
   }
 
   /**
@@ -155,6 +295,8 @@ export class Controls {
   }
 
   reset(): void {
+    this.placing = null;
+    this.host.showGhost?.(null);
     this.sel = [];
     this.tapMode = null;
     this.queued = [];
@@ -166,6 +308,10 @@ export class Controls {
 
   /** Handles one recognised gesture. */
   gesture(e: GestureEvent): void {
+    if (this.placing) {
+      this.placingGesture(e);
+      return;
+    }
     switch (e.kind) {
       case 'tap':
         this.tap(e.x, e.y);
@@ -234,7 +380,27 @@ export class Controls {
     if (mine) {
       this.select([unit]);
       this.host.sound('select');
-    } else if (enemy && have) {
+      return;
+    }
+    if (spot && have && !enemy) {
+      // Builders tapped onto their own unfinished site join the work.
+      const site = this.host.siteAt?.(spot) ?? -1;
+      const builders = this.sel.filter((u) => this.host.roleOf?.(u) === 'builder');
+      if (site >= 0 && builders.length) {
+        this.send({ kind: CMD_BUILD, units: builders, target: site }, spot, 'guard');
+        return;
+      }
+      // Harvesters tapped onto a salvage field work that field.
+      const field = this.host.fieldAt?.(spot) ?? -1;
+      const harvesters = this.sel.filter((u) => this.host.roleOf?.(u) === 'harvester');
+      if (field >= 0 && harvesters.length) {
+        this.send({ kind: CMD_HARVEST, units: harvesters, target: field }, spot, 'move');
+        const rest = this.sel.filter((u) => !harvesters.includes(u));
+        if (rest.length) this.send({ kind: CMD_MOVE, units: rest, x: spot.x, y: spot.y, mode: MOVE_NORMAL }, spot, 'move');
+        return;
+      }
+    }
+    if (enemy && have) {
       this.attack(unit);
     } else if (spot && have) {
       this.send({ kind: CMD_MOVE, units: this.sel, x: spot.x, y: spot.y, mode: MOVE_NORMAL }, spot, 'move');

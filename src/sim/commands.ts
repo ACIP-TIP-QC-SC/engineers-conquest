@@ -20,6 +20,15 @@ export const CMD_FORCE_FIRE = 6;
 /** Visit a list of spots in order, optionally looping (patrol). */
 export const CMD_WAYPOINTS = 7;
 
+/**
+ * Match mode: place a building (`building` type, top-left tile `x`, `y`) and
+ * send builders to raise it, or with `target`, send builders to a site already placed.
+ * With no builders given, the nearest one goes.
+ */
+export const CMD_BUILD = 8;
+/** Match mode: send harvesters to salvage field `target`. */
+export const CMD_HARVEST = 9;
+
 /** Fire at targets of opportunity while driving. */
 export const MOVE_NORMAL = 0;
 /** Stop to fight anything met on the way, then carry on. */
@@ -37,12 +46,14 @@ export interface Command {
   mode?: number;
   /** For CMD_MOVE: 1 to guard the spot on arrival (move and guard). */
   thenGuard?: number;
-  /** For CMD_ATTACK: the unit to attack or escort. */
+  /** For CMD_ATTACK: the unit to attack or escort. For CMD_BUILD: a site to join. For CMD_HARVEST: a field. */
   target?: number;
   /** For CMD_WAYPOINTS: x, y pairs. */
   points?: number[];
   /** For CMD_WAYPOINTS: 1 to loop back to the first spot (patrol). */
   loop?: number;
+  /** For CMD_BUILD: building type (index in the catalog). */
+  building?: number;
 }
 
 /** A command stamped with the rules update it was applied at, for replays. */
@@ -61,3 +72,7 @@ export const ORDER_ATTACK = 5;
 export const ORDER_FORCE_FIRE = 6;
 /** Units that follow the computer's squads rather than the player's orders. */
 export const ORDER_AI = 7;
+/** Walking to a building site, or working on it. */
+export const ORDER_BUILD = 8;
+/** Working a salvage field and taking Scrap to a refinery. */
+export const ORDER_HARVEST = 9;

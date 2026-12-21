@@ -4,10 +4,11 @@ An original, free, fully offline real-time strategy game for **iPad (10th genera
 It is a web app: open the link once in Safari, add it to the Home Screen, and it
 plays in Airplane Mode from then on. No App Store, no Mac, no account, no payments.
 
-**Status:** Phase 2 (camera and controls) is built and waiting for the iPad test.
-You command the orange tanks by touch: tap, box, hold, two-finger scroll and pinch,
-a 14-button command bar and unit groups. The blue tanks fight in computer-run squads.
-Phase 1 (stress test) passed on the iPad at 300 and 500 tanks; the test is in the Menu.
+**Status:** Phase 3 (base and economy) is being built. Step 3a is out: start a match
+as Civil or Mechanical Engineering, place buildings by touch, keep the power up and
+let harvesters bring in Scrap. Phase 1 (stress test, 500 tanks at 60 fps) and Phase 2
+(camera and touch controls) passed on the iPad; the tank battle and the stress test
+are in the menus.
 
 ## Tech stack
 

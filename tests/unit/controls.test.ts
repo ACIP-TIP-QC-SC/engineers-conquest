@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Controls, type ControlsHost, type Spot } from '../../src/ui/controls';
+import { Controls, type ControlsHost, type Placement, type Spot } from '../../src/ui/controls';
+import { BUILDINGS } from '../../src/sim/catalog';
+import { PLACE_OK, PLACE_TOO_FAR } from '../../src/sim/placement';
 import {
   CMD_ATTACK,
+  CMD_BUILD,
   CMD_FORCE_FIRE,
+  CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
   CMD_SCATTER,
@@ -369,5 +373,98 @@ describe('groups', () => {
     expect(s.c.groupSize(2)).toBe(1);
     s.c.selectGroup(2);
     expect(s.c.selection).toEqual([1]);
+  });
+});
+
+describe('placing buildings (match mode)', () => {
+  /** setup() with the match-only host hooks: unit 3 is a builder, unit 4 a harvester. */
+  function matchSetup() {
+    const s = setup();
+    const ghosts: (Placement | null)[] = [];
+    let allowed = true;
+    const host = (s.c as unknown as { host: ControlsHost }).host;
+    host.roleOf = (u) => (u === 3 ? 'builder' : u === 4 ? 'harvester' : 'tank');
+    host.canPlace = () => (allowed ? PLACE_OK : PLACE_TOO_FAR);
+    host.showGhost = (g) => ghosts.push(g);
+    host.siteAt = (spot) => (spot.x >= 9000 && spot.x <= 9200 ? 7 : -1);
+    host.fieldAt = (spot) => (spot.x >= 9500 && spot.x <= 9700 ? 2 : -1);
+    return { ...s, ghosts, block: () => (allowed = false), allow: () => (allowed = true) };
+  }
+  const power = BUILDINGS.findIndex((b) => b.id === 'generatorYard');
+
+  it('a tap or a drag moves the building, snapped to whole tiles and centred on the finger', () => {
+    const s = matchSetup();
+    s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
+    expect(s.c.placement).toEqual({ type: power, tx: 19, ty: 29, ok: true });
+    s.tap(500, 400); // ground (5000, 4000): tile 4.9, 3.9
+    expect(s.c.placement).toMatchObject({ tx: 4, ty: 3 });
+    s.c.gesture({ kind: 'boxMove', x0: 500, y0: 400, x1: 1000, y1: 800 });
+    expect(s.c.placement).toMatchObject({ tx: 9, ty: 7 });
+    // Taps while placing never select or order.
+    s.tapUnit(1);
+    expect(s.c.selection).toEqual([]);
+    expect(s.sent).toEqual([]);
+    expect(s.ghosts.at(-1)).toMatchObject({ type: power, ok: true });
+  });
+
+  it('Place sends the selected builders, or none so the nearest goes; then placing ends', () => {
+    const s = matchSetup();
+    s.c.select([1, 3]);
+    s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
+    expect(s.c.confirmPlacement()).toBe(true);
+    expect(s.sent.at(-1)).toEqual({ kind: CMD_BUILD, units: [3], building: power, x: 19, y: 29 });
+    expect(s.c.placement).toBeNull();
+    expect(s.ghosts.at(-1)).toBeNull();
+    s.c.select([]);
+    s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
+    s.c.confirmPlacement();
+    expect(s.sent.at(-1)).toMatchObject({ kind: CMD_BUILD, units: [] });
+  });
+
+  it('a spot that does not fit turns red and Place explains why instead of sending', () => {
+    const s = matchSetup();
+    s.block();
+    s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
+    expect(s.c.placement?.ok).toBe(false);
+    expect(s.c.confirmPlacement()).toBe(false);
+    expect(s.sent).toEqual([]);
+    expect(s.said.at(-1)).toBe('Too far from your base');
+    expect(s.c.placement).not.toBeNull();
+    s.allow();
+    s.c.refreshPlacement();
+    expect(s.c.placement?.ok).toBe(true);
+  });
+
+  it('hold cancels placing without touching the selection', () => {
+    const s = matchSetup();
+    s.c.select([3]);
+    s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
+    s.c.gesture({ kind: 'hold', x: 300, y: 300 });
+    expect(s.c.placement).toBeNull();
+    expect(s.c.selection).toEqual([3]);
+    expect(s.sent).toEqual([]);
+  });
+
+  it('builders tapped onto an unfinished site join it; harvesters tapped onto a field work it', () => {
+    const s = matchSetup();
+    s.c.select([1, 3]);
+    s.tap(910, 400); // ground x 9100: site 7
+    expect(s.sent.at(-1)).toEqual({ kind: CMD_BUILD, units: [3], target: 7 });
+    s.c.select([1, 4]);
+    s.tap(960, 400); // ground x 9600: field 2
+    expect(s.sent.at(-2)).toEqual({ kind: CMD_HARVEST, units: [4], target: 2 });
+    expect(s.sent.at(-1)).toMatchObject({ kind: CMD_MOVE, units: [1] });
+  });
+});
+
+describe('placing starts where the building fits', () => {
+  it('moves the first spot outward from the middle until it fits', () => {
+    const s = setup();
+    const host = (s.c as unknown as { host: ControlsHost }).host;
+    // Only tiles with x >= 23 fit.
+    host.canPlace = (_t, tx) => (tx >= 23 ? PLACE_OK : PLACE_TOO_FAR);
+    const power = BUILDINGS.findIndex((b) => b.id === 'generatorYard');
+    s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
+    expect(s.c.placement).toMatchObject({ tx: 23, ok: true });
   });
 });

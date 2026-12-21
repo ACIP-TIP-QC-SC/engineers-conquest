@@ -1,11 +1,25 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
+import { BUILDINGS, FACTIONS, MAP1, UNITS, type BuildingRole } from '../sim/catalog';
+import {
+  BS_OWNER,
+  BS_PROGRESS,
+  BS_STATE,
+  BS_TX,
+  BS_TY,
+  BS_TYPE,
+  BS_WORKING,
+  BUILDING_STRIDE,
+  FIELD_STRIDE,
+} from '../sim/base';
+import { B_DONE, B_PLANNED, B_RISING } from '../sim/placement';
 import {
   EV_DESTROYED,
   EV_FIRED,
   EVENT_STRIDE,
   FLAG_ALIVE,
   FLAG_TEAM,
+  FLAG_TYPE_SHIFT,
   U_FLAGS,
   U_HP,
   U_HULL,
@@ -32,6 +46,31 @@ const SUB = 1024; // sub-tiles per tile
 export const MAX_UNITS = 2000;
 const ANGLE_TO_RAD = (2 * Math.PI) / 4096;
 const TEAM_COLOURS = [new THREE.Color(0xe0a43a), new THREE.Color(0x4f8fd8)];
+const FACTION_COLOURS = FACTIONS.map((f) => new THREE.Color(f.colour));
+const FACTION_TRIMS = FACTIONS.map((f) => new THREE.Color(f.trim));
+const MAX_BUILDINGS = 256;
+const PILES_PER_FIELD = 18;
+/** Height of each kind of building (tiles). Placeholder shapes until Phase 6. */
+const BUILDING_HEIGHT: Record<BuildingRole, number> = {
+  hq: 2.6,
+  power: 1.5,
+  refinery: 1.8,
+  quarry: 0.5,
+  barracks: 1.3,
+  factory: 2.0,
+  radar: 1.2,
+  defense: 1.0,
+  lab: 2.2,
+  wall: 1.0,
+};
+
+/** The see-through building shown while choosing where to place one. */
+export interface Ghost {
+  type: number;
+  tx: number;
+  ty: number;
+  ok: boolean;
+}
 
 const HULL_TOP = 0.65;
 const TURRET_Y = HULL_TOP + 0.17;
@@ -127,6 +166,21 @@ export class BattleScene {
   private pixelScale = 2;
   private shadows = true;
   private readonly tmp = new THREE.Matrix4();
+  private readonly quat = new THREE.Quaternion();
+  private mapGroup = new THREE.Group();
+  private readonly builders: THREE.InstancedMesh;
+  private readonly hats: THREE.InstancedMesh;
+  private readonly carriers: THREE.InstancedMesh;
+  private readonly bins: THREE.InstancedMesh;
+  private readonly bodies: THREE.InstancedMesh;
+  private readonly roofs: THREE.InstancedMesh;
+  private readonly stacks: THREE.InstancedMesh;
+  private readonly plans: THREE.InstancedMesh;
+  private readonly piles: THREE.InstancedMesh;
+  private readonly ghostMesh: THREE.Mesh;
+  private readonly ghostMat: THREE.MeshBasicMaterial;
+  /** Salvage field discs, built with the map. */
+  private fieldDiscs: { x: number; z: number; r: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -152,21 +206,7 @@ export class BattleScene {
     this.sun.shadow.bias = -0.0015;
     this.scene.add(this.sun, this.sun.target);
 
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(tiles, tiles, 1, 1),
-      new THREE.MeshLambertMaterial({ color: 0x4a5a3c }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(tiles / 2, 0, tiles / 2);
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-
-    const grid = new THREE.GridHelper(tiles, tiles / 8, 0x5e6e4e, 0x55644a);
-    grid.position.set(tiles / 2, 0.02, tiles / 2);
-    this.scene.add(grid);
-
-    this.addSpawnPads();
-    this.addRocks();
+    this.scene.add(this.mapGroup);
 
     // Tank parts. Geometry faces +x; per-instance colour tints by team.
     const hullGeo = new THREE.BoxGeometry(1.6, 0.55, 1.1).translate(0, HULL_TOP - 0.275, 0);
@@ -205,7 +245,183 @@ export class BattleScene {
     this.barFills.renderOrder = 3;
     const markerGeo = new THREE.RingGeometry(0.55, 0.85, 24).rotateX(-Math.PI / 2).translate(0, 0.06, 0);
     this.markers = this.instanced(markerGeo, overlay(0xffffff), MAX_MARKERS, false, true);
+
+    // Builders: a small figure with a hard hat. Harvesters: a long chassis with a bin.
+    this.builders = this.instanced(new THREE.BoxGeometry(0.5, 0.9, 0.5).translate(0, 0.45, 0), lambert(0xffffff), 512, true);
+    this.hats = this.instanced(new THREE.CylinderGeometry(0.3, 0.34, 0.18, 10).translate(0, 1.0, 0), lambert(0xffffff), 512, true);
+    this.carriers = this.instanced(new THREE.BoxGeometry(2.0, 0.55, 1.3).translate(0, 0.42, 0), lambert(0xffffff), 512, true);
+    this.bins = this.instanced(new THREE.BoxGeometry(1.1, 0.55, 1.1).translate(-0.3, 0.95, 0), lambert(0xffffff), 512, true);
+
+    // Buildings: a body, a roof in the faction's trim colour, and a chimney or mast for some.
+    const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    this.bodies = this.instanced(box, lambert(0xffffff), MAX_BUILDINGS, true);
+    this.roofs = this.instanced(box.clone(), lambert(0xffffff), MAX_BUILDINGS, true);
+    this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), MAX_BUILDINGS * 2, true);
+    this.plans = this.instanced(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.04, 0), overlay(0xffffff, 0.35), MAX_BUILDINGS, false, true);
+    this.piles = this.instanced(new THREE.BoxGeometry(0.7, 0.45, 0.7).translate(0, 0.22, 0), lambert(0x6f6a62), 8 * PILES_PER_FIELD, true, false);
+    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x6fe07a, transparent: true, opacity: 0.45, depthWrite: false });
+    this.ghostMesh = new THREE.Mesh(box.clone(), this.ghostMat);
+    this.ghostMesh.visible = false;
+    this.ghostMesh.renderOrder = 4;
+    this.scene.add(this.ghostMesh);
+
+    this.setMap('test');
     this.setShadows(true);
+  }
+
+  /** Switches the ground between the tank test map and Map 1. */
+  setMap(kind: 'test' | 'match'): void {
+    this.scene.remove(this.mapGroup);
+    this.mapGroup.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const idx = this.casters.indexOf(o);
+      if (idx >= 0) this.casters.splice(idx, 1);
+    });
+    this.mapGroup = new THREE.Group();
+    this.scene.add(this.mapGroup);
+    const tiles = CONFIG.map.tiles;
+    const match = kind === 'match';
+    this.scene.background = new THREE.Color(match ? 0x2a2e33 : 0x1c1f1a);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(tiles, tiles, 1, 1), lambert(match ? 0xc9d0d4 : 0x4a5a3c));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(tiles / 2, 0, tiles / 2);
+    ground.receiveShadow = true;
+    this.mapGroup.add(ground);
+    const grid = match
+      ? new THREE.GridHelper(tiles, tiles / 8, 0xb8bfc4, 0xbcc3c8)
+      : new THREE.GridHelper(tiles, tiles / 8, 0x5e6e4e, 0x55644a);
+    grid.position.set(tiles / 2, 0.02, tiles / 2);
+    this.mapGroup.add(grid);
+    this.fieldDiscs = [];
+    if (match) {
+      this.addCity();
+      this.addForests();
+      for (const f of MAP1.fields) {
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(f.radius + 0.5, 28).rotateX(-Math.PI / 2), lambert(0x7d7466));
+        disc.position.set(f.x + 0.5, 0.03, f.y + 0.5);
+        disc.receiveShadow = true;
+        this.mapGroup.add(disc);
+        this.fieldDiscs.push({ x: f.x + 0.5, z: f.y + 0.5, r: f.radius });
+      }
+    } else {
+      this.addSpawnPads();
+      this.addRocks();
+    }
+    this.bodies.count = 0;
+    this.roofs.count = 0;
+    this.stacks.count = 0;
+    this.plans.count = 0;
+    this.piles.count = 0;
+    this.setShadows(this.shadows);
+  }
+
+  /** Draws the buildings in a snapshot (BUILDING_STRIDE values each). */
+  updateBuildings(buf: Int32Array): void {
+    const body = this.bodies.instanceMatrix.array as Float32Array;
+    const roof = this.roofs.instanceMatrix.array as Float32Array;
+    const stack = this.stacks.instanceMatrix.array as Float32Array;
+    const plan = this.plans.instanceMatrix.array as Float32Array;
+    const bc = this.bodies.instanceColor!.array as Float32Array;
+    const rc = this.roofs.instanceColor!.array as Float32Array;
+    const sc = this.stacks.instanceColor!.array as Float32Array;
+    const pc = this.plans.instanceColor!.array as Float32Array;
+    let nb = 0;
+    let ns = 0;
+    let np = 0;
+    const n = Math.min(MAX_BUILDINGS, buf.length / BUILDING_STRIDE);
+    for (let id = 0; id < n; id++) {
+      const o = id * BUILDING_STRIDE;
+      const state = buf[o + BS_STATE]!;
+      if (state !== B_DONE && state !== B_RISING && state !== B_PLANNED) continue;
+      const t = BUILDINGS[buf[o + BS_TYPE]!]!;
+      const tx = buf[o + BS_TX]!;
+      const ty = buf[o + BS_TY]!;
+      const cx = tx + t.w / 2;
+      const cz = ty + t.h / 2;
+      const colour = FACTION_COLOURS[t.faction]!;
+      const trim = FACTION_TRIMS[t.faction]!;
+      if (state === B_PLANNED) {
+        this.tmp.makeScale(t.w, 1, t.h).setPosition(cx, 0, cz).toArray(plan, np * 16);
+        writeColour(pc, np, colour);
+        np++;
+        continue;
+      }
+      const rising = state === B_RISING;
+      const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
+      const height = BUILDING_HEIGHT[t.role] * p;
+      const w = t.w - 0.3;
+      const h = t.h - 0.3;
+      this.tmp.makeScale(w, height, h).setPosition(cx, 0, cz).toArray(body, nb * 16);
+      // Going up: pale scaffold colour, flickering while builders work.
+      this.col.copy(colour);
+      if (rising) this.col.lerp(SCAFFOLD, buf[o + BS_WORKING] ? 0.55 : 0.7);
+      else this.col.multiplyScalar(0.8);
+      writeColour(bc, nb, this.col);
+      this.tmp.makeScale(w * 0.7, 0.25, h * 0.7).setPosition(cx, height, cz).toArray(roof, nb * 16);
+      writeColour(rc, nb, rising ? SCAFFOLD : trim);
+      nb++;
+      if (!rising && (t.role === 'power' || t.role === 'radar' || t.role === 'refinery')) {
+        const tall = t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : 1.0;
+        const thick = t.role === 'radar' ? 0.18 : 0.55;
+        const count = t.role === 'power' ? 2 : 1;
+        for (let k = 0; k < count && ns < MAX_BUILDINGS * 2; k++) {
+          const ox = count === 2 ? (k === 0 ? -0.35 : 0.35) * t.w * 0.5 : 0;
+          this.tmp.makeScale(thick, tall, thick).setPosition(cx + ox, height, cz - h * 0.15).toArray(stack, ns * 16);
+          writeColour(sc, ns, trim);
+          ns++;
+        }
+      }
+    }
+    const done: [THREE.InstancedMesh, number][] = [
+      [this.bodies, nb],
+      [this.roofs, nb],
+      [this.stacks, ns],
+      [this.plans, np],
+    ];
+    for (const [m, c] of done) {
+      m.count = c;
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor!.needsUpdate = true;
+    }
+  }
+
+  /** Scrap piles on each salvage field, fewer as it runs low (FIELD_STRIDE values each). */
+  updateFields(buf: Int32Array): void {
+    const arr = this.piles.instanceMatrix.array as Float32Array;
+    let k = 0;
+    const n = Math.min(this.fieldDiscs.length, buf.length / FIELD_STRIDE);
+    for (let f = 0; f < n; f++) {
+      const amount = buf[f * FIELD_STRIDE + 3]!;
+      const max = buf[f * FIELD_STRIDE + 4]! || 1;
+      const show = Math.ceil((PILES_PER_FIELD * amount) / max);
+      const d = this.fieldDiscs[f]!;
+      for (let p = 0; p < show; p++) {
+        // Fixed scatter: golden-angle spiral inside the field.
+        const a = p * 2.39996;
+        const r = d.r * Math.sqrt((p + 0.5) / PILES_PER_FIELD);
+        const s = 0.8 + ((p * 37) % 5) * 0.12;
+        this.quat.setFromAxisAngle(UP, a);
+        this.tmp.compose(this.pos.set(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r), this.quat, this.scl.set(s, s, s));
+        this.tmp.toArray(arr, k * 16);
+        k++;
+      }
+    }
+    this.piles.count = k;
+    this.piles.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Shows or hides the see-through building used for placing. */
+  setGhost(g: Ghost | null): void {
+    if (!g) {
+      this.ghostMesh.visible = false;
+      return;
+    }
+    const t = BUILDINGS[g.type]!;
+    this.ghostMesh.visible = true;
+    this.ghostMesh.scale.set(t.w, BUILDING_HEIGHT[t.role], t.h);
+    this.ghostMesh.position.set(g.tx + t.w / 2, 0, g.ty + t.h / 2);
+    this.ghostMat.color.set(g.ok ? 0x6fe07a : 0xff5a4a);
   }
 
   resize(width: number, height: number): void {
@@ -265,12 +481,50 @@ export class BattleScene {
     const hc = this.hulls.instanceColor!.array as Float32Array;
     const tc = this.turrets.instanceColor!.array as Float32Array;
     const bc = this.barrels.instanceColor!.array as Float32Array;
+    const bm = this.builders.instanceMatrix.array as Float32Array;
+    const hm = this.hats.instanceMatrix.array as Float32Array;
+    const cm = this.carriers.instanceMatrix.array as Float32Array;
+    const nm = this.bins.instanceMatrix.array as Float32Array;
+    const bmc = this.builders.instanceColor!.array as Float32Array;
+    const hmc = this.hats.instanceColor!.array as Float32Array;
+    const cmc = this.carriers.instanceColor!.array as Float32Array;
+    const nmc = this.bins.instanceColor!.array as Float32Array;
+    let nb = 0;
+    let nc = 0;
     let k = 0;
     for (let i = 0; i < count; i++) {
       const o = i * UNIT_STRIDE;
       const flags = next[o + U_FLAGS]!;
       if (!(flags & FLAG_ALIVE)) {
         this.drawFlags[i] = 0;
+        continue;
+      }
+      const type = UNITS[flags >> FLAG_TYPE_SHIFT];
+      if (type && type.role !== 'tank') {
+        const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0;
+        const nx = next[o + U_X]! / SUB;
+        const ny = next[o + U_Y]! / SUB;
+        const x = smooth ? lerp(prev[o + U_X]! / SUB, nx, t) : nx;
+        const y = smooth ? lerp(prev[o + U_Y]! / SUB, ny, t) : ny;
+        const ha = (smooth ? lerpAngle(prev[o + U_HULL]!, next[o + U_HULL]!, t) : next[o + U_HULL]!) * ANGLE_TO_RAD;
+        this.drawX[i] = x;
+        this.drawZ[i] = y;
+        this.drawFlags[i] = flags;
+        const colour = FACTION_COLOURS[type.faction] ?? TEAM_COLOURS[0]!;
+        const trim = FACTION_TRIMS[type.faction] ?? TEAM_COLOURS[0]!;
+        if (type.role === 'builder' && nb < 512) {
+          writeYaw(bm, nb, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeYaw(hm, nb, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeColour(bmc, nb, colour);
+          writeColour(hmc, nb, HAT);
+          nb++;
+        } else if (type.role === 'harvester' && nc < 512) {
+          writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeYaw(nm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeColour(cmc, nc, colour);
+          writeColour(nmc, nc, trim);
+          nc++;
+        }
         continue;
       }
       // Don't slide a tank that just came back from its old spot.
@@ -308,6 +562,16 @@ export class BattleScene {
       m.instanceMatrix.needsUpdate = true;
       m.instanceColor!.needsUpdate = true;
     }
+    for (const [m, c] of [
+      [this.builders, nb],
+      [this.hats, nb],
+      [this.carriers, nc],
+      [this.bins, nc],
+    ] as const) {
+      m.count = c;
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor!.needsUpdate = true;
+    }
     this.updateSelection(next, count);
     this.updateEffects(now);
   }
@@ -329,7 +593,6 @@ export class BattleScene {
   }
 
   private updateSelection(next: Int32Array, count: number): void {
-    const maxHp = CONFIG.tank.hp;
     this.billboard.copy(this.camera.quaternion);
     const ring = this.rings.instanceMatrix.array as Float32Array;
     const back = this.barBacks.instanceMatrix.array as Float32Array;
@@ -344,6 +607,8 @@ export class BattleScene {
       this.pos.set(x, BAR_Y, z);
       this.scl.set(BAR_W + 0.08, BAR_H + 0.08, 1);
       this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, k * 16);
+      const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
+      const maxHp = !type || type.index === 0 ? CONFIG.tank.hp : type.hp;
       const f = Math.max(0, Math.min(1, next[i * UNIT_STRIDE + U_HP]! / maxHp));
       // Start the fill at the bar's left edge, measured along the camera's right.
       this.pos.set(-BAR_W / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(x, BAR_Y, z));
@@ -390,6 +655,7 @@ export class BattleScene {
     this.lastFire.fill(-1e9);
     this.markerList = [];
     this.queueSpots = [];
+    this.ghostMesh.visible = false;
     this.selected.fill(0);
     this.drawFlags.fill(0);
   }
@@ -491,7 +757,63 @@ export class BattleScene {
     });
     mesh.receiveShadow = true;
     this.casters.push(mesh);
-    this.scene.add(mesh);
+    this.mapGroup.add(mesh);
+  }
+
+  /** Map 1's city: dark streets and blocks of buildings of varied heights. */
+  private addCity(): void {
+    const blocks = MAP1.blocks;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [x, y, w, h] of blocks) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x + w);
+      y1 = Math.max(y1, y + h);
+    }
+    const streets = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 + 6, y1 - y0 + 6).rotateX(-Math.PI / 2), lambert(0x4b4f54));
+    streets.position.set((x0 + x1) / 2, 0.025, (y0 + y1) / 2);
+    streets.receiveShadow = true;
+    this.mapGroup.add(streets);
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lambert(0xffffff), blocks.length * 4);
+    const shades = [0x8a8f96, 0x9da3a8, 0x7b8086, 0xa9a39a, 0x8f8a84];
+    let k = 0;
+    blocks.forEach(([x, y, w, h], i) => {
+      // Each block holds four buildings of different heights, with snow on the roofs by colour.
+      for (let q = 0; q < 4; q++) {
+        const qx = x + (q & 1) * (w / 2);
+        const qy = y + (q >> 1) * (h / 2);
+        const height = 2.5 + (((i * 7 + q * 3) % 6) * 1.1);
+        this.tmp.makeScale(w / 2 - 0.25, height, h / 2 - 0.25).setPosition(qx + w / 4, 0, qy + h / 4);
+        mesh.setMatrixAt(k, this.tmp);
+        mesh.setColorAt(k, this.col.set(shades[(i + q) % shades.length]!));
+        k++;
+      }
+    });
+    mesh.receiveShadow = true;
+    this.casters.push(mesh);
+    this.mapGroup.add(mesh);
+  }
+
+  /** Map 1's forests: a snowy pine on every forest tile. */
+  private addForests(): void {
+    const trees: [number, number][] = [];
+    for (const [x, y, w, h] of MAP1.forests) for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) trees.push([tx, ty]);
+    const mesh = new THREE.InstancedMesh(new THREE.ConeGeometry(0.62, 2.2, 7).translate(0, 1.4, 0), lambert(0xffffff), trees.length);
+    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.14, 0.4, 6).translate(0, 0.2, 0), lambert(0x4a3a2a), trees.length);
+    trees.forEach(([tx, ty], i) => {
+      const jx = ((i * 37) % 7) / 20 - 0.15;
+      const jz = ((i * 53) % 7) / 20 - 0.15;
+      const s = 0.85 + ((i * 11) % 5) * 0.08;
+      this.tmp.makeScale(s, s, s).setPosition(tx + 0.5 + jx, 0, ty + 0.5 + jz);
+      mesh.setMatrixAt(i, this.tmp);
+      trunks.setMatrixAt(i, this.tmp);
+      mesh.setColorAt(i, this.col.set(i % 3 === 0 ? 0x3e5a44 : 0x2f4a36));
+    });
+    this.casters.push(mesh);
+    this.mapGroup.add(mesh, trunks);
   }
 
   private addSpawnPads(): void {
@@ -502,9 +824,23 @@ export class BattleScene {
       );
       pad.rotation.x = -Math.PI / 2;
       pad.position.set(x + w / 2, 0.03, y + h / 2);
-      this.scene.add(pad);
+      this.mapGroup.add(pad);
     });
   }
+}
+
+const SCAFFOLD = new THREE.Color(0xd8d2c0);
+const HAT = new THREE.Color(0xffd23a);
+const UP = new THREE.Vector3(0, 1, 0);
+
+function lambert(colour: number): THREE.MeshLambertMaterial {
+  return new THREE.MeshLambertMaterial({ color: colour });
+}
+
+function writeColour(arr: Float32Array, k: number, c: THREE.Color): void {
+  arr[k * 3] = c.r;
+  arr[k * 3 + 1] = c.g;
+  arr[k * 3 + 2] = c.b;
 }
 
 /** Flat, unlit material drawn over the ground without casting shadows. */

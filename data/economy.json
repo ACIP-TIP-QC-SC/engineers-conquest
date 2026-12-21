@@ -1,0 +1,16 @@
+{
+  "_units": "Whole numbers only. Scrap is counted in hundredths inside the rules (cScrap). Distances are tiles unless named otherwise; times are rules updates (15 per second).",
+  "startScrap": 5000,
+  "unitCap": 512,
+  "buildRadius": 6,
+  "formworkRadius": 12,
+  "buildCScrapPerTick": 400,
+  "lowPowerPercent": 50,
+  "loadPerTick": 4,
+  "unloadPerTick": 25,
+  "fieldRegrowPerSecond": 4,
+  "harvesterResumeTicks": 45,
+  "quarryIncomePerMinute": 150,
+  "arriveSlack": 1536,
+  "workReach": 1536
+}

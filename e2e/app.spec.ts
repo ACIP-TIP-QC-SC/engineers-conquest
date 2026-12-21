@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('opens, runs the rules and draws', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./?units=100');
+  await page.goto('./?mode=play&units=100');
   await expect(page.locator('#game')).toBeVisible();
   // The rules worker is ticking.
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);

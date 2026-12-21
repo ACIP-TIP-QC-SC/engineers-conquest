@@ -23,7 +23,7 @@ declare global {
 }
 
 async function ready(page: Page): Promise<void> {
-  await page.goto('./?units=200');
+  await page.goto('./?mode=play&units=200');
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(10);
   // Wait for tanks to be drawn on screen.
   await expect.poll(() => page.evaluate(() => window.__ec.onScreen().length)).toBeGreaterThan(5);

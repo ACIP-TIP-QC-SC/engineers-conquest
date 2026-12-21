@@ -1,10 +1,48 @@
 import './style.css';
 import { BattleScene, MAX_UNITS } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
+import { BUILDINGS, FACTIONS, MAP1, UNITS } from './sim/catalog';
+import {
+  BS_OWNER,
+  BS_STATE,
+  BS_TX,
+  BS_TY,
+  BS_TYPE,
+  BUILDING_STRIDE,
+  EV_BUILT,
+  EV_REFUSED,
+  EV_UNIT_READY,
+  FIELD_STRIDE,
+  PLAYER_STRIDE,
+} from './sim/base';
+import {
+  B_DONE,
+  B_PLANNED,
+  B_RISING,
+  PLACE_LOCKED,
+  PLACE_MESSAGES,
+  PLACE_OK,
+  canPlace,
+  lockReason,
+  type PlaceWorld,
+  type PlacedBuilding,
+} from './sim/placement';
 import { GestureRecognizer, type GestureEvent } from './ui/gestures/recognizer';
 import { Sound } from './ui/sound';
 import { CONFIG } from './sim/config';
-import { EV_ATTACKED, EVENT_STRIDE, FLAG_ALIVE, FLAG_TEAM, U_FLAGS, U_ORDER, U_X, U_Y, UNIT_STRIDE, type WorldMode } from './sim/world';
+import {
+  EV_ATTACKED,
+  EVENT_STRIDE,
+  FLAG_ALIVE,
+  FLAG_TEAM,
+  FLAG_TYPE_SHIFT,
+  U_FLAGS,
+  U_ORDER,
+  U_X,
+  U_Y,
+  UNIT_STRIDE,
+  type WorldMode,
+} from './sim/world';
 import { Hud } from './ui/hud';
 import { enableOffline } from './ui/offline';
 import { PerfMonitor } from './ui/perf';
@@ -14,9 +52,9 @@ import { TICK_MS } from './sim/protocol';
 import type { FromWorker, ToWorker, VerifyRequest, VerifyResult } from './sim/protocol';
 
 /**
- * Phase 2: the player commands the orange tanks by touch while the blue
- * tanks fight as in Phase 1. The Phase 1 stress test (computer plays both
- * sides, panel measures fps, rules time and memory) is in the Menu.
+ * Phase 3: a base-building match on Map 1 (match mode). The Phase 2 tank
+ * battle (play mode, also ?mode=play) and the Phase 1 stress test (computer
+ * plays both sides, panel measures fps, rules time and memory) are in the menus.
  */
 
 const SEED = 20261221;
@@ -59,10 +97,21 @@ interface Settings {
   hud: boolean;
   commands: boolean;
   groups: boolean;
+  /** Faction for the next match: 0 Civil, 1 Mechanical. */
+  faction: number;
 }
 
 const params = new URLSearchParams(location.search);
-const settings: Settings = { units: 300, scale: 2, shadows: true, fps30: false, hud: false, commands: true, groups: false };
+const settings: Settings = {
+  units: 300,
+  scale: 2,
+  shadows: true,
+  fps30: false,
+  hud: false,
+  commands: true,
+  groups: false,
+  faction: 0,
+};
 try {
   Object.assign(settings, JSON.parse(storage()?.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>);
 } catch {
@@ -71,6 +120,7 @@ try {
 if (params.has('units')) settings.units = Number(params.get('units')) || 0;
 settings.units = Math.max(0, Math.min(MAX_UNITS, Math.round(settings.units)));
 settings.scale = settings.scale === 1.5 ? 1.5 : 2;
+settings.faction = settings.faction === 1 ? 1 : 0;
 
 /** Test length in minutes; ?testMinutes=0.2 gives a short run for checking the app. */
 const testMinutes = Math.max(0.05, Number(params.get('testMinutes')) || 15);
@@ -141,23 +191,69 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   unitCount = msg.unitCount;
   lastSnapshotAt = now;
   scene.addEvents(msg.events, now);
+  if (msg.buildings && msg.players && msg.fields) {
+    buildingBuf = msg.buildings;
+    playerBuf = msg.players;
+    fieldBuf = msg.fields;
+    readBuildings();
+    scene.updateBuildings(buildingBuf);
+    scene.updateFields(fieldBuf);
+    refreshEconomy();
+    controls.refreshPlacement();
+    for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) matchEvent(msg.events, e);
+  }
   // Every rules update, so a tank that dies (and later comes back) is never missed.
   controls.prune();
   for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) {
     if (msg.events[e] === EV_ATTACKED) controls.attacked({ x: msg.events[e + 2]!, y: msg.events[e + 3]! }, now);
   }
   perf.step(msg.stepMs);
-  hud.units = msg.unitCount;
+  hud.units = mode === 'match' ? liveUnits() : msg.unitCount;
   hud.tick = msg.tick;
   hud.checksum = msg.checksum;
   hud.shells = msg.shells;
   document.body.dataset.tick = String(msg.tick);
 };
 
-let mode: WorldMode = 'play';
+let mode: WorldMode = params.get('mode') === 'play' ? 'play' : 'match';
 let paused = false;
 
-function startWorld(newMode: WorldMode = 'play'): void {
+// ---- match state from the latest snapshot ------------------------------------
+
+let buildingBuf: Int32Array = new Int32Array(0);
+let playerBuf: Int32Array = new Int32Array(0);
+let fieldBuf: Int32Array = new Int32Array(0);
+/** The buildings in the latest snapshot, as placement reads them. */
+const placed: PlacedBuilding[] = [];
+const mapRock = new Uint8Array(MAP1.tiles * MAP1.tiles);
+for (const [x, y, w, h] of [...MAP1.blocks, ...MAP1.forests]) {
+  for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) mapRock[ty * MAP1.tiles + tx] = 1;
+}
+const placeWorld: PlaceWorld = { tiles: MAP1.tiles, rock: mapRock, buildings: placed, fields: MAP1.fields };
+
+function readBuildings(): void {
+  placed.length = 0;
+  for (let o = 0; o < buildingBuf.length; o += BUILDING_STRIDE) {
+    placed.push({
+      type: buildingBuf[o + BS_TYPE]!,
+      owner: buildingBuf[o + BS_OWNER]!,
+      tx: buildingBuf[o + BS_TX]!,
+      ty: buildingBuf[o + BS_TY]!,
+      state: buildingBuf[o + BS_STATE]!,
+    });
+  }
+}
+
+/** The player's faction in the running match. */
+let matchFaction = settings.faction;
+
+function liveUnits(): number {
+  let n = 0;
+  for (let o = 0; o < next.length; o += UNIT_STRIDE) if (next[o + U_FLAGS]! & FLAG_ALIVE) n++;
+  return n;
+}
+
+function startWorld(newMode: WorldMode = 'match'): void {
   runNumber++;
   mode = newMode;
   prev = new Int32Array(0);
@@ -167,12 +263,25 @@ function startWorld(newMode: WorldMode = 'play'): void {
   controls.reset();
   recognizer.reset();
   hideGestureMarks();
-  const start: ToWorker = { type: 'start', seed: SEED, unitCount: settings.units, mode };
+  matchFaction = settings.faction;
+  const start: ToWorker = { type: 'start', seed: SEED, unitCount: settings.units, mode, factions: [matchFaction, 1 - matchFaction] };
   worker.postMessage(start);
+  buildingBuf = new Int32Array(0);
+  playerBuf = new Int32Array(0);
+  fieldBuf = new Int32Array(0);
+  placed.length = 0;
+  scene.setMap(mode === 'match' ? 'match' : 'test');
+  buildEl.hidden = true;
+  econEl.hidden = mode !== 'match';
   paused = false;
   document.body.dataset.mode = mode;
   document.body.dataset.paused = 'false';
-  if (mode === 'play') scene.rig.jumpTo(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
+  if (mode === 'match') {
+    // Close in, looking a little toward the middle of the map from the HQ.
+    scene.rig.jumpTo(homeSpot().x / SUB + 6, homeSpot().y / SUB - 4, scene.rig.options.distances.close);
+  } else if (mode === 'play') {
+    scene.rig.jumpTo(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
+  }
   else scene.rig.jumpTo(CONFIG.map.tiles / 2, CONFIG.map.tiles / 2, scene.rig.options.distances.wide);
   // Restarting from the Menu keeps the battle paused until the Menu closes.
   if (!menuEl.hidden || !mainMenuEl.hidden || !helpEl.hidden) setPaused(true);
@@ -203,7 +312,11 @@ function unitScreen(u: number): [number, number] | null {
 
 function isMine(u: number): boolean {
   const f = scene.drawFlags[u]!;
-  return mode === 'play' && (f & FLAG_ALIVE) !== 0 && (f & FLAG_TEAM) === 0;
+  return mode !== 'stress' && (f & FLAG_ALIVE) !== 0 && (f & FLAG_TEAM) === 0;
+}
+
+function typeOf(u: number): number {
+  return (next[u * UNIT_STRIDE + U_FLAGS] ?? 0) >> FLAG_TYPE_SHIFT;
 }
 
 function mineWhere(test: (x: number, y: number) => boolean): number[] {
@@ -217,6 +330,10 @@ function mineWhere(test: (x: number, y: number) => boolean): number[] {
 }
 
 function homeSpot(): Spot {
+  if (mode === 'match') {
+    const [hx, hy] = MAP1.hq[0];
+    return { x: (hx + 2) * SUB, y: (hy + 2) * SUB };
+  }
   const [x, y, w, h] = CONFIG.map.spawns[0];
   return { x: (x + w / 2) * SUB, y: (y + h / 2) * SUB };
 }
@@ -250,7 +367,7 @@ const host: ControlsHost = {
   isMine,
   // From the latest rules update rather than the drawing, which can skip frames.
   isAlive: (u) => ((next[u * UNIT_STRIDE + U_FLAGS] ?? 0) & FLAG_ALIVE) !== 0,
-  typeOf: () => 0,
+  typeOf,
   mineInRect: (x0, y0, x1, y1) =>
     mineWhere((x, y) => x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && y >= Math.min(y0, y1) && y <= Math.max(y0, y1)),
   mineOnScreen: () => mineWhere(() => true),
@@ -268,6 +385,27 @@ const host: ControlsHost = {
   marker: (s, kind) => scene.addMarker(s.x / SUB, s.y / SUB, kind, performance.now()),
   say: (text) => toast(text),
   sound: (kind) => sound.play(kind),
+  roleOf: (u) => UNITS[typeOf(u)]?.role ?? 'tank',
+  canPlace: (type, tx, ty) => canPlace(placeWorld, 0, matchFaction, type, tx, ty),
+  showGhost: (g) => scene.setGhost(g),
+  siteAt(spot) {
+    const tx = Math.floor(spot.x / SUB);
+    const ty = Math.floor(spot.y / SUB);
+    for (let id = 0; id < placed.length; id++) {
+      const b = placed[id]!;
+      const t = BUILDINGS[b.type]!;
+      if (b.owner !== 0 || (b.state !== B_PLANNED && b.state !== B_RISING)) continue;
+      if (tx >= b.tx && tx < b.tx + t.w && ty >= b.ty && ty < b.ty + t.h) return id;
+    }
+    return -1;
+  },
+  fieldAt(spot) {
+    for (let f = 0; f < MAP1.fields.length; f++) {
+      const d = MAP1.fields[f]!;
+      if (Math.hypot(spot.x / SUB - d.x - 0.5, spot.y / SUB - d.y - 0.5) <= d.radius + 0.5) return f;
+    }
+    return -1;
+  },
 };
 
 const controls = new Controls(host);
@@ -600,6 +738,108 @@ const menuEl = $('#menu');
 const mainMenuEl = $('#main-menu');
 const helpEl = $('#help');
 const hudEl = $('#hud');
+const econEl = $('#econ');
+const buildEl = $('#build');
+const cardsEl = $('#cards');
+const placeBar = $('#place-bar');
+const placeText = $('#place-text');
+const productionBtn = $<HTMLButtonElement>('#production-btn');
+const tabButtons = [...document.querySelectorAll<HTMLButtonElement>('#build [data-tab]')];
+let buildTab: 'base' | 'defense' = 'base';
+
+/** Scrap and power in the top bar. */
+function refreshEconomy(): void {
+  if (playerBuf.length < PLAYER_STRIDE) return;
+  const scrap = playerBuf[1]!;
+  const made = playerBuf[2]!;
+  const used = playerBuf[3]!;
+  $('#scrap').textContent = `Scrap ${scrap.toLocaleString('en-US')}`;
+  $('#power-text').textContent = `Power ${used} / ${made}`;
+  const meter = $('#power .meter i');
+  meter.style.width = `${made > 0 ? Math.min(100, (used / made) * 100) : used > 0 ? 100 : 0}%`;
+  econEl.classList.toggle('low', used > made);
+  document.body.dataset.scrap = String(scrap);
+  if (!buildEl.hidden) refreshCards();
+}
+
+/** Building cards for the player's faction, with what each still needs. */
+function refreshCards(): void {
+  for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === buildTab));
+  const want = BUILDINGS.filter(
+    (t) => t.faction === matchFaction && t.role !== 'hq' && t.role !== 'wall' && (t.role === 'defense') === (buildTab === 'defense'),
+  );
+  const key = want.map((t) => `${t.index}:${lockReason(placeWorld, 0, matchFaction, t.index)}`).join(',');
+  if (cardsEl.dataset.key === key) return;
+  cardsEl.dataset.key = key;
+  cardsEl.replaceChildren(
+    ...want.map((t) => {
+      const why = lockReason(placeWorld, 0, matchFaction, t.index);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.building = t.id;
+      b.classList.toggle('locked', why !== PLACE_OK);
+      const power = t.power > 0 ? `+${t.power} power` : t.power < 0 ? `${t.power} power` : '';
+      let note = '';
+      if (why === PLACE_LOCKED) {
+        const missing = t.requires.filter((r) => !placed.some((p) => p.owner === 0 && p.type === r && p.state === B_DONE));
+        note = `Needs ${missing.map((r) => BUILDINGS[r]!.name).join(' and ')}`;
+      } else if (why !== PLACE_OK) {
+        note = PLACE_MESSAGES[why] ?? '';
+      }
+      b.innerHTML = `<strong></strong><span class="cost"></span><span class="why"></span>`;
+      b.querySelector('strong')!.textContent = `${t.name}${t.tier > 1 ? ` (Tier ${t.tier})` : ''}`;
+      b.querySelector('.cost')!.textContent = `${t.cost} Scrap${power ? ` · ${power}` : ''}`;
+      b.querySelector('.why')!.textContent = note;
+      b.addEventListener('click', () => {
+        if (lockReason(placeWorld, 0, matchFaction, t.index) !== PLACE_OK) {
+          toast(note || 'Not available yet');
+          return;
+        }
+        buildEl.hidden = true;
+        const centre = scene.rig.screenToGround(scene.rig.viewWidth / 2, scene.rig.viewHeight / 2);
+        const at = centre ? { x: centre.x * SUB, y: centre.z * SUB } : homeSpot();
+        controls.startPlacing(t.index, at);
+      });
+      return b;
+    }),
+  );
+}
+
+/** Messages for buildings finished, placements refused and new units. */
+function matchEvent(ev: Int32Array, e: number): void {
+  const type = ev[e]!;
+  if (type === EV_BUILT && ev[e + 3] === 0) {
+    toast(`${BUILDINGS[ev[e + 2]!]!.name} is ready`);
+    sound.play('group');
+  } else if (type === EV_REFUSED) {
+    toast(PLACE_MESSAGES[ev[e + 1]!] ?? 'It cannot go there');
+    sound.play('cancel');
+  } else if (type === EV_UNIT_READY && ev[e + 3] === 0) {
+    toast(`${UNITS[ev[e + 2]!]!.name} ready`);
+  }
+}
+
+productionBtn.addEventListener('click', () => {
+  if (mode !== 'match') return;
+  controls.cancelPlacement(true);
+  buildEl.hidden = !buildEl.hidden;
+  if (!buildEl.hidden) {
+    cardsEl.dataset.key = '';
+    refreshCards();
+  }
+  refreshPlayUi();
+});
+for (const b of tabButtons) {
+  b.addEventListener('click', () => {
+    buildTab = b.dataset.tab === 'defense' ? 'defense' : 'base';
+    refreshCards();
+  });
+}
+$('#place-ok').addEventListener('click', () => {
+  sound.unlock();
+  controls.confirmPlacement();
+});
+$('#place-cancel').addEventListener('click', () => controls.cancelPlacement());
 
 function refreshViewLabel(): void {
   viewLabel.textContent = scene.rig.viewSize;
@@ -616,7 +856,9 @@ function refreshPlayUi(): void {
   scene.setQueue(q.map((p) => ({ x: p.x / SUB, z: p.y / SUB })));
   const n = controls.selection.length;
   selectionInfo.textContent =
-    mode === 'stress'
+    controls.placement
+      ? ''
+      : mode === 'stress'
       ? 'Stress test: the computer plays both sides'
       : m === 'queue'
         ? `${n} selected · ${q.length} stops queued`
@@ -633,7 +875,17 @@ function refreshPlayUi(): void {
     b.classList.toggle('selected', controls.groupSelected(g));
     b.innerHTML = `${g + 1}${size ? `<small>${size}</small>` : ''}`;
   }
-  sideCommands.hidden = !settings.commands;
+  const placing = controls.placement;
+  sideCommands.hidden = !settings.commands || placing !== null;
+  placeBar.hidden = placing === null;
+  if (placing) {
+    const t = BUILDINGS[placing.type]!;
+    const why = canPlace(placeWorld, 0, matchFaction, placing.type, placing.tx, placing.ty);
+    placeText.textContent = why === PLACE_OK ? `${t.name}: fits here` : `${t.name}: ${PLACE_MESSAGES[why] ?? 'cannot go here'}`;
+    placeBar.classList.toggle('bad', why !== PLACE_OK);
+  }
+  productionBtn.disabled = mode !== 'match';
+  productionBtn.setAttribute('aria-pressed', String(!buildEl.hidden));
   groupsEl.hidden = !settings.groups;
   $('#commands-btn').setAttribute('aria-pressed', String(settings.commands));
   $('#groups-btn').setAttribute('aria-pressed', String(settings.groups));
@@ -731,7 +983,7 @@ $('#resume-btn').addEventListener('click', closeOverlays);
 $('#mm-resume').addEventListener('click', closeOverlays);
 $('#restart-btn').addEventListener('click', () => {
   if (run.running) run.end('stopped');
-  startWorld('play');
+  startWorld(mode === 'stress' ? 'play' : mode);
   closeOverlays();
 });
 $('#mm-new').addEventListener('click', () => {
@@ -739,6 +991,15 @@ $('#mm-new').addEventListener('click', () => {
   startWorld('play');
   closeOverlays();
 });
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-faction]')) {
+  b.addEventListener('click', () => {
+    if (run.running) run.end('stopped');
+    settings.faction = Number(b.dataset.faction) === 1 ? 1 : 0;
+    saveSettings();
+    startWorld('match');
+    closeOverlays();
+  });
+}
 $('#view-btn').addEventListener('click', () => {
   viewLabel.textContent = scene.rig.nextViewSize();
 });
@@ -780,6 +1041,18 @@ hudEl.hidden = !settings.hud;
   camera: () => ({ x: scene.rig.focusX, z: scene.rig.focusZ, distance: scene.rig.distance, view: scene.rig.viewSize }),
   groups: () => Array.from({ length: GROUP_COUNT }, (_, g) => controls.groupSize(g)),
   mode: () => controls.mode,
+  worldMode: () => mode,
+  /** The player's buildings: [catalog id, state] each. */
+  buildings: () => placed.filter((b) => b.owner === 0).map((b) => [BUILDINGS[b.type]!.id, b.state]),
+  placement: () => controls.placement,
+  /** Page point of a ground tile's centre. */
+  tileScreen(tx: number, ty: number) {
+    scene.rig.project(tx + 0.5, 0, ty + 0.5, proj);
+    return [proj[0]! + viewLeft, proj[1]! + viewTop];
+  },
+  scrap: () => (playerBuf.length ? playerBuf[1]! : -1),
+  factions: () => FACTIONS.map((f) => f.id),
+  fields: () => Array.from({ length: fieldBuf.length / FIELD_STRIDE }, (_, f) => fieldBuf[f * FIELD_STRIDE + 3]!),
 };
 
 // ---- page-level touch rules ---------------------------------------------------
@@ -810,5 +1083,5 @@ enableOffline((message) => {
   document.body.dataset.offlineReady = 'true';
 });
 
-startWorld('play');
+startWorld(mode);
 refreshButtons();

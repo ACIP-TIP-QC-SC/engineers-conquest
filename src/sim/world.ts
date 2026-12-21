@@ -7,10 +7,14 @@ import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache } from './flowfield';
 import type { FlowField } from './flowfield';
 import { TileMap } from './map';
 import { Rng } from './rng';
+import { Base } from './base';
+import { MAP1, UNITS } from './catalog';
 import { BucketGrid } from './spatial';
 import {
   CMD_ATTACK,
+  CMD_BUILD,
   CMD_FORCE_FIRE,
+  CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
   CMD_SCATTER,
@@ -22,9 +26,11 @@ import {
   ORDER_AI,
   ORDER_ATTACK,
   ORDER_ATTACK_MOVE,
+  ORDER_BUILD,
   ORDER_FORCE_FIRE,
   ORDER_FORCE_MOVE,
   ORDER_GUARD,
+  ORDER_HARVEST,
   ORDER_IDLE,
   ORDER_MOVE,
 } from './commands';
@@ -58,6 +64,8 @@ export const U_ORDER = 6;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
 export const FLAG_TEAM = 2;
+/** Unit type (index in the catalog's UNITS) sits in the flag bits from here up. */
+export const FLAG_TYPE_SHIFT = 2;
 
 /** Values per event. */
 export const EVENT_STRIDE = 7;
@@ -71,7 +79,20 @@ export const EV_ATTACKED = 3;
 /** The player's team in play mode. */
 export const PLAYER_TEAM = 0;
 
-export type WorldMode = 'stress' | 'play';
+export type WorldMode = 'stress' | 'play' | 'match';
+
+/** Rules values for a match on Map 1: the stress-test numbers with Map 1's ground. */
+export function matchConfig(base: StressConfig = CONFIG): StressConfig {
+  return {
+    ...base,
+    map: {
+      tiles: MAP1.tiles,
+      spawns: MAP1.starts,
+      goalArea: [0, 0, MAP1.tiles, MAP1.tiles],
+      rocks: [...MAP1.blocks, ...MAP1.forests],
+    },
+  };
+}
 
 const BUCKET_TILES_LOG2 = 2; // 4 x 4 tile buckets
 
@@ -123,6 +144,10 @@ export class World {
   readonly target: Int32Array;
   readonly reload: Int32Array;
   readonly respawn: Int32Array;
+  /** Unit type, an index in the catalog's UNITS (0, the test tank, outside a match). */
+  readonly utype: Uint8Array;
+  /** Base and economy rules, in match mode only. */
+  readonly base: Base | null = null;
   private readonly pushX: Int32Array;
   private readonly pushY: Int32Array;
 
@@ -136,7 +161,7 @@ export class World {
   private readonly anchorY: Int32Array;
   /** Unit being escorted while guarding, or -1. */
   private readonly anchorUnit: Int32Array;
-  private readonly orderTarget: Int32Array;
+  readonly orderTarget: Int32Array;
   private readonly fireX: Int32Array;
   private readonly fireY: Int32Array;
   private readonly thenGuard: Uint8Array;
@@ -177,7 +202,17 @@ export class World {
   events: Int32Array = new Int32Array(64 * EVENT_STRIDE);
   eventCount = 0;
 
-  constructor(seed: number, unitCount: number, mode: WorldMode = 'stress', config: StressConfig = CONFIG) {
+  /**
+   * `factions` (player first) is for match mode, which also needs `matchConfig()`
+   * as `config`; `unitCount` is then the most units the match can hold.
+   */
+  constructor(
+    seed: number,
+    unitCount: number,
+    mode: WorldMode = 'stress',
+    config: StressConfig = CONFIG,
+    factions: readonly [number, number] = [0, 1],
+  ) {
     this.config = config;
     this.mode = mode;
     this.rng = new Rng(seed);
@@ -198,6 +233,7 @@ export class World {
     this.target = new Int32Array(n);
     this.reload = new Int32Array(n);
     this.respawn = new Int32Array(n);
+    this.utype = new Uint8Array(n);
     this.pushX = new Int32Array(n);
     this.pushY = new Int32Array(n);
     const shellCap = n + 16;
@@ -230,6 +266,15 @@ export class World {
     // Units alternate teams; each team's units are grouped into squads in ID order.
     const size = config.squad.size;
     const perTeam = [Math.ceil(n / 2), n >> 1];
+    if (mode === 'match') {
+      // Every slot starts empty; units arrive as the match makes them.
+      for (let i = 0; i < n; i++) {
+        this.squadOf[i] = -1;
+        this.resetOrder(i);
+      }
+      this.base = new Base(this, MAP1, factions);
+      return;
+    }
     if (mode === 'play') {
       // Team 0 obeys the player; only team 1 gets computer squads.
       const squads = Math.ceil(perTeam[1]! / size);
@@ -267,8 +312,15 @@ export class World {
 
   step(): void {
     this.eventCount = 0;
+    // Events from commands applied just before this update (such as a refused placement).
+    const kept = this.commandEvents;
+    this.commandEvents = [];
+    for (let k = 0; k + EVENT_STRIDE <= kept.length; k += EVENT_STRIDE) {
+      this.emit(kept[k]!, kept[k + 1]!, kept[k + 2]!, kept[k + 3]!, kept[k + 4]!, kept[k + 5]!, kept[k + 6]!);
+    }
     this.buildBudget = this.updateSquads();
-    this.updateRespawns();
+    if (this.base) this.base.update();
+    else this.updateRespawns();
     this.grid.rebuild(this.x, this.y, this.alive, this.count);
     this.updateCombat();
     this.updateMovement();
@@ -361,6 +413,7 @@ export class World {
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
       if (this.squadOf[i]! < 0) {
+        if (this.utype[i] !== 0) continue; // builders and harvesters carry no gun
         this.combatPlayer(i);
         continue;
       }
@@ -470,7 +523,7 @@ export class World {
       this.respawn[tgt] = tank.respawnTicks;
       this.target[tgt] = -1;
       this.emit(EV_DESTROYED, tgt, this.x[tgt]!, this.y[tgt]!, 0, 0, 0);
-    } else if (this.mode === 'play' && this.team[tgt] === PLAYER_TEAM) {
+    } else if (this.mode !== 'stress' && this.team[tgt] === PLAYER_TEAM) {
       this.emit(EV_ATTACKED, tgt, this.x[tgt]!, this.y[tgt]!, 0, 0, 0);
     }
   }
@@ -485,7 +538,7 @@ export class World {
 
     // 1. Push apart from neighbours, from current positions (order-independent).
     this.computeSeparation();
-    if (this.mode === 'play') this.updateGroups();
+    if (this.mode !== 'stress') this.updateGroups();
 
     // 2. Drive along the squad's flow field.
     for (let i = 0; i < this.count; i++) {
@@ -626,12 +679,27 @@ export class World {
 
   /** Applies one player command now. The worker calls this at the start of an update. */
   applyCommand(cmd: Command): void {
+    const from = this.eventCount;
+    this.applyOne(cmd);
+    // Keep its events for the next update's snapshot.
+    for (let k = from * EVENT_STRIDE; k < this.eventCount * EVENT_STRIDE; k++) this.commandEvents.push(this.events[k]!);
+  }
+
+  private commandEvents: number[] = [];
+
+  private applyOne(cmd: Command): void {
     this.commandLog.push({ tick: this.tick, command: cmd });
     const units: number[] = [];
-    for (const u of cmd.units) {
+    for (const u of cmd.units ?? []) {
       if (!Number.isInteger(u) || u < 0 || u >= this.count) continue;
       if (this.squadOf[u]! >= 0 || !this.alive[u] || units.includes(u)) continue;
+      if (this.base && this.team[u] !== PLAYER_TEAM) continue;
       units.push(u);
+    }
+    if (cmd.kind === CMD_BUILD || cmd.kind === CMD_HARVEST) {
+      units.sort((a, b) => a - b);
+      this.base?.command(cmd, units);
+      return;
     }
     if (units.length === 0) return;
     units.sort((a, b) => a - b);
@@ -727,7 +795,49 @@ export class World {
     }
   }
 
-  private resetOrder(i: number): void {
+  /** Puts a new unit in the first free slot; returns its number, or -1 when the match is full. */
+  addUnit(team: number, type: number, x: Fixed, y: Fixed): number {
+    for (let i = 0; i < this.count; i++) {
+      if (this.alive[i]) continue;
+      const cx = this.clampCoord(x);
+      const cy = this.clampCoord(y);
+      this.x[i] = cx;
+      this.y[i] = cy;
+      this.hull[i] = 0;
+      this.turret[i] = 0;
+      this.utype[i] = type;
+      this.hp[i] = UNITS[type]!.hp;
+      this.alive[i] = 1;
+      this.team[i] = team;
+      this.squadOf[i] = -1;
+      this.target[i] = -1;
+      this.reload[i] = this.config.tank.reloadTicks;
+      this.respawn[i] = 0;
+      this.pushX[i] = 0;
+      this.pushY[i] = 0;
+      this.seenX[i] = cx;
+      this.seenY[i] = cy;
+      this.blocked[i] = 0;
+      this.dodge[i] = 0;
+      this.resetOrder(i);
+      this.base?.resetUnit(i);
+      return i;
+    }
+    return -1;
+  }
+
+  /** Forgets every route: buildings went up or came down. */
+  resetRoutes(): void {
+    this.fields.reset();
+  }
+
+  /** Sub-tiles per update for unit i. */
+  private speedOf(i: number): number {
+    const t = this.utype[i]!;
+    return t === 0 ? this.config.tank.speed : UNITS[t]!.speed;
+  }
+
+  resetOrder(i: number): void {
     this.order[i] = ORDER_IDLE;
     this.target[i] = -1;
     this.goal[i] = -1;
@@ -1182,6 +1292,10 @@ export class World {
         if (F.distance(x, y, this.x[t]!, this.y[t]!) <= near) return 0;
         return this.driveToward(i, this.x[t]!, this.y[t]!, this.map.cellAt(this.x[t]!, this.y[t]!));
       }
+      case ORDER_BUILD:
+        return this.base ? this.base.steerBuilder(i) : 0;
+      case ORDER_HARVEST:
+        return this.base ? this.base.steerHarvester(i) : 0;
       case ORDER_FORCE_FIRE:
         if (F.distance(x, y, this.fireX[i]!, this.fireY[i]!) <= near) return 0;
         return this.driveToward(i, this.fireX[i]!, this.fireY[i]!, this.map.cellAt(this.fireX[i]!, this.fireY[i]!));
@@ -1195,7 +1309,7 @@ export class World {
    * follows the flow field for `goalCell` (-1 for none); close by, or while the
    * field is not built yet within budget, it drives straight.
    */
-  private driveToward(i: number, px: Fixed, py: Fixed, goalCell: number, straightWhenClear = false): number {
+  driveToward(i: number, px: Fixed, py: Fixed, goalCell: number, straightWhenClear = false): number {
     const tank = this.config.tank;
     const size = this.map.size;
     const x = this.x[i]!;
@@ -1243,7 +1357,7 @@ export class World {
     this.seenY[i] = y;
     if (this.dodge[i]! > 0) {
       this.dodge[i]!--;
-    } else if (moved < tank.speed >> 2) {
+    } else if (moved < this.speedOf(i) >> 2) {
       this.blocked[i]!++;
       if (this.blocked[i]! > orders.blockedTicks) {
         this.blocked[i] = 0;
@@ -1257,7 +1371,8 @@ export class World {
     if (this.dodge[i]! > 0) want = A.wrap(want + orders.dodgeAngle);
     this.hull[i] = A.turnToward(this.hull[i]!, want, tank.hullTurnRate);
     const off = A.diff(this.hull[i]!, want);
-    return off > 512 || off < -512 ? tank.speed >> 2 : tank.speed;
+    const speed = this.speedOf(i);
+    return off > 512 || off < -512 ? speed >> 2 : speed;
   }
 
   /** True when the straight line between two spots crosses no rock (checked every half tile). */
@@ -1275,7 +1390,7 @@ export class World {
 
   // ---- output -----------------------------------------------------------
 
-  private emit(type: number, a: number, b: number, c: number, d: number, e: number, f: number): void {
+  emit(type: number, a: number, b: number, c: number, d: number, e: number, f: number): void {
     const at = this.eventCount * EVENT_STRIDE;
     if (at + EVENT_STRIDE > this.events.length) {
       const bigger = new Int32Array(this.events.length * 2);
@@ -1301,7 +1416,8 @@ export class World {
       out[o + U_Y] = this.y[i]!;
       out[o + U_HULL] = this.hull[i]!;
       out[o + U_TURRET] = this.turret[i]!;
-      out[o + U_FLAGS] = (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0);
+      out[o + U_FLAGS] =
+        (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0) | (this.utype[i]! << FLAG_TYPE_SHIFT);
       out[o + U_HP] = this.hp[i]!;
       out[o + U_ORDER] = this.order[i]!;
     }
@@ -1350,7 +1466,7 @@ export class World {
       mix(this.shellY[s]!);
       mix(this.shellTarget[s]!);
     }
-    if (this.mode === 'play') {
+    if (this.mode !== 'stress') {
       for (let i = 0; i < this.count; i++) {
         mix(this.order[i]!);
         mix(this.destX[i]!);
@@ -1392,6 +1508,10 @@ export class World {
         mix(grp.speed);
         mix(grp.waited);
       }
+    }
+    if (this.base) {
+      for (let i = 0; i < this.count; i++) mix(this.utype[i]!);
+      this.base.mixInto(mix);
     }
     return h >>> 0;
   }

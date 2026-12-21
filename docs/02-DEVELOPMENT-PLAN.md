@@ -31,7 +31,7 @@ Four factions, each built on an engineering discipline, fight over Scrap:
 
 Version 1 is one player against one computer opponent at four difficulty levels, on three maps, with the approved faction design built in playable stages. It is single-player only. Anyone with the link can install and play it.
 
-Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21. Phase 2 (camera and controls) was built on 2026-12-21 (v0.3.0), fixed after your iPad tests (v0.3.1 to v0.3.4) and approved on 2026-12-21. Phase 3 (base and economy) is next.
+Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21. Phase 2 (camera and controls) was built on 2026-12-21 (v0.3.0), fixed after your iPad tests (v0.3.1 to v0.3.4) and approved on 2026-12-21. Phase 3 (base and economy) was approved on 2026-12-21; step 3a is published (v0.4.0).
 
 ## What is needed from you
 
@@ -483,7 +483,7 @@ The biggest risk is scope, not the iPad.
 | Private material ends up in the public repository | The reference guide or screenshots get committed | Keep them outside the repository; check before each commit |
 | Art or names too close to Red Alert | A unit you would recognize at a glance, or a borrowed name such as "Tesla" | Redesign or rename it before it ships |
 
-## Phase 3 plan: base and economy (waiting for your approval)
+## Phase 3 plan: base and economy (approved 2026-12-21)
 
 **Goal:** start a match with an HQ, a builder and 5,000 Scrap, and build a full base up to Tier 3 by touch. Harvesters gather Scrap on their own, power shortages slow you down as designed, and the match saves and reloads. Fighting between factions comes in Phase 4 and the computer opponent in Phase 5, so the other side is a still, passive base for now.
 
@@ -545,7 +545,10 @@ Start a match as each faction, build to Tier 3, let harvesters run, build too fe
 - [x] You: play with the controls on the iPad for 10 minutes, using the checklist in the hand-off
 - [x] You: approve Phase 2 (2026-12-21)
 - [x] Claude: plan Phase 3 (base and economy) for your approval (see "Phase 3 plan" above)
-- [ ] You: approve the Phase 3 plan, then Claude builds it in three steps (3a, 3b, 3c)
+- [x] You: approve the Phase 3 plan (2026-12-21)
+- [x] Claude: build and publish step 3a, the economy core (v0.4.0)
+- [ ] You: check 3a on the iPad (steps in the hand-off)
+- [ ] Claude: build 3b (production, repair, sell, walls, minimap), then 3c (saving)
 
 ## Appendix A: faction design (approved)
 

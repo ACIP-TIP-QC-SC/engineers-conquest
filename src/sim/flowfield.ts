@@ -61,8 +61,18 @@ export class FlowFieldBuilder {
     this.offset = new Int32Array(8);
     for (let d = 0; d < 8; d++) this.offset[d] = DIR_Y[d]! * size + DIR_X[d]!;
     this.stepMask = new Uint8Array(cells);
+    this.refresh();
+  }
+
+  /** Re-reads which steps are open, after buildings were placed or removed. */
+  refresh(): void {
+    const size = this.map.size;
+    const cells = size * size;
     for (let c = 0; c < cells; c++) {
-      if (map.blocked[c]) continue;
+      if (this.map.blocked[c]) {
+        this.stepMask[c] = 0;
+        continue;
+      }
       const tx = c % size;
       const ty = (c - tx) / size;
       let mask = 0;
@@ -186,5 +196,11 @@ export class FlowFieldCache {
 
   get size(): number {
     return this.fields.size;
+  }
+
+  /** Forgets every field and re-reads the map: routes change when buildings go up or come down. */
+  reset(): void {
+    this.fields.clear();
+    this.builder.refresh();
   }
 }

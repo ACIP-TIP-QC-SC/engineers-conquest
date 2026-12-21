@@ -6,8 +6,10 @@ export interface StartMessage {
   type: 'start';
   seed: number;
   unitCount: number;
-  /** 'stress' for the Phase 1 test (both teams computer-run), 'play' to command team 0. */
+  /** 'stress' for the Phase 1 test (both teams computer-run), 'play' to command team 0, 'match' for a base-building match. */
   mode: WorldMode;
+  /** For 'match': the player's faction, then the opponent's. */
+  factions?: [number, number];
 }
 
 /** Player orders, applied at the start of the next rules update. */
@@ -38,6 +40,10 @@ export interface SnapshotMessage {
   stepMs: number;
   checksum: number;
   shells: number;
+  /** Match mode: BUILDING_STRIDE values per building, PLAYER_STRIDE per player, FIELD_STRIDE per field (see base.ts). */
+  buildings?: Int32Array;
+  players?: Int32Array;
+  fields?: Int32Array;
 }
 
 export type FromWorker = SnapshotMessage;

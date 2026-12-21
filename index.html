@@ -24,6 +24,10 @@
       </svg>
     </div>
     <div id="hud" role="status" hidden>Loading…</div>
+    <div id="econ" aria-label="Scrap and power" hidden>
+      <span id="scrap">Scrap 0</span>
+      <span id="power"><span id="power-text">Power 0 / 0</span><span class="meter"><i></i></span></span>
+    </div>
 
     <nav id="side" aria-label="Game buttons">
       <button type="button" id="main-menu-btn">Main<br />menu</button>
@@ -31,7 +35,7 @@
       <button type="button" id="view-btn">View<br /><span id="view-label">wide</span></button>
       <button type="button" id="help-btn">Help</button>
       <button type="button" id="groups-btn" aria-pressed="false">Groups</button>
-      <button type="button" id="production-btn" disabled>Produc&shy;tion</button>
+      <button type="button" id="production-btn" aria-pressed="false" disabled>Build</button>
       <button type="button" id="commands-btn" aria-pressed="true">Com&shy;mands</button>
     </nav>
 
@@ -48,6 +52,20 @@
     </div>
 
     <div id="selection-info" aria-live="polite"></div>
+
+    <aside id="build" aria-label="Build menu" hidden>
+      <div class="tabs" role="tablist">
+        <button type="button" data-tab="base" role="tab">Buildings</button>
+        <button type="button" data-tab="defense" role="tab">Defenses</button>
+      </div>
+      <div id="cards"></div>
+    </aside>
+
+    <div id="place-bar" hidden>
+      <span id="place-text"></span>
+      <button type="button" id="place-cancel">Cancel</button>
+      <button type="button" id="place-ok" class="primary">Place</button>
+    </div>
 
     <section id="commands" aria-label="Commands">
       <button type="button" data-cmd="ability" disabled>Ability</button>
@@ -69,9 +87,11 @@
     <div id="main-menu" class="overlay" hidden>
       <div class="sheet narrow" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
         <h1 id="main-menu-title" class="title">Engineer's Conquest</h1>
-        <p class="note">Phase 2 test: camera and controls. You command the orange tanks.</p>
+        <p class="note">Phase 3 test: build a base on Snowline City. The other side's base stands still for now.</p>
         <button type="button" id="mm-resume" class="primary">Resume</button>
-        <button type="button" id="mm-new">New battle</button>
+        <button type="button" data-faction="0">New match: Civil Engineering</button>
+        <button type="button" data-faction="1">New match: Mechanical Engineering</button>
+        <button type="button" id="mm-new">Tank battle (controls test)</button>
       </div>
     </div>
 
@@ -80,7 +100,7 @@
         <h2 id="menu-title">Paused</h2>
         <div class="row">
           <button type="button" id="resume-btn" class="primary">Resume</button>
-          <button type="button" id="restart-btn">Restart battle</button>
+          <button type="button" id="restart-btn">Restart</button>
         </div>
         <div class="group">
           <span class="label">Settings</span>
@@ -133,7 +153,10 @@
         <h2 id="help-title">Controls</h2>
         <div class="help-text">
           <table>
-            <tr><th>Select a tank</th><td>Tap it</td></tr>
+            <tr><th>Build</th><td>Tap Build, tap a building, drag it into place (green fits, red doesn't), then tap Place. The nearest builder goes, or the builders you selected</td></tr>
+            <tr><th>More builders on a site</th><td>Select builders and tap the site</td></tr>
+            <tr><th>Send a harvester to another field</th><td>Select it and tap the field</td></tr>
+            <tr><th>Select a unit</th><td>Tap it</td></tr>
             <tr><th>Select a group</th><td>Drag one finger to draw a box</td></tr>
             <tr><th>Select all of one type on screen</th><td>Double-tap a tank</td></tr>
             <tr><th>Move</th><td>Tap the ground</td></tr>
