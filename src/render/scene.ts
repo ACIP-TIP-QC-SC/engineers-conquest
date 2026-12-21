@@ -7,6 +7,7 @@ import {
   FLAG_ALIVE,
   FLAG_TEAM,
   U_FLAGS,
+  U_HP,
   U_HULL,
   U_TURRET,
   U_X,
@@ -14,6 +15,7 @@ import {
   UNIT_STRIDE,
 } from '../sim/world';
 import { TICK_MS } from '../sim/protocol';
+import { CameraRig } from './camera-rig';
 
 /**
  * 3D view for the stress test. Each tank part (hull, turret, barrel) is one
@@ -37,6 +39,28 @@ const RECOIL_MS = 220;
 const RECOIL_DIST = 0.28;
 const FLASH_MS = 90;
 const BLAST_MS = 650;
+const MARKER_MS = 700;
+const MAX_MARKERS = 64;
+const BAR_W = 1.5;
+const BAR_H = 0.2;
+const BAR_Y = 1.7;
+
+/** Colours of the ground marker left by an order. */
+export const MARKER_COLOURS = {
+  move: 0x6fe07a,
+  attack: 0xff5a4a,
+  force: 0xffc23a,
+  guard: 0x5ac8ff,
+  cancel: 0xd0d0d0,
+} as const;
+export type MarkerKind = keyof typeof MARKER_COLOURS;
+
+interface Marker {
+  x: number;
+  z: number;
+  colour: THREE.Color;
+  start: number;
+}
 
 interface Shell {
   sx: number;
@@ -65,6 +89,24 @@ export class BattleScene {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
+  readonly rig: CameraRig;
+  /** Where each unit was last drawn (tiles), by unit number, for picking. */
+  readonly drawX = new Float32Array(MAX_UNITS);
+  readonly drawZ = new Float32Array(MAX_UNITS);
+  /** Snapshot flags of each unit as last drawn (0 when not drawn). */
+  readonly drawFlags = new Int32Array(MAX_UNITS);
+  /** 1 for each selected unit; set by the controls. */
+  readonly selected = new Uint8Array(MAX_UNITS);
+  private drawnCount = 0;
+  private readonly rings: THREE.InstancedMesh;
+  private readonly barBacks: THREE.InstancedMesh;
+  private readonly barFills: THREE.InstancedMesh;
+  private readonly markers: THREE.InstancedMesh;
+  private markerList: Marker[] = [];
+  private readonly billboard = new THREE.Quaternion();
+  private readonly pos = new THREE.Vector3();
+  private readonly scl = new THREE.Vector3();
+  private readonly col = new THREE.Color();
   private readonly sun: THREE.DirectionalLight;
   private readonly hulls: THREE.InstancedMesh;
   private readonly turrets: THREE.InstancedMesh;
@@ -90,8 +132,7 @@ export class BattleScene {
     const tiles = CONFIG.map.tiles;
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 1, 600);
-    this.camera.position.set(tiles / 2, 112, tiles / 2 + 96);
-    this.camera.lookAt(tiles / 2, 0, tiles / 2 + 4);
+    this.rig = new CameraRig(this.camera, { tiles });
 
     this.scene.add(new THREE.HemisphereLight(0xdfe8d8, 0x2a2f24, 1.5));
     this.sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
@@ -150,6 +191,17 @@ export class BattleScene {
       256,
       false,
     );
+
+    // Selection rings lie flat under selected tanks; health bars face the camera.
+    const ringGeo = new THREE.RingGeometry(1.05, 1.25, 32).rotateX(-Math.PI / 2).translate(0, 0.05, 0);
+    this.rings = this.instanced(ringGeo, overlay(0x7dff8a), MAX_UNITS, false);
+    this.barBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0x101010, 0.75), MAX_UNITS, false);
+    // Fill grows from its left edge, so scaling x shortens it toward the left.
+    this.barFills = this.instanced(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), overlay(0xffffff), MAX_UNITS, false, true);
+    this.barBacks.renderOrder = 2;
+    this.barFills.renderOrder = 3;
+    const markerGeo = new THREE.RingGeometry(0.55, 0.85, 24).rotateX(-Math.PI / 2).translate(0, 0.06, 0);
+    this.markers = this.instanced(markerGeo, overlay(0xffffff), MAX_MARKERS, false, true);
     this.setShadows(true);
   }
 
@@ -158,10 +210,7 @@ export class BattleScene {
     this.height = Math.max(1, height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelScale));
     this.renderer.setSize(this.width, this.height, false);
-    this.camera.aspect = this.width / this.height;
-    // Shift the picture left so the map sits beside the control panel on the right.
-    this.camera.filmOffset = this.width > 900 ? (this.camera.getFilmWidth() * 80) / this.width : 0;
-    this.camera.updateProjectionMatrix();
+    this.rig.resize(this.width, this.height);
   }
 
   /** 3D resolution scale (pixels per screen point), capped at the screen's own. */
@@ -217,7 +266,10 @@ export class BattleScene {
     for (let i = 0; i < count; i++) {
       const o = i * UNIT_STRIDE;
       const flags = next[o + U_FLAGS]!;
-      if (!(flags & FLAG_ALIVE)) continue;
+      if (!(flags & FLAG_ALIVE)) {
+        this.drawFlags[i] = 0;
+        continue;
+      }
       // Don't slide a tank that just came back from its old spot.
       const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0;
       const nx = next[o + U_X]! / SUB;
@@ -232,6 +284,9 @@ export class BattleScene {
       const tsin = Math.sin(ta);
       writeYaw(h, k, Math.cos(ha), Math.sin(ha), x, 0, y);
       writeYaw(tu, k, tcos, tsin, x, 0, y);
+      this.drawX[i] = x;
+      this.drawZ[i] = y;
+      this.drawFlags[i] = flags;
       const age = now - this.lastFire[i]!;
       const recoil = age < RECOIL_MS ? RECOIL_DIST * (1 - age / RECOIL_MS) : 0;
       writeYaw(b, k, tcos, tsin, x - tcos * recoil, 0, y - tsin * recoil);
@@ -243,12 +298,60 @@ export class BattleScene {
       }
       k++;
     }
+    for (let i = count; i < this.drawnCount; i++) this.drawFlags[i] = 0;
+    this.drawnCount = count;
     for (const m of [this.hulls, this.turrets, this.barrels]) {
       m.count = k;
       m.instanceMatrix.needsUpdate = true;
       m.instanceColor!.needsUpdate = true;
     }
+    this.updateSelection(next, count);
     this.updateEffects(now);
+  }
+
+  /** Number of units in the last drawn snapshot. */
+  get unitCount(): number {
+    return this.drawnCount;
+  }
+
+  /** Shows a short-lived marker on the ground where an order was given. */
+  addMarker(x: number, z: number, kind: MarkerKind, now: number): void {
+    if (this.markerList.length >= MAX_MARKERS) this.markerList.shift();
+    this.markerList.push({ x, z, colour: new THREE.Color(MARKER_COLOURS[kind]), start: now });
+  }
+
+  private updateSelection(next: Int32Array, count: number): void {
+    const maxHp = CONFIG.tank.hp;
+    this.billboard.copy(this.camera.quaternion);
+    const ring = this.rings.instanceMatrix.array as Float32Array;
+    const back = this.barBacks.instanceMatrix.array as Float32Array;
+    const fill = this.barFills.instanceMatrix.array as Float32Array;
+    const fillCol = this.barFills.instanceColor!.array as Float32Array;
+    let k = 0;
+    for (let i = 0; i < count; i++) {
+      if (!this.selected[i] || !(this.drawFlags[i]! & FLAG_ALIVE)) continue;
+      const x = this.drawX[i]!;
+      const z = this.drawZ[i]!;
+      writeYaw(ring, k, 1, 0, x, 0, z);
+      this.pos.set(x, BAR_Y, z);
+      this.scl.set(BAR_W + 0.08, BAR_H + 0.08, 1);
+      this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, k * 16);
+      const f = Math.max(0, Math.min(1, next[i * UNIT_STRIDE + U_HP]! / maxHp));
+      // Start the fill at the bar's left edge, measured along the camera's right.
+      this.pos.set(-BAR_W / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(x, BAR_Y, z));
+      this.scl.set(Math.max(0.001, BAR_W * f), BAR_H, 1);
+      this.tmp.compose(this.pos, this.billboard, this.scl).toArray(fill, k * 16);
+      this.col.setHSL((f * 120) / 360, 0.85, 0.5);
+      fillCol[k * 3] = this.col.r;
+      fillCol[k * 3 + 1] = this.col.g;
+      fillCol[k * 3 + 2] = this.col.b;
+      k++;
+    }
+    for (const m of [this.rings, this.barBacks, this.barFills]) {
+      m.count = k;
+      m.instanceMatrix.needsUpdate = true;
+    }
+    this.barFills.instanceColor!.needsUpdate = true;
   }
 
   render(): void {
@@ -277,6 +380,9 @@ export class BattleScene {
     this.flashList = [];
     this.blastList = [];
     this.lastFire.fill(-1e9);
+    this.markerList = [];
+    this.selected.fill(0);
+    this.drawFlags.fill(0);
   }
 
   private updateEffects(now: number): void {
@@ -300,6 +406,25 @@ export class BattleScene {
     this.drawBursts(this.flashes, this.flashList, now, FLASH_MS, (p) => 1.2 - p * 0.8);
     this.blastList = this.blastList.filter((f) => now - f.start < BLAST_MS);
     this.drawBursts(this.blasts, this.blastList, now, BLAST_MS, (p) => (p < 0.3 ? 0.4 + p * 5 : 1.9 * (1 - (p - 0.3) / 0.7)));
+
+    this.markerList = this.markerList.filter((m) => now - m.start < MARKER_MS);
+    const mm = this.markers.instanceMatrix.array as Float32Array;
+    const mc = this.markers.instanceColor!.array as Float32Array;
+    k = 0;
+    for (const m of this.markerList) {
+      const p = (now - m.start) / MARKER_MS;
+      const s = 1.6 - p * 1.1;
+      this.tmp.makeScale(s, 1, s).setPosition(m.x, 0, m.z).toArray(mm, k * 16);
+      // Fade toward the ground colour as it shrinks.
+      const fade = 1 - p * 0.6;
+      mc[k * 3] = m.colour.r * fade;
+      mc[k * 3 + 1] = m.colour.g * fade;
+      mc[k * 3 + 2] = m.colour.b * fade;
+      k++;
+    }
+    this.markers.count = k;
+    this.markers.instanceMatrix.needsUpdate = true;
+    this.markers.instanceColor!.needsUpdate = true;
   }
 
   private drawBursts(mesh: THREE.InstancedMesh, list: Burst[], now: number, life: number, size: (p: number) => number): void {
@@ -315,14 +440,20 @@ export class BattleScene {
     mesh.instanceMatrix.needsUpdate = true;
   }
 
-  private instanced(geo: THREE.BufferGeometry, mat: THREE.Material, capacity: number, shadow: boolean): THREE.InstancedMesh {
+  private instanced(
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    capacity: number,
+    shadow: boolean,
+    colours = shadow,
+  ): THREE.InstancedMesh {
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, capacity));
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (shadow) {
+    if (colours) {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, capacity) * 3), 3);
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      this.casters.push(mesh);
     }
+    if (shadow) this.casters.push(mesh);
     mesh.count = 0;
     mesh.frustumCulled = false;
     this.scene.add(mesh);
@@ -357,6 +488,17 @@ export class BattleScene {
       this.scene.add(pad);
     });
   }
+}
+
+/** Flat, unlit material drawn over the ground without casting shadows. */
+function overlay(colour: number, opacity = 1): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color: colour,
+    transparent: opacity < 1,
+    opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
 }
 
 function lerp(a: number, b: number, t: number): number {

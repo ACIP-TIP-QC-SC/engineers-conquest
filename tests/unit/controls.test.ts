@@ -1,0 +1,349 @@
+import { describe, expect, it } from 'vitest';
+import { Controls, type ControlsHost, type Spot } from '../../src/ui/controls';
+import {
+  CMD_ATTACK,
+  CMD_FORCE_FIRE,
+  CMD_GUARD,
+  CMD_MOVE,
+  CMD_SCATTER,
+  CMD_STOP,
+  CMD_WAYPOINTS,
+  MOVE_ATTACK,
+  MOVE_FORCE,
+  MOVE_NORMAL,
+  type Command,
+} from '../../src/sim/commands';
+
+/**
+ * A fake screen: unit u stands at screen (100 + 50u, 100); the ground spot under
+ * screen (x, y) is (x * 10, y * 10) sub-tiles. Units 0..4 are ours, 10 and 11 enemies.
+ * Units 0..2 are on screen.
+ */
+function setup() {
+  const sent: Command[] = [];
+  const said: string[] = [];
+  const looked: Spot[] = [];
+  const markers: string[] = [];
+  const alive = new Set([0, 1, 2, 3, 4, 10, 11]);
+  const mine = (u: number) => u < 10;
+  const screenOf = (u: number) => ({ x: 100 + 50 * u, y: 100 });
+  const host: ControlsHost = {
+    pick(sx, sy) {
+      for (const u of alive) {
+        const p = screenOf(u);
+        if (Math.hypot(p.x - sx, p.y - sy) < 20) return u;
+      }
+      return -1;
+    },
+    ground: (sx, sy) => ({ x: Math.round(sx * 10), y: Math.round(sy * 10) }),
+    isMine: mine,
+    isAlive: (u) => alive.has(u),
+    typeOf: (u) => (u === 2 ? 1 : 0),
+    mineInRect(x0, y0, x1, y1) {
+      return [...alive].filter((u) => {
+        const p = screenOf(u);
+        return mine(u) && p.x >= Math.min(x0, x1) && p.x <= Math.max(x0, x1) && p.y >= Math.min(y0, y1) && p.y <= Math.max(y0, y1);
+      });
+    },
+    mineOnScreen: () => [0, 1, 2].filter((u) => alive.has(u)),
+    allMine: () => [...alive].filter(mine).sort((a, b) => a - b),
+    unitSpot: (u) => ({ x: u * 1000, y: 500 }),
+    home: () => ({ x: 20000, y: 100000 }),
+    lookAt: (s) => looked.push(s),
+    send: (c) => sent.push(c),
+    marker: (_s, kind) => markers.push(kind),
+    say: (t) => said.push(t),
+    sound: () => {},
+  };
+  const c = new Controls(host);
+  const at = (u: number) => screenOf(u);
+  const tap = (x: number, y: number) => c.gesture({ kind: 'tap', x, y });
+  const tapUnit = (u: number) => tap(at(u).x, at(u).y);
+  return { c, sent, said, looked, markers, alive, tap, tapUnit, at };
+}
+
+describe('selecting', () => {
+  it('tapping your unit selects only it; tapping ground with nothing selected does nothing', () => {
+    const s = setup();
+    s.tap(600, 600);
+    expect(s.sent).toEqual([]);
+    s.tapUnit(1);
+    expect(s.c.selection).toEqual([1]);
+    s.tapUnit(3);
+    expect(s.c.selection).toEqual([3]);
+  });
+
+  it('tapping an enemy with nothing selected gives no order', () => {
+    const s = setup();
+    s.tapUnit(10);
+    expect(s.sent).toEqual([]);
+    expect(s.c.selection).toEqual([]);
+  });
+
+  it('a box selects only your units inside it', () => {
+    const s = setup();
+    s.c.gesture({ kind: 'boxEnd', x0: 120, y0: 50, x1: 230, y1: 150 });
+    expect(s.c.selection).toEqual([1, 2]);
+    s.c.gesture({ kind: 'boxEnd', x0: 0, y0: 50, x1: 1000, y1: 150 });
+    expect(s.c.selection).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('double-tapping a unit selects all of its type on screen', () => {
+    const s = setup();
+    s.tapUnit(0);
+    s.c.gesture({ kind: 'doubleTap', ...s.at(0) });
+    expect(s.c.selection).toEqual([0, 1]); // 2 is another type, 3 and 4 are off screen
+  });
+
+  it('dead units drop out of the selection', () => {
+    const s = setup();
+    s.c.select([0, 1]);
+    s.alive.delete(1);
+    s.c.prune();
+    expect(s.c.selection).toEqual([0]);
+  });
+});
+
+describe('orders by tapping', () => {
+  it('tapping ground moves the selection there', () => {
+    const s = setup();
+    s.c.select([0, 1]);
+    s.tap(500, 400);
+    expect(s.sent).toEqual([{ kind: CMD_MOVE, units: [0, 1], x: 5000, y: 4000, mode: MOVE_NORMAL }]);
+    expect(s.markers).toEqual(['move']);
+  });
+
+  it('tapping an enemy attacks it', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.tapUnit(11);
+    expect(s.sent).toEqual([{ kind: CMD_ATTACK, units: [0], target: 11 }]);
+  });
+});
+
+describe('hold and cancel', () => {
+  it('hold deselects', () => {
+    const s = setup();
+    s.c.select([0, 1]);
+    s.c.gesture({ kind: 'hold', x: 600, y: 600 });
+    expect(s.c.selection).toEqual([]);
+  });
+
+  it('hold cancels a waiting command first, keeping the selection', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('attackMove', 0);
+    s.c.gesture({ kind: 'hold', x: 600, y: 600 });
+    expect(s.c.mode).toBeNull();
+    expect(s.c.selection).toEqual([0]);
+  });
+
+  it('hold-tap on a selected unit takes just that unit out', () => {
+    const s = setup();
+    s.c.select([0, 1, 2]);
+    s.c.gesture({ kind: 'holdTap', ...s.at(1) });
+    expect(s.c.selection).toEqual([0, 2]);
+  });
+
+  it('hold-tap elsewhere and the right mouse button cancel like a hold', () => {
+    const s = setup();
+    s.c.select([0, 1]);
+    s.c.gesture({ kind: 'cancel', x: 700, y: 700 });
+    expect(s.c.selection).toEqual([]);
+    expect(s.sent).toEqual([]);
+  });
+});
+
+describe('command bar', () => {
+  it('commands need a selection first', () => {
+    const s = setup();
+    s.c.button('stop', 0);
+    s.c.button('attackMove', 0);
+    expect(s.sent).toEqual([]);
+    expect(s.c.mode).toBeNull();
+    expect(s.said).toEqual(['Select units first', 'Select units first']);
+  });
+
+  it('Guard, Stop and Scatter act at once', () => {
+    const s = setup();
+    s.c.select([0, 1]);
+    s.c.button('guard', 0);
+    s.c.button('stop', 1000);
+    s.c.button('scatter', 2000);
+    expect(s.sent.map((c) => c.kind)).toEqual([CMD_GUARD, CMD_STOP, CMD_SCATTER]);
+  });
+
+  it('next-tap commands apply once, then switch off', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('attackMove', 0);
+    expect(s.c.mode).toBe('attackMove');
+    s.tap(500, 400);
+    expect(s.sent[0]).toMatchObject({ kind: CMD_MOVE, mode: MOVE_ATTACK });
+    expect(s.c.mode).toBeNull();
+    s.tap(600, 400);
+    expect(s.sent[1]).toMatchObject({ kind: CMD_MOVE, mode: MOVE_NORMAL });
+  });
+
+  it('tapping a lit button switches it off', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('forceMove', 0);
+    s.c.button('forceMove', 1000);
+    expect(s.c.mode).toBeNull();
+  });
+
+  it('force move goes to the spot even when tapping a unit', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('forceMove', 0);
+    s.tapUnit(10);
+    expect(s.sent[0]).toMatchObject({ kind: CMD_MOVE, mode: MOVE_FORCE, x: 6000, y: 1000 });
+  });
+
+  it('force fire hits the spot, or the unit tapped, whoever owns it', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('forceFire', 0);
+    s.tap(500, 400);
+    s.c.button('forceFire', 1000);
+    s.tapUnit(2);
+    expect(s.sent).toEqual([
+      { kind: CMD_FORCE_FIRE, units: [0], x: 5000, y: 4000 },
+      { kind: CMD_FORCE_FIRE, units: [0], x: 2000, y: 500 },
+    ]);
+  });
+
+  it('attack move on an enemy attacks it', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('attackMove', 0);
+    s.tapUnit(10);
+    expect(s.sent[0]).toEqual({ kind: CMD_ATTACK, units: [0], target: 10 });
+  });
+
+  it('move and guard guards a spot, or escorts a friendly unit', () => {
+    const s = setup();
+    s.c.select([0, 1]);
+    s.c.button('moveGuard', 0);
+    s.tap(500, 400);
+    s.c.button('moveGuard', 1000);
+    s.tapUnit(3);
+    expect(s.sent).toEqual([
+      { kind: CMD_MOVE, units: [0, 1], x: 5000, y: 4000, mode: MOVE_NORMAL, thenGuard: 1 },
+      { kind: CMD_ATTACK, units: [0, 1], target: 3 },
+    ]);
+  });
+
+  it('queue moves: taps add stops, the button sends them in order', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('queue', 0);
+    s.tap(400, 400);
+    s.tap(800, 400);
+    s.tap(800, 700);
+    expect(s.sent).toEqual([]);
+    expect(s.c.queue.length).toBe(3);
+    s.c.button('queue', 5000);
+    expect(s.sent).toEqual([
+      { kind: CMD_WAYPOINTS, units: [0], points: [4000, 4000, 8000, 4000, 8000, 7000], mode: MOVE_NORMAL, loop: 0 },
+    ]);
+    expect(s.c.mode).toBeNull();
+  });
+
+  it('queue moves: tapping the first stop again makes a patrol loop', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('queue', 0);
+    s.tap(400, 400);
+    s.tap(800, 400);
+    s.tap(405, 402); // near the first stop
+    expect(s.sent).toEqual([{ kind: CMD_WAYPOINTS, units: [0], points: [4000, 4000, 8000, 4000], mode: MOVE_NORMAL, loop: 1 }]);
+    expect(s.said).toContain('Patrol set');
+  });
+
+  it('same type: on screen, then the whole map when pressed twice', () => {
+    const s = setup();
+    s.c.select([0]);
+    s.c.button('sameType', 0);
+    expect(s.c.selection).toEqual([0, 1]);
+    s.c.button('sameType', 200);
+    expect(s.c.selection).toEqual([0, 1, 3, 4]);
+  });
+
+  it('all on screen, then the whole map when pressed twice', () => {
+    const s = setup();
+    s.c.button('allOnScreen', 0);
+    expect(s.c.selection).toEqual([0, 1, 2]);
+    s.c.button('allOnScreen', 300);
+    expect(s.c.selection).toEqual([0, 1, 2, 3, 4]);
+    s.c.button('allOnScreen', 2000); // too slow: a fresh single press
+    expect(s.c.selection).toEqual([0, 1, 2]);
+  });
+
+  it('next unit steps through your units and looks at each', () => {
+    const s = setup();
+    s.c.button('nextUnit', 0);
+    s.c.button('nextUnit', 1000);
+    expect(s.c.selection).toEqual([1]);
+    expect(s.looked).toEqual([
+      { x: 0, y: 500 },
+      { x: 1000, y: 500 },
+    ]);
+  });
+
+  it('home looks at the base; last alert looks where you were hit', () => {
+    const s = setup();
+    s.c.button('home', 0);
+    s.c.button('lastAlert', 0);
+    expect(s.said).toContain('No alerts yet');
+    s.c.attacked({ x: 7, y: 8 }, 0);
+    s.c.button('lastAlert', 10);
+    expect(s.looked).toEqual([
+      { x: 20000, y: 100000 },
+      { x: 7, y: 8 },
+    ]);
+  });
+
+  it('alert messages are limited to one every 10 seconds', () => {
+    const s = setup();
+    s.c.attacked({ x: 1, y: 1 }, 0);
+    s.c.attacked({ x: 2, y: 2 }, 5000);
+    s.c.attacked({ x: 3, y: 3 }, 10_000);
+    expect(s.said.filter((t) => t.includes('attack')).length).toBe(2);
+    expect(s.c.lastAlert).toEqual({ x: 3, y: 3 });
+  });
+});
+
+describe('groups', () => {
+  it('hold assigns, tap selects, and the group shows as selected', () => {
+    const s = setup();
+    s.c.select([1, 3]);
+    s.c.assignGroup(0);
+    s.c.select([]);
+    expect(s.c.groupSelected(0)).toBe(false);
+    s.c.selectGroup(0);
+    expect(s.c.selection).toEqual([1, 3]);
+    expect(s.c.groupSelected(0)).toBe(true);
+    s.tapUnit(1);
+    expect(s.c.groupSelected(0)).toBe(false);
+  });
+
+  it('double tap jumps to the middle of the group', () => {
+    const s = setup();
+    s.c.select([1, 3]);
+    s.c.assignGroup(4);
+    s.c.jumpToGroup(4);
+    expect(s.looked).toEqual([{ x: 2000, y: 500 }]);
+  });
+
+  it('dead members are skipped', () => {
+    const s = setup();
+    s.c.select([1, 3]);
+    s.c.assignGroup(2);
+    s.alive.delete(3);
+    expect(s.c.groupSize(2)).toBe(1);
+    s.c.selectGroup(2);
+    expect(s.c.selection).toEqual([1]);
+  });
+});
