@@ -14,8 +14,9 @@ Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 t
 8. Phases
 9. How we work together
 10. Risks
-11. Next steps
-12. Appendix A: faction design (approved)
+11. Phase 3 plan: base and economy
+12. Next steps
+13. Appendix A: faction design (approved)
 
 ## Summary
 
@@ -482,6 +483,49 @@ The biggest risk is scope, not the iPad.
 | Private material ends up in the public repository | The reference guide or screenshots get committed | Keep them outside the repository; check before each commit |
 | Art or names too close to Red Alert | A unit you would recognize at a glance, or a borrowed name such as "Tesla" | Redesign or rename it before it ships |
 
+## Phase 3 plan: base and economy (waiting for your approval)
+
+**Goal:** start a match with an HQ, a builder and 5,000 Scrap, and build a full base up to Tier 3 by touch. Harvesters gather Scrap on their own, power shortages slow you down as designed, and the match saves and reloads. Fighting between factions comes in Phase 4 and the computer opponent in Phase 5, so the other side is a still, passive base for now.
+
+**Pass (from the phase table):** you reach Tier 3 without help, power shortages behave as designed, and a save reloads to the same match.
+
+### What gets built
+
+| Part | Details |
+| --- | --- |
+| Match start | New match screen: pick Civil or Mechanical. You start with the faction's HQ, one builder and 5,000 Scrap; the other faction's passive base stands in the far corner. The stress and controls tests stay in the Menu |
+| Map 1 (first layout) | City and snow: a block of city streets in the centre that splits the map into lanes, snowy open ground and forests toward the corners, two start areas and eight salvage fields. Placeholder shapes; the finished look comes in Phase 6. Stored in `data/maps/map1.json` |
+| Buildings | Every Tier 1 building of both factions, plus the Tier 2 and Tier 3 labs (Materials Testing Lab, Structural Research Center, Machine Shop, Proving Grounds). Footprints on the tile grid that block movement; routes around them update when one is placed or removed. Each has HP, a power value and a tier. Numbers in `data/factions/civil.json` and `mechanical.json` |
+| Builders | Surveyor and Fitter. Pick a building from the build menu, place it, and the builder walks over and raises it. Several builders on one site build faster. Builders repair buildings (Surveyors 50% faster) |
+| Build radius | A building's footprint must be within 6 tiles of one of your buildings. Civil's Rapid Formwork: defenses and walls within 12 tiles of any Civil building |
+| Paying | Scrap drains while a building or unit is made and pauses at 0 Scrap. Build time is 1 second per 60 Scrap, with Civil's buildings 25% faster and 20% cheaper |
+| Selling | Sell a building for half its cost back |
+| Scrap and harvesting | Salvage fields hold Scrap and slowly grow back. Refineries come with a harvester. Harvesters drive to the nearest field, load 500 Scrap (Dump Hauler 600), return to the nearest refinery and repeat on their own: about a 40-second round trip. You can send one to another field. Quarry Pits add 150 Scrap a minute, at most 3 |
+| Power | Plants give +100; other buildings use power. Below 100%: production runs 50% slower, the minimap goes dark, and powered defenses show as half rate (they start firing in Phase 4). At 0, powered defenses shut off |
+| Tiers | Tier 2 needs the faction's Tier 2 lab; Tier 3 needs the Tier 3 lab. Locked cards in the build menu say what they need. Tier 2 and 3 units, defenses and the Capstone come in Phase 4 |
+| Production | Separate queues for each barracks and vehicle factory (up to 5 items). In this phase they make builders and harvesters, plus the Phase 1 test tank as a placeholder so you can try queues and rally points; the factions' fighting units come in Phase 4. Tap the ground with a factory selected to set its rally point |
+| Defenses and walls | Placed and powered like other buildings; walls placed by dragging a line. They fire from Phase 4 |
+| Build menu | A panel on the right with tabs for Buildings, Defenses and Units, showing cost, time and power on each card. Tap a card, then drag the see-through building where you want it (green fits, red doesn't), then tap the tick. Selecting a building shows its queue, Repair and Sell |
+| Top bar | Scrap, and a power bar (made and used) that turns red during a shortage |
+| Minimap | Bottom-left, on while you have a working minimap tower and enough power. Tap it to look there |
+| Saving | The match saves itself to the iPad every minute and when you leave the app; Continue on the main screen reloads it. Works offline. A reloaded match carries on with the same checksum |
+
+### Build order and test points
+
+1. **3a, economy core:** match start, Map 1, placement, builders, power, Scrap, refinery and harvesters, top bar and build menu with a few buildings. Published for a short look on the iPad (placing buildings by touch is the riskiest part, so it gets checked early).
+2. **3b, full Tier 1 to Tier 3:** every building listed above for both factions, tiers, labs, production queues, rally points, Quarry Pits, repair, sell, walls, minimap.
+3. **3c, saving:** autosave, Continue, and the reload check. Then the full Phase 3 test on the iPad.
+
+### Checks
+
+- Unit tests: costs and build times, power shortage effects, the harvest loop (about 40 seconds), Quarry Pit income, tier locks, build radius, paying and pausing at 0 Scrap, selling, and save then reload giving the same checksum.
+- Browser tests: place a building by touch, queue a unit, save and continue.
+- The 500-tank stress test still holds 60 fps; the rules stay whole-number and repeatable.
+
+### Your test at the end of Phase 3 (about 20 minutes)
+
+Start a match as each faction, build to Tier 3, let harvesters run, build too few power plants on purpose and watch production slow, then close the app and Continue.
+
 ## Next steps
 
 - [x] Claude: remove Godot, set up the web app and publish it on GitHub Pages
@@ -500,7 +544,8 @@ The biggest risk is scope, not the iPad.
 - [x] Claude: build and publish Phase 2 (v0.3.0); fixes from your iPad tests in v0.3.1 to v0.3.4 (formation moves, deeper top strip, 60-unit selection limit, messages clear the strip)
 - [x] You: play with the controls on the iPad for 10 minutes, using the checklist in the hand-off
 - [x] You: approve Phase 2 (2026-12-21)
-- [ ] Claude: plan Phase 3 (base and economy) for your approval
+- [x] Claude: plan Phase 3 (base and economy) for your approval (see "Phase 3 plan" above)
+- [ ] You: approve the Phase 3 plan, then Claude builds it in three steps (3a, 3b, 3c)
 
 ## Appendix A: faction design (approved)
 
