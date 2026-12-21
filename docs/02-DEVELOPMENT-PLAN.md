@@ -30,11 +30,11 @@ Four factions, each built on an engineering discipline, fight over Scrap:
 
 Version 1 is one player against one computer opponent at four difficulty levels, on three maps, with the approved faction design built in playable stages. It is single-player only. Anyone with the link can install and play it.
 
-Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run will set the battle size; then Phase 2 (camera and controls) starts once you approve Phase 1.
+Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps. Phase 2 (camera and controls) starts once you approve Phase 1.
 
 ## What is needed from you
 
-All questions were answered on 2026-12-21, except the battle size (question 17), which waits for the 500-tank run.
+All questions were answered on 2026-12-21, except the battle size (question 17), which waits for your confirmation.
 
 ### Device and schedule
 
@@ -71,7 +71,7 @@ All questions were answered on 2026-12-21, except the battle size (question 17),
 
 | # | Question | Default | Your answer |
 | --- | --- | --- | --- |
-| 17 | How many tanks should the largest battle allow? | 300, or 500 if the 500-tank run passes | Waiting for the 500-tank run |
+| 17 | How many tanks should the largest battle allow? | 300, or 500 if the 500-tank run passes | 500-tank run passed at 60 fps. Proposed: plan for 500, rechecked in Phase 4 with faction effects and Phase 6 with finished models; 300 is the fallback. Waiting for your confirmation |
 | 18 | Where should this plan be kept? | A file kept outside the repository | In the public repository, `docs/` |
 
 ### Throughout
@@ -379,7 +379,7 @@ Frame rates count only when measured in the last minute of a 15-minute run, when
 
 Phase 0 reference point: 300 placeholder boxes at 60 fps, with rules taking 1 to 2 ms per update.
 
-Phase 1 result (2026-12-21, iPad, usual apps open, resolution 2, shadows on): 300 tanks at 60.0 fps in every minute of 15, lowest second 60, rules 0.7 ms on average and 6 ms at most, about 15 draw calls and 21,000 triangles, graphics memory about 61 MB, no slowdown and no crash. 60 fps is the screen's limit, so the iPad has headroom the test could not show; a 500-tank run measures it. Effects the factions add, such as gas clouds, chain lightning and Capstone blasts, are budgeted in Phase 4 and rechecked with the stress test.
+Phase 1 result (2026-12-21, iPad, usual apps open, resolution 2, shadows on): 300 tanks at 60.0 fps in every minute of 15, lowest second 60, rules 0.7 ms on average and 6 ms at most, about 15 draw calls and 21,000 triangles, graphics memory about 61 MB, no slowdown and no crash. 500 tanks (same day, same settings) also held 60.0 fps in every minute, with rules 1.0 ms on average and 5 ms at most, about 34,000 triangles and no slowdown. On both runs the iPad's checksum matched the build computer's exactly (1962410547 for 300 tanks, 1340616550 for 500), so the rules give identical results across devices. 60 fps is the screen's limit, so the true ceiling is higher still. Effects the factions add, such as gas clouds, chain lightning and Capstone blasts, are budgeted in Phase 4 and rechecked with the stress test.
 
 ## Phases
 
@@ -491,8 +491,9 @@ The biggest risk is scope, not the iPad.
 - [x] Claude: build and publish the Phase 1 stress test (v0.2.0)
 - [x] You: run it on the iPad for 15 minutes (passed 2026-12-21: 300 tanks at 60 fps)
 - [x] You: answer questions 1 to 16 (answered 2026-12-21)
-- [ ] You: run the 500-tank test and send the report; then confirm the battle size (question 17)
-- [ ] Claude: publish the fix for the dark strip under the Home indicator (v0.2.1, after the 500-tank run)
+- [x] You: run the 500-tank test (passed 2026-12-21: 60 fps)
+- [ ] You: confirm the battle size (question 17)
+- [x] Claude: publish the fix for the dark strip under the Home indicator (v0.2.1)
 - [ ] You: confirm the dark strip is gone (the panel should show a view height of 820)
 - [ ] You: approve Phase 1
 - [ ] Claude: plan Phase 2 (camera and controls) for your approval
