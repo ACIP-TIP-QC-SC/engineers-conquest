@@ -146,7 +146,7 @@ async function tapBuilding(page: Page, id: string): Promise<number> {
   return b[0];
 }
 
-test('tap a barracks: queue Hardhats, set the rally point, then sell it', async ({ page }) => {
+test('tap a barracks: queue Demolition Crews, set the rally point, then sell it', async ({ page }) => {
   test.setTimeout(90_000);
   await ready(page);
   await placeAndWait(page, 'generatorYard');
@@ -155,8 +155,8 @@ test('tap a barracks: queue Hardhats, set the rally point, then sell it', async 
   await expect(page.locator('#bpanel')).toBeVisible();
   await expect(page.locator('#bp-name')).toHaveText('Worker Camp');
   expect(await ec3(page, (e) => e.selectedBuilding())).toBe(camp);
-  await page.locator('#bp-units [data-unit="hardhat"]').click();
-  await page.locator('#bp-units [data-unit="hardhat"]').click();
+  await page.locator('#bp-units [data-unit="demolitionCrew"]').click();
+  await page.locator('#bp-units [data-unit="demolitionCrew"]').click();
   await expect(page.locator('#bp-queue button:not([disabled])')).toHaveCount(2);
   // Take the second off again.
   await page.locator('#bp-queue button').nth(1).click();
@@ -166,7 +166,7 @@ test('tap a barracks: queue Hardhats, set the rally point, then sell it', async 
   await tapAt(page, gx, gy);
   await expect.poll(() => ec3(page, (e) => e.rally(e.selectedBuilding())[0])).toBeGreaterThan(16 * 1024);
   await expect.poll(() => ec3(page, (e) => e.unitRoles().tank ?? 0), { timeout: 30_000 }).toBe(1);
-  await expect(page.locator('#toast')).toContainText('Hardhat ready');
+  await expect(page.locator('#toast')).toContainText('Demolition Crew ready');
   // Sell: the first tap asks, the second sells for half the price.
   const before = await ec(page, (e) => e.scrap());
   await page.locator('#bp-sell').click();
