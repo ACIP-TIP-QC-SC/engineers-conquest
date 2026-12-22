@@ -1,15 +1,17 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 8 · Last updated: 2026-12-22, at v0.12.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 9 · Last updated: 2026-12-22, at v0.12.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
-| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs. The owner checked v0.9.1 on 2026-12-22: all passed. v0.9.2 (published 2026-12-22) fixes routes that went round walls a side had not seen. v0.10.0 is step 4A3a: plateaus, ramps, rock that stops shots and the new Map 1. Published and checked by the owner on 2026-12-22: plateau, ramps, rock and 200 against 200 passed; match length is left as it is for now. v0.10.1 draws any number of buildings (the screen stopped at 256). It was pushed to `main` on 2026-12-22, but one browser test ran out of time on GitHub, so it never went live. v0.11.0 is step 4A3b: bridges, Desert Lake and Island City. It includes v0.10.1 and lighter browser tests. Published 2026-12-22; the owner's iPad test is next. v0.12.0 is step 4B1: Electrical Engineering, and a menu that picks any faction for both sides. Approved for publishing on 2026-12-22 and pushed to `main`; goes live when GitHub's checks pass. The owner's iPad test is next |
+| Then | Step 4A2, battle systems (v0.9.0, with the owner's changes in v0.9.1 and v0.9.2): checked, all passed. Step 4A3a, terrain and the new Map 1 (v0.10.0): checked, passed; match length left as it is. v0.10.1: any number of buildings is drawn. Step 4A3b, bridges, Desert Lake and Island City (v0.11.0): published, not checked by the owner yet |
+| Now | v0.12.0, step 4B1: Electrical Engineering, and a menu that picks any faction for both sides. Approved by the owner on 2026-12-22 and pushed to `main`. Live since 2026-12-22, about 17:40 UTC (the first try stalled while GitHub downloaded its test browsers). The owner has not tested it yet |
 | Next task | Step 4B2 (Chemical, Tier 1), then four-player matches |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.11.0, until v0.12.0 passes GitHub's checks) |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.12.0) |
+| Working branch | `claude/peaceful-sagan-948600`: `main` plus changes to the documents only |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
 | Waiting on the owner | The iPad tests of v0.11.0 and v0.12.0 |
@@ -85,6 +87,7 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 | A patrol waits while its units fight | Confirmed | Owner's choice, 2026-12-22 |
 | Decon shower on Chemical's repair building | Confirmed | Owner's choice, 2026-12-22 |
 | No garrison for Electrical or Chemical | Confirmed | Owner's choice, 2026-12-22 |
+| Build, push and publish go on automatically | Confirmed | Owner's instruction, 2026-12-22: no yes needed for each publish. What there is to test goes in a running list (see "How releases work now") |
 
 ## Open questions
 
@@ -96,7 +99,7 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 2. **Nothing paid.** No paid tools, hosting, libraries, assets, fonts, sounds or subscriptions. Use free plans that need no card, and stay inside their limits. Assets must be our own or under a free licence that allows this use (for example CC0, or CC BY with credit).
 3. **The repository is public.** Never commit secrets, and keep the owner's reference guide, the reference app's screenshots and the art reference pictures out of it.
 4. **Hold the scope.** New ideas go to "Later versions" unless something of similar size comes out.
-5. **One phase at a time.** Do not start a phase until the previous one passes its test and the owner approves it.
+5. **One step at a time, in the plan's order.** Within the approved plan, build, push and publish without waiting; the owner tests as time allows. Fix what the owner reports before anything new. A new phase, and the four-player step, still need their plan approved first.
 6. **The iPad is the judge.** Desktop or simulator speed does not count as a pass. Tests run with the owner's usual apps open in the background, not after a fresh restart.
 7. **Keep 20% in reserve.** Every performance limit is set for an iPad 10th gen running 20% slower than new. See "Performance budget" in the plan.
 8. **Numbers live in data files.** Unit, building and map values go in `data/`, never in code. Rules values are whole numbers.
@@ -146,34 +149,67 @@ npm run test:e2e     # browser tests against the build
 
 In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run browser tests with `CHROMIUM_PATH` set to the installed Chromium and `--project=chromium`; WebKit runs in CI.
 
+## How releases work now
+
+Since 2026-12-22 the owner wants building, pushing and publishing to go on automatically. For each step:
+
+1. Build it with tests, and update `SPEC.md`, `CHANGELOG.md` and the files in `docs/`. Raise the version.
+2. Run every check here (see the working notes), push the working branch, and start GitHub's checks on it by hand.
+3. When they pass, push to `main`. Watch that run too: it checks again and then deploys. If only the browser download stalled, rerun the failed job.
+4. Check that the live page holds the new version number. Only then is it published.
+5. Update the owner's test list, `docs/05-THINGS-TO-TEST.md`, and send it to the owner.
+6. Go on with the next step. Read new results from the owner first and fix those before anything new.
+
+Never publish while the owner says a timed test is running. Keep versions small enough to test in 5 to 15 minutes, and keep old saves loading, or say clearly that they won't.
+
 ## Next task in detail
 
-### 1. Check on the iPad (owner, about 5 minutes)
+### 1. The owner's iPad results
 
-Menu > Stress panel shows 0.12.0. A match saved by 0.10.0 or later still loads.
+Not checked yet, all possible in v0.12.0 (Menu > Stress panel shows the version):
 
 - **Main menu:** pick Electrical for yourself and any faction for the computer, then New match.
 - **Lightning:** Battle lab, Arc Rovers against a crowd of Rivetmen. Bolts jump from one to the next.
 - **Fence Pylons:** draw a line across the enemy's way. Soldiers go round or break a pylon; vehicles cross and get hurt.
 - **Spare power:** build plants, and the fire bonus next to Power goes up.
-- **A match** as Electrical, and one against it. Does it feel too strong or too weak?
+- **A match** as Electrical, and one against it. Too strong or too weak, above all against Civil?
+- **From v0.11.0:** the old walled match shows all its buildings; 100 units over a bridge; a fight on a bridge; a match on Desert Lake and one on Island City.
 
-Still open from v0.11.0: the old walled match shows all its buildings; 100 units over a bridge; a fight on a bridge; a match on Desert Lake and on Island City.
+### 2. Step 4B2: Chemical, Tier 1 (v0.13.0)
 
-### 2. Step 4B2, then four-player matches
+Approved and decided; nothing of it is built. The design is in Appendix A of the plan. What it needs:
 
-Chemical, Tier 1: gas clouds and masks, Corrode, Stim, the decon shower on the repair building, the Fume Carrier, the Scrubber Tower, soldiers trained 25% faster, buildings with 20% less HP. The four-player step (Maps 4 and 5) needs its own plan and approval. New buildings take `"later": 3`; see the working notes.
+| Part | What to build | Where it goes |
+| --- | --- | --- |
+| Faction data | `data/factions/chemical.json`: 11 buildings and a repair building (a name is still needed), 6 units. HP and ranges aren't in the design: derive them from the other factions, buildings with 20% less HP | Buildings take `"later": 3`; raise the loop in `catalog.ts` to 3; add it to `RAW_FACTIONS` after Electrical. The menus and the Battle lab list it by themselves |
+| Gas clouds | 10 damage a second to unmasked infantry for 5 seconds; all Chemical infantry is masked | New rules state, so it must be saved, filtered by fog (`eventsFor`, the snapshot), and drawn. Merge overlapping clouds, or 200 units make too many |
+| Vapor Sprayer and Sprayer | A cone of Chemical damage that leaves a cloud; the Sprayer does triple damage to soldiers in a garrison | `launch`, `updateShellsMatch` in `world.ts` |
+| Corrode | The target takes 25% more damage from everything for 10 seconds (Acid Grenadier) | `hurtUnit` in `world.ts`, `hurtBuilding` in `base.ts` |
+| Stim | Stim Runner ability: 50% faster for 6 seconds | Like Overdrive |
+| Fume Carrier | Carries 5 soldiers; can leave a gas trail | Extend `World.inside`, which holds building numbers today |
+| Scrubber Tower | Minimap tower; clears enemy gas within 6 tiles | `Base` |
+| Decon shower | On the repair building: units near it are cleaned of gas and Corrode | `Base.updateBays` |
+| Faster training | Infantry trains 25% faster | `Base.updateProduction` |
+| Balance | Equal Scrap, both starting sides, mixed armies | See the working notes |
 
-### 3. After that
+No garrison for Chemical. Add a speed check with gas beside the one with lightning in `tests/speed/`. Split the step in two releases if it gets too big to test in 15 minutes.
 
-4C (Tier 2 and aircraft), 4D (Tier 3 and Capstones), Phase 5 (the real opponent, four difficulty levels), Phase 6 (art, sound, polish). Details in the plan.
+**Balance to settle with it.** The design wants Civil to beat Electrical, Electrical to beat Mechanical, Mechanical to beat Chemical and Chemical to beat Civil, each about 55 to 45. As measured for v0.12.0 (equal Scrap, open ground, no buildings; difference in the share of each army's value left): Electrical beats Mechanical by about 22 points and Civil by about 25, averaged over both starting sides. Mechanical beats Civil by about 30, measured from one starting side only. So Civil loses in the open where the design wants it to beat Electrical. Its cheap buildings, Quarry Pits and Pillbox garrisons aren't in that measurement. Civil was not changed; the owner has been asked to watch for it.
+
+### 3. Four-player matches
+
+Maps 4 and 5: the owner and three computers. It needs its own plan and the owner's approval before anything is built, and starts with a 1,000-unit test on the iPad. The owner's decisions are in the plan. The draft maps are in the owner's map brief, which is not in this repository.
+
+### 4. After that
+
+4C (Tier 2 and aircraft), 4D (Tier 3 and Capstones), Phase 5 (the real opponent, four difficulty levels), Phase 6 (art, sound, polish). 4C and 4D belong to the approved Phase 4 plan; Phases 5 and 6 each need a plan and approval.
 
 ## Known iPad and web app pitfalls
 
 - **Status bar blur:** in a Home Screen app, iPadOS blurs the picture under the status bar. The battlefield starts below a black strip (`--top-strip`, 1.5 times the status bar: at least 36 points), so touch positions are measured from the canvas corner, not the page.
 - **Buildings and routes:** a building blocks its tiles from the moment it is placed (`B_RISING`). Every footprint change must call `TileMap.refresh()` and `World.mapChanged()` (both in `Base.mapChanged`): it drops the cached routes, moves units out of the footprint (`stepOut`) and restarts groups whose way or destination changed (`replan`). Tanks are wider than a tile, so routes, areas and straight lines exist for two size classes (`SMALL`, `WIDE`); always pass the unit's class. Tiles where units stand still cost extra in new routes (`parked`, refreshed every `parkedTicks`; a route is rebuilt after `rerouteTicks`). Events from commands (such as a refused placement) are kept for the next update's snapshot (`commandEvents` in `world.ts`).
 - **Terrain:** `TileMap` has three size classes: soldiers, wide units, and harvesters that rough ground stops (`classOf`). Ask `World.canShoot` before any unit or defense fires, never distance alone: it knows the reach from high ground and whether rock is in the way. On screen, everything takes its height from `scene.heightAt`, and touches use `scene.pick`, not `screenToGround`.
-- **Saving:** a save holds every whole-number array and counter of `World` and `Base` by field name (`src/sim/save.ts`). New rules state must live in a typed array or a number field on them, or be added by hand to `saveState` and `loadState` (as the route cache, squads, moving groups and buildings are). The save tests in `tests/unit/save.test.ts` compare the whole state of a reloaded world with the original after hundreds of updates, so a forgotten field shows up there. Bump `SAVE_FORMAT` in `world.ts` (4 since 0.9.0) when the shape changes: older saves are then refused with a message instead of loading wrong. Saving is offered in match mode only; the app keeps one save (`ec-save` in localStorage).
+- **Saving:** a save holds every whole-number array and counter of `World` and `Base` by field name (`src/sim/save.ts`). New rules state must live in a typed array or a number field on them, or be added by hand to `saveState` and `loadState` (as the route cache, squads, moving groups and buildings are). The save tests in `tests/unit/save.test.ts` compare the whole state of a reloaded world with the original after hundreds of updates, so a forgotten field shows up there. Bump `SAVE_FORMAT` in `world.ts` (5 since 0.10.0) when the shape changes: older saves are then refused with a message instead of loading wrong. Saving is offered in match mode only; the app keeps one save (`ec-save` in localStorage).
 - **Production and building snapshots:** each building in a snapshot has `BUILDING_STRIDE` (31) values, including its queue (up to `QUEUE_GROUPS` pairs of unit type and number), the first unit's progress and its rally point (`BS_*` in `src/sim/base.ts`); add new values at the end and update the stride. A finished unit waits in its building while the match is full (`World.addUnit` returns -1). New units reach their rally point through `World.moveUnit`, which is not a player command and so is not logged.
 - **Big groups and routes:** a move makes a formation group (`MoveGroup` in `src/sim/world.ts`): one leader point follows the route (one shared route per stop) and each unit drives to its own place beside it. Never give each unit its own route: one route per unit overflows the route cache (64 routes, 4 builds per update in a match) and units stand still waiting. Stops and the leader keep a tank's width from rock (`roomy`), or the leader can be pushed back from a stop forever. Speed and waiting: `groupSpeed`, `groupLagDistance`, `groupWaitTicks`; blocked units sidestep right (`blockedTicks`, `dodgeTicks`, `dodgeAngle`), all in `data/stress-test.json`.
 - **Shaking:** measure it, don't judge by eye. Count hull turns that change direction and steps that go backward (`drives smoothly` in `tests/unit/battle.test.ts`). The causes so far: aiming at a place that a fast unit has just passed (now it aims ahead, along the way the leader really went: `hx`, `hy`), a unit ahead of its group switching between "on to the stop" and "back to my place" (`isAhead`: it waits), and several pushes at once in a crowd adding up to more than the overlap (`computeSeparation`).
@@ -234,19 +270,22 @@ e2e/                     browser tests
 | `docs/02-DEVELOPMENT-PLAN.md` | Scope, game design, maps, difficulty, art and sound, controls, technical design, phases, risks, answers to every question, and the faction design (Appendix A) |
 | `docs/03-HISTORY.md` | Every version, what the owner reported and which decisions changed |
 | `docs/04-WORKING-NOTES.md` | Lessons on building, testing and publishing |
+| `docs/05-THINGS-TO-TEST.md` | The running list of what the owner still has to check on the iPad |
 
 Kept elsewhere, out of the public repository: the owner's reference guide, the five reference screenshots of the controls guide, and the ten art reference pictures. Inspiration only.
 
 ## Starting prompt for a new Claude Code session
 
 ```text
+Continue Engineer's Conquest in the repository ACIP-TIP-QC-SC/engineers-conquest.
 Read docs/01-HANDOFF.md, SPEC.md, docs/02-DEVELOPMENT-PLAN.md and
-docs/04-WORKING-NOTES.md in the repository ACIP-TIP-QC-SC/engineers-conquest. "Where the project stands" in the hand-off
-says what is published, what is next and what is waiting on me. Fix what my
-iPad results find first, then build the next step of the approved plan,
-publish it to GitHub Pages and tell me how to test it on my iPad. Plan each
-new phase and wait for my approval before you build it. Nothing we use may
-cost money, and all content must be original.
+docs/04-WORKING-NOTES.md first, on the working branch named in the hand-off.
+Then build the steps of the approved plan in order. You may push and publish
+each one without asking me, once every check passes. After each release,
+update my list of things to test and send it to me. Fix what my iPad results
+find before anything new. Plan each new phase, and the four-player step, and
+wait for my approval before you build it. Nothing we use may cost money, and
+all content must be original.
 ```
 
 ## Reference app for the controls

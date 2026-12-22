@@ -21,13 +21,13 @@ From the first commit to v0.12.0. What each version changed in detail is in `CHA
 | Range circles | 0.8.4 | `25fda46` | A defense shows its range while being placed |
 | Walls are obstacles | 0.8.5 | `d33ece8` | Only Force fire breaks a wall, for both sides |
 | Repair buildings | 0.8.6 | `c03350e` | Motor Pool and Repair Gantry mend vehicles |
-| Phase 4 step 4A2, battle systems | 0.9.0 | see `git log` | Fog of war, ranks, crushing, the Ability button, Pillbox garrison, Field Maintenance |
-| Changes after the owner's check of 4A2 | 0.9.1 | see `git log` | Patrols wait while they fight, less shaking, Pause and Continue, a Pillbox for 12, draining Overdrive, slower repairs |
-| Routes and fog | 0.9.2 | see `git log` | Units no longer go round walls their side has not seen |
-| Terrain | 0.10.0 | see `git log` | Step 4A3a: plateaus, cliffs, ramps, rock that stops shots, the new 192 × 192 Snowline City |
-| Invisible buildings | 0.10.1 | see `git log` | The owner found that buildings after the 256th were not drawn |
-| Bridges and maps | 0.11.0 | see `git log` | Step 4A3b: Desert Lake and Island City |
-| Electrical | 0.12.0 | see `git log` | Step 4B1: chain lightning, Grid Surplus, Fence Pylons, any faction for both sides |
+| Phase 4 step 4A2, battle systems | 0.9.0 | `905daaa` | Fog of war, ranks, crushing, the Ability button, Pillbox garrison, Field Maintenance |
+| Changes after the owner's check of 4A2 | 0.9.1 | `bacc943`, `2c95196` | Patrols wait while they fight, less shaking, Pause and Continue, a Pillbox for 12, draining Overdrive, slower repairs |
+| Routes and fog | 0.9.2 | `5d8955d` | Units no longer go round walls their side has not seen |
+| Terrain | 0.10.0 | `6109189` | Step 4A3a: plateaus, cliffs, ramps, rock that stops shots, the new 192 × 192 Snowline City |
+| Invisible buildings | 0.10.1 | `70f8c4f` | The owner found that buildings after the 256th were not drawn |
+| Bridges and maps | 0.11.0 | `9204096` to `7f6decc` | Step 4A3b: Desert Lake and Island City |
+| Electrical | 0.12.0 | `f99e1ef` | Step 4B1: chain lightning, Grid Surplus, Fence Pylons, any faction for both sides |
 
 ## What the owner reported and what came of it
 
@@ -44,6 +44,13 @@ From the first commit to v0.12.0. What each version changed in detail is in `CHA
 | After 0.8.3 | Show a defense's range while placing; only Force fire should hit walls | 0.8.4, 0.8.5 |
 | After 0.8.5 | All six checks passed. A repair building for vehicles, not a repair unit | 0.8.6 |
 | Before 4A2 | Start it, with Field Maintenance to 100% rather than the proposed 50% | 0.9.0 |
+| After 0.9.0 | Pillbox for 5 to 12 soldiers, Civil strongest, blue mark; Overdrive wears the unit down for 8 seconds; Mechanical mends itself after 10 seconds; repairs at half speed; Pause and Continue; patrols should fight first and not shake | 0.9.1 |
+| Before 0.9.1 went out | Overdrive drains 20%; self-repair stops when attacking too, at 1.5%; no garrison for Mechanical | 0.9.1 |
+| The map brief | Real terrain, bigger maps, Maps 4 and 5 for four players; match length is a target, never a clock; rock stops shots; plateaus hide nothing | Step 4A3 planned and approved, built as 0.10.0 and 0.11.0 |
+| After 0.9.1 | All six passed. Why does the computer go round walls it hasn't seen? | 0.9.2: each side plans with what it has seen |
+| After 0.10.0 | Plateau, ramps, rock and 200 against 200 passed; leave the match length; buildings after a certain number are invisible | 0.10.1, live with 0.11.0 |
+| Before 4B | Decon shower on Chemical's repair building; no garrison for Electrical or Chemical | Electrical in 0.12.0, Chemical next |
+| At 0.12.0 | Build, push and publish automatically from now on, with a running list of what to test | New way of working, see the hand-off |
 
 The lowest frame rate the owner has reported in any test is 60 fps, the screen's limit.
 

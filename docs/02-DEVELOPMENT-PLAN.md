@@ -1,6 +1,8 @@
 # Engineer's Conquest: development plan
 
-Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
+Updated 2026-12-22 at v0.12.0, hand-off 9: Phases 0 to 3 are done, and Phase 4 up to step 4B1 (Electrical). Next is 4B2 (Chemical); see "Next steps". From now on Claude builds, pushes and publishes the approved steps without asking each time.
+
+Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
 ## Contents
 
@@ -441,13 +443,13 @@ You decide and test; Claude designs, codes and checks. You don't need to write c
 | Answer the questions above | Draft defaults for anything unanswered |
 | Play each build on the iPad | Write the code, models, effects and tests |
 | Say what is fun, unclear or unfair | Turn feedback into changes and re-balance |
-| Approve each phase before the next | Report what works, what doesn't and what is left |
+| Approve the plan of each new phase, and of the four-player step | Report what works, what doesn't and what is left |
 
 ### Each work session
 
 1. Name one goal, such as "harvesters return to the nearest refinery".
 2. Claude builds it, runs the tests and publishes the new version to GitHub Pages.
-3. You reopen the Home Screen app, accept "New version ready", play for ten minutes and report back.
+3. Claude adds what to check to your test list and goes on with the next step. When you have time, you reopen the Home Screen app, accept "New version ready", play for ten minutes and report back.
 4. We fix problems first, then save the version.
 
 ### Files that keep the project on track
@@ -699,9 +701,15 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] You: say yes to publishing v0.11.0 (2026-12-22)
 - [x] Claude: step 4B1, Electrical Tier 1 (v0.12.0)
 - [x] You: say yes to publishing v0.12.0 (2026-12-22)
-- [ ] You: check v0.12.0 on the iPad
+- [ ] You: check v0.11.0 and v0.12.0 on the iPad
 - [ ] Claude: step 4B2, Chemical Tier 1
 - [ ] Claude: plan the four-player step for your approval
+- [ ] Claude: build the four-player step, once approved
+- [ ] Claude: step 4C, Tier 2 and aircraft
+- [ ] Claude: step 4D, Tier 3 and Capstones
+- [ ] You: the end-of-Phase-4 test
+- [ ] Claude: plan Phase 5 (the computer opponent) for your approval
+- [ ] Claude: plan Phase 6 (art, sound, polish) for your approval
 
 ## Appendix A: faction design (approved)
 

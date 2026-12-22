@@ -4,7 +4,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 
 ## How the owner works
 
-- One step at a time: plan, approval, build, publish, short iPad test list, feedback. Don't start the next step before the owner says so.
+- Since 2026-12-22: build, push and publish the approved plan step by step without waiting, and keep the owner's test list up to date (see "How releases work now" in the hand-off). Before that, every publish waited for a yes. Plans for a new phase and for the four-player step still wait for approval.
 - Feedback comes as a numbered list matching the test list. Fix what it finds before anything new.
 - Answer questions directly ("why does X do nothing?") as well as fixing things.
 - Test lists stay short: what to tap, and what should happen.
@@ -12,12 +12,14 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 ## Building and checking
 
 - Run all of these before every publish: `npx tsc --noEmit -p .`, `npm run lint`, `npm test`, `npm run build`, then the browser tests. `npm test` runs the speed checks (`tests/speed/`) alone at the end; `npx vitest run` runs them beside the others, where they can fail for no reason.
-- To run GitHub's checks without publishing, start the workflow by hand on the working branch. Do this before pushing to `main`.
+- To run GitHub's checks without publishing, start the workflow by hand on the working branch. Do this before pushing to `main`: `gh api -X POST repos/ACIP-TIP-QC-SC/engineers-conquest/actions/workflows/ci.yml/dispatches -f ref=<branch>`. It takes about 10 minutes and doesn't deploy.
 - **Check that the build succeeded before the browser tests.** They run against `dist/`; when a type error stops the build, they silently test the old version. A type error in `e2e/` stops the build too.
 - A leftover `vite preview` blocks the browser tests' own server. Stop yours first.
 - In the cloud sandbox: `CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test --project=chromium --trace off --workers=4 --fully-parallel` (about 2 minutes). WebKit runs in CI only.
+- Sometimes GitHub stalls while downloading its test browsers and stops after 10 minutes, before any browser test ran (v0.12.0). Nothing is wrong with the game: rerun the failed job with `gh api -X POST repos/ACIP-TIP-QC-SC/engineers-conquest/actions/runs/<run>/rerun-failed-jobs`.
+- To prove that old saves still load: check out the old version, run a match for some minutes, write `saveState()` and the checksum 900 updates later to a file outside the repository; load it with the new code and compare. Use a temporary test, and remove it before building.
 - CI machines are slow. Browser tests must not depend on speed: use ranges and polling, and do two-finger touches in one page call.
-- Publishing is a push to `main`: CI lints, tests, builds and deploys, in 8 to 9 minutes. Then check that the live page's script holds the new version number. Never publish while the owner runs a timed test.
+- Publishing is a push to `main`: CI lints, tests, builds and deploys, in about 10 minutes, and up to 20 when downloads are slow. Then check that the live page's script holds the new version number. Never publish while the owner runs a timed test.
 
 ## Rules code
 
@@ -44,6 +46,9 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 
 ## Known gaps
 
+- Civil loses battles of equal Scrap in the open against both Mechanical and Electrical (see the hand-off, step 4B2).
+- The computer knows at once when a building it had seen is sold or destroyed out of its sight (`targetable`).
+- Battles of 250 against 250 take 5 to 8 ms at their slowest on the build computer, near the 8 ms limit of the speed check.
 - One rules update of 161 ms and a dip to 13 fps on the owner's iPad (v0.10.0, 124 units, over 250 buildings, screen being recorded). Not reproduced: the slowest here was 27 ms with walls going up and being sold, attack waves and 60 separate squads.
 - The opponent doesn't use abilities or garrisons (Phase 5).
 - Fog is drawn as a flat sheet over the ground, so the top of a tall building at the edge of sight can look darker than its foot.
