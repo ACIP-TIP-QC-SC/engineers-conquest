@@ -614,7 +614,9 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] You: check 4A1 on the iPad (2026-12-22, with feedback)
 - [x] Claude: publish the fixes from that feedback (v0.8.0): no builders, losing the HQ loses, routes, back rows, Force fire, red targets, no box while placing
 - [x] Claude: queues of 20 per unit and no selection limit (v0.8.1)
-- [ ] You: check v0.8.1 on the iPad (steps in the hand-off) and approve Phase 3 and 4A1
+- [x] You: check v0.8.1 on the iPad (2026-12-22: all passed except the back rows)
+- [x] Claude: whole armies fight, the opponent repairs, slower repairs (v0.8.2)
+- [ ] You: check v0.8.2 on the iPad (steps in the hand-off) and approve Phase 3 and 4A1; 4A2 waits for this
 - [ ] You: decide who repairs vehicles in the field without the Fitter
 - [ ] Claude: build and publish step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities
 

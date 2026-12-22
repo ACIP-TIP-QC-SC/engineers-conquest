@@ -129,6 +129,18 @@ interface Squad {
 }
 
 /** Units moving together in formation behind a leader point (see startGroup). */
+/** In `thenGuard`: the unit guards its spot of its own accord. */
+const GUARD_AUTO = 2;
+
+/** How long a unit keeps stepping closer after a friend behind it asked for room. */
+const PRESS_TICKS = 15;
+
+/** A unit called to a fight goes this much further (sub-tiles) for each friend already after a target. */
+const CROWD_DETOUR = 384;
+
+/** Fights are counted in squares of this size (sub-tiles, as a power of two: 16 tiles). */
+const NEED_SHIFT = 14;
+
 interface MoveGroup {
   members: number[];
   /** Size class of the group's route: WIDE when any member is. */
@@ -267,6 +279,14 @@ export class World {
   private readonly standing: Uint8Array;
   /** Which way round a firing line a unit is going to reach its target: 1 right, 2 left, 0 straight. */
   private readonly flank: Uint8Array;
+  /** Updates left in which a unit in range steps closer, because friends behind it want to fire too. */
+  private readonly press: Uint8Array;
+  // Worked out anew at the start of every update's combat, so neither saved nor in the checksum:
+  // how many units are after each target, the targets under fire, and the group of who fires.
+  private after = new Int32Array(0);
+  private underFire = new Uint8Array(0);
+  private calls: number[] = [];
+  private readonly need = new Map<number, number>();
   /** Tiles where units stand still, refreshed every parkedTicks, and the same as a map. */
   private parked: readonly number[] = NONE_PARKED;
   private readonly parkedMap: Uint8Array;
@@ -372,6 +392,7 @@ export class World {
     this.jam = new Uint8Array(n);
     this.standing = new Uint8Array(n);
     this.flank = new Uint8Array(n);
+    this.press = new Uint8Array(n);
     this.parkedMap = new Uint8Array(config.map.tiles * config.map.tiles);
     this.groupOf = new Int32Array(n).fill(-1);
     this.offX = new Int32Array(n);
@@ -725,12 +746,95 @@ export class World {
   }
 
   private updateCombatMatch(): void {
+    this.findFights();
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
       const w = UNITS[this.utype[i]!]!.weapon;
       if (w >= 0) this.combatUnit(i, WEAPONS[w]!);
     }
     this.base!.updateDefenses();
+  }
+
+  /** Notes which targets units are after and which are under fire, for units that could join in. */
+  private findFights(): void {
+    const n = this.count + this.base!.buildings.length;
+    if (this.after.length < n) {
+      this.after = new Int32Array(n + 64);
+      this.underFire = new Uint8Array(n + 64);
+    }
+    this.after.fill(0);
+    this.underFire.fill(0);
+    this.calls.length = 0;
+    this.need.clear();
+    for (let i = 0; i < this.count; i++) {
+      const t = this.target[i]!;
+      if (!this.alive[i] || t < 0) continue;
+      this.after[t]!++;
+      if (this.targetDistance(this.x[i]!, this.y[i]!, t) > this.rangeOf(i)) continue;
+      this.underFire[t] = 1;
+      if (this.groupOf[i]! >= 0) this.calls.push(t, this.groupOf[i]!);
+    }
+  }
+
+  /**
+   * Whether the fight around target t needs more of `team`: a few units for each
+   * enemy there, so a whole army comes for an army, but not for one scout.
+   * Worked out once an update for each part of the map, and counted down by joinIn.
+   */
+  private needsMore(team: number, t: number): boolean {
+    return this.need.get(this.needKey(team, t))! > 0;
+  }
+
+  /** The key in `need` for the fight around t, filled in when first asked for. */
+  private needKey(team: number, t: number): number {
+    const [x, y] = this.targetSpot(t);
+    const key = ((x >> NEED_SHIFT) * 1024 + (y >> NEED_SHIFT)) * 2 + team;
+    if (!this.need.has(key)) {
+      let n = t < this.count ? 0 : COMBAT.callCrowdBuilding;
+      for (let j = 0; j < this.count; j++) {
+        if (!this.alive[j]) continue;
+        if (this.team[j] !== team) {
+          if (F.distance(x, y, this.x[j]!, this.y[j]!) <= COMBAT.callRadius) n += COMBAT.callCrowd;
+        } else if (this.target[j]! >= 0) {
+          const [tx, ty] = this.targetSpot(this.target[j]!);
+          if (F.distance(x, y, tx, ty) <= COMBAT.callRadius) n--;
+        }
+      }
+      this.need.set(key, n);
+    }
+    return key;
+  }
+
+  private targetSpot(t: number): [Fixed, Fixed] {
+    return t < this.count ? [this.x[t]!, this.y[t]!] : this.base!.nearestPoint(t - this.count, 0, 0);
+  }
+
+  /** Counts a unit of `team` that was called to target t. */
+  private joinIn(team: number, t: number): void {
+    const key = this.needKey(team, t);
+    this.need.set(key, this.need.get(key)! - 1);
+    this.after[t]!++;
+  }
+
+  /** The nearest target unit i's group is firing at, sooner one with few friends after it; or -1. */
+  private groupsTarget(i: number, w: Weapon): number {
+    const g = this.groupOf[i]!;
+    if (g < 0) return -1;
+    let best = -1;
+    let bestD = 0;
+    for (let k = 0; k < this.calls.length; k += 2) {
+      const t = this.calls[k]!;
+      if (this.calls[k + 1] !== g || t === best || !this.validTarget(i, t, w)) continue;
+      if (!this.needsMore(this.team[i]!, t)) continue;
+      const away = this.targetDistance(this.x[i]!, this.y[i]!, t);
+      if (away > COMBAT.groupCallRadius) continue;
+      const d = away + this.after[t]! * CROWD_DETOUR;
+      if (best < 0 || d < bestD || (d === bestD && t < best)) {
+        best = t;
+        bestD = d;
+      }
+    }
+    return best;
   }
 
   private combatUnit(i: number, w: Weapon): void {
@@ -779,24 +883,32 @@ export class World {
       const cx = guard ? this.anchorX[i]! : xi;
       const cy = guard ? this.anchorY[i]! : yi;
       if (tgt >= 0) {
+        // Called to a friend's fight further off: stay on it while it is under fire.
+        const reach = hunting ? COMBAT.groupCallRadius : this.thenGuard[i] === GUARD_AUTO ? COMBAT.callRadius : 0;
         const keep =
           this.validTarget(i, tgt, w) &&
-          (tgt < this.count || hunting ? this.targetDistance(cx, cy, tgt) <= radius : this.targetDistance(xi, yi, tgt) <= w.range);
+          ((this.underFire[tgt] && this.targetDistance(cx, cy, tgt) <= reach) || tgt < this.count || hunting ? this.targetDistance(cx, cy, tgt) <= radius : this.targetDistance(xi, yi, tgt) <= w.range);
         if (!keep) tgt = -1;
       }
-      if ((i + this.tick) % COMBAT.targetScanTicks === 0) {
+      const lost = this.target[i]! >= 0 && tgt < 0;
+      if (lost || (i + this.tick) % COMBAT.targetScanTicks === 0) {
         // Still closing in: something nearer may have come into range.
         const closing = tgt >= 0 && (hunting || guard) && this.targetDistance(xi, yi, tgt) > w.range;
         if (tgt < 0 || closing) {
           const found = this.findTarget(i, w, cx, cy, radius, hunting);
           if (found >= 0) tgt = found;
         }
-        // An idle unit joins in when a friend close by is fighting.
-        if (tgt < 0 && this.order[i] === ORDER_IDLE) {
-          const t = this.friendsTarget(i, w);
+        if (tgt < 0 && hunting) {
+          // Part of the group is fighting: the rest comes too.
+          tgt = this.groupsTarget(i, w);
+          if (tgt >= 0) this.joinIn(this.team[i]!, tgt);
+        } else if (tgt < 0 && (this.order[i] === ORDER_IDLE || this.thenGuard[i] === GUARD_AUTO)) {
+          // A unit with nothing to do joins in when a friend close by is fighting.
+          const t = this.friendsTarget(i, w, cx, cy);
           if (t >= 0) {
-            this.guardSpot(i, xi, yi);
+            if (this.order[i] === ORDER_IDLE) this.guardSpot(i, xi, yi);
             tgt = t;
+            this.joinIn(this.team[i]!, t);
           }
         }
       }
@@ -857,7 +969,7 @@ export class World {
   }
 
   /** The enemy unit a friend close to unit i is fighting, when unit i could go and fight it too; or -1. */
-  private friendsTarget(i: number, w: Weapon): number {
+  private friendsTarget(i: number, w: Weapon, cx: Fixed, cy: Fixed): number {
     const xi = this.x[i]!;
     const yi = this.y[i]!;
     const { start, items, side } = this.grid;
@@ -875,8 +987,9 @@ export class World {
           const t = this.target[j]!;
           if (t < 0 || t >= this.count || !this.canHitUnit(t, this.team[i]!, w)) continue;
           if (F.distance(xi, yi, this.x[j]!, this.y[j]!) > COMBAT.helpRadius) continue;
-          const d = F.distance(xi, yi, this.x[t]!, this.y[t]!);
-          if (d > this.config.orders.guardRadius || (best >= 0 && (d > bestD || (d === bestD && t >= best)))) continue;
+          const d = F.distance(xi, yi, this.x[t]!, this.y[t]!) + this.after[t]! * CROWD_DETOUR;
+          if (F.distance(cx, cy, this.x[t]!, this.y[t]!) > COMBAT.callRadius || (best >= 0 && (d > bestD || (d === bestD && t >= best)))) continue;
+          if (!this.needsMore(this.team[i]!, t)) continue;
           best = t;
           bestD = d;
         }
@@ -1015,10 +1128,11 @@ export class World {
     this.startGroup([...units].sort((a, b) => a - b), [this.clampCoord(x), this.clampCoord(y)], MOVE_ATTACK, 0, 0);
   }
 
-  /** Unit u guards the spot (x, y). */
+  /** Unit u guards the spot (x, y) of its own accord: unlike one told to guard, it also joins friends' fights close by. */
   guardSpot(u: number, x: Fixed, y: Fixed): void {
     this.resetOrder(u);
     this.order[u] = ORDER_GUARD;
+    this.thenGuard[u] = GUARD_AUTO;
     this.anchorX[u] = x;
     this.anchorY[u] = y;
   }
@@ -1334,6 +1448,7 @@ export class World {
       this.jam[i] = 0;
       this.standing[i] = 0;
       this.flank[i] = 0;
+      this.press[i] = 0;
       this.resetOrder(i);
       this.base?.resetUnit(i);
       return i;
@@ -2057,6 +2172,11 @@ export class World {
   private closeIn(i: number, t: number, near: number): number {
     const x = this.x[i]!;
     const y = this.y[i]!;
+    if (this.press[i]! > 0) {
+      // Friends behind want to fire too: step closer.
+      this.press[i]!--;
+      near = Math.trunc((near * COMBAT.pressPercent) / 100);
+    }
     if (this.targetDistance(x, y, t) <= near) {
       this.flank[i] = 0;
       return 0;
@@ -2077,6 +2197,7 @@ export class World {
     const by = this.grid.bucketCoord(yi);
     let turn = 0;
     let bestD = 0;
+    let ahead = -1;
     for (let gy = Math.max(0, by - 1); gy <= Math.min(side - 1, by + 1); gy++) {
       for (let gx = Math.max(0, bx - 1); gx <= Math.min(side - 1, bx + 1); gx++) {
         const b = gy * side + gx;
@@ -2092,16 +2213,18 @@ export class World {
           // The friend is to the right of the way: go left, and the other way round.
           turn = off > 0 || (off === 0 && i & 1) ? 2 : 1;
           bestD = d;
+          ahead = j;
         }
       }
     }
+    if (ahead >= 0) this.press[ahead] = PRESS_TICKS;
     if (turn === 0) {
       if ((this.tick + i) % 16 === 0) this.flank[i] = 0;
-      return want;
+      return this.flank[i] === 0 ? want : A.wrap(this.flank[i] === 1 ? want + 340 : want - 340);
     }
     // Keep going round the same way once started.
     if (this.flank[i] === 0) this.flank[i] = turn;
-    return A.wrap(this.flank[i] === 1 ? want + A.TURN / 4 : want - A.TURN / 4);
+    return A.wrap(this.flank[i] === 1 ? want + 683 : want - 683);
   }
 
   /**
@@ -2191,9 +2314,10 @@ export class World {
     let want = A.atan2(ty - y, tx - x);
     // Map y points down the screen, so adding to the angle turns right. Still stuck
     // after a turn to the right, it tries the left.
-    if (this.dodge[i]! > 0) want = A.wrap(want + (this.jam[i]! > 1 && this.jam[i]! % 2 === 0 ? -orders.dodgeAngle : orders.dodgeAngle));
+    if (this.dodge[i]! > 0 && !flanking) want = A.wrap(want + (this.jam[i]! > 1 && this.jam[i]! % 2 === 0 ? -orders.dodgeAngle : orders.dodgeAngle));
     else if (flanking) want = this.goRound(i, want);
-    this.hull[i] = A.turnToward(this.hull[i]!, want, tank.hullTurnRate);
+    // In a crowd the way round changes all the time: turn at half the rate, so the hull doesn't twitch.
+    this.hull[i] = A.turnToward(this.hull[i]!, want, flanking && this.flank[i]! > 0 ? tank.hullTurnRate >> 1 : tank.hullTurnRate);
     const off = A.diff(this.hull[i]!, want);
     const speed = this.speedOf(i);
     return off > 512 || off < -512 ? speed >> 2 : speed;

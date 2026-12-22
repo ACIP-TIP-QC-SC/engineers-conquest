@@ -16,5 +16,6 @@
   "testTankCost": 600,
   "queueLength": 20,
   "repairBasis": 2000,
+  "repairRatePercent": 25,
   "wallMaxSegments": 24
 }

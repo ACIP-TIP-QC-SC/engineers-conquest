@@ -494,13 +494,13 @@ export class Base {
   /**
    * One update of repair on a finished building. A full repair from nothing costs
    * half the building's price (repairBasis for free buildings such as the HQ),
-   * paid at the build rate times the faction's repair speed.
+   * paid at repairRatePercent of the build rate, times the faction's repair speed.
    */
   private repair(b: Building): void {
     const t = BUILDINGS[b.type]!;
     const p = this.players[b.owner]!;
     const basis = (t.cost > 0 ? t.cost : ECONOMY.repairBasis) * 100;
-    let rate = Math.trunc((ECONOMY.buildCScrapPerTick * FACTIONS[p.faction]!.repairPercent) / 100);
+    let rate = Math.trunc((ECONOMY.buildCScrapPerTick * ECONOMY.repairRatePercent * FACTIONS[p.faction]!.repairPercent) / 10_000);
     if (this.lowPower(b.owner)) rate = Math.trunc((rate * ECONOMY.lowPowerPercent) / 100);
     // What the rest of the repair costs, rounded up.
     const left = Math.trunc(((t.hp - b.hp) * basis + 2 * t.hp - 1) / (2 * t.hp));
@@ -731,12 +731,14 @@ export class Base {
   /**
    * Side 1 keeps its barracks and factory busy with a fixed mix of its
    * faction's fighting units, gathers them in front of its base, and sends them
-   * at the player's base in waves that grow each time. It rebuilds nothing.
+   * at the player's base in waves that grow each time. It repairs damaged buildings,
+   * but rebuilds nothing.
    */
   private updateOpponent(): void {
     const w = this.world;
     if (w.tick % 15 !== 7) return;
     for (const b of this.buildings) {
+      if (b.owner === 1 && b.state === B_DONE && b.hp < BUILDINGS[b.type]!.hp) b.repairing = 1;
       if (b.owner !== 1 || b.state !== B_DONE || b.queue.length > 0) continue;
       const fighters = BUILDINGS[b.type]!.trains.filter((u) => UNITS[u]!.weapon >= 0);
       if (fighters.length === 0) continue;

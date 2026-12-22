@@ -294,7 +294,7 @@ describe('commands replay exactly', () => {
   });
 
   it('matches the recorded play-mode result', () => {
-    expect(session().world.checksum()).toMatchInlineSnapshot(`1821705163`);
+    expect(session().world.checksum()).toMatchInlineSnapshot(`990300756`);
   });
 
   it('updates 500 tanks under orders well inside the budget', () => {

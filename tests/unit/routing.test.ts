@@ -159,4 +159,52 @@ describe('back rows join the fight', () => {
   it('units standing idle behind friends who are fighting come and help', () => {
     expect(firing('idle')).toBeGreaterThanOrEqual(90);
   });
+
+  /** Two armies of 200 in the Battle lab, mine sent on an attack move. */
+  function armies(opponent: number, kinds: [string, string]): World {
+    const setup: MatchSetup = { kind: 'lab', map: MAP_OPEN, opponent, armies: [[[unit(kinds[0]), 200]], [[unit(kinds[1]), 200]]] };
+    const w = new World(5, ECONOMY.unitCap, 'match', matchConfig(CONFIG, OPEN_GROUND), [FACTION_CIVIL, FACTION_MECHANICAL], setup);
+    const mine = [...Array(w.unitCount).keys()].filter((i) => w.alive[i] && w.team[i] === 0);
+    const foe = [...Array(w.unitCount).keys()].filter((i) => w.alive[i] && w.team[i] === 1)[100]!;
+    w.applyCommand({ kind: CMD_MOVE, units: mine, x: w.x[foe]!, y: w.y[foe]!, mode: MOVE_ATTACK });
+    return w;
+  }
+  /** Percent of a side's living units that are in range of their target. */
+  function busy(w: World, team: number): number {
+    let all = 0;
+    let n = 0;
+    for (let i = 0; i < w.unitCount; i++) {
+      if (!w.alive[i] || w.team[i] !== team) continue;
+      all++;
+      const t = w.target[i]!;
+      if (t >= 0 && F.distance(w.x[i]!, w.y[i]!, w.x[t]!, w.y[t]!) <= w.rangeOf(i)) n++;
+    }
+    return Math.trunc((n * 100) / all);
+  }
+
+  it('in a fight of 200 against 200, the rear rows are in it within 16 seconds, on both sides', () => {
+    for (const kinds of [['hardhat', 'rivetman'], ['compactor', 'bulwark']] as [string, string][]) {
+      const w = armies(1, kinds);
+      steps(w, 270);
+      expect(busy(w, 0)).toBeGreaterThanOrEqual(85);
+      expect(busy(w, 1)).toBeGreaterThanOrEqual(85);
+    }
+  });
+
+  it('an army that holds its ground sends its rear rows forward too', () => {
+    const w = armies(0, ['hardhat', 'rivetman']);
+    steps(w, 180);
+    expect(busy(w, 1)).toBeGreaterThanOrEqual(70);
+  });
+
+  it('one enemy scout does not pull a whole army out of formation', () => {
+    const w = field();
+    const mine: number[] = [];
+    for (let k = 0; k < 100; k++) mine.push(w.addUnit(0, unit('hardhat'), F.fromInt(50) + (k % 10) * 1800, F.fromInt(60) + Math.trunc(k / 10) * 1800));
+    const scout = w.addUnit(1, unit('bulwark'), at(75), at(60));
+    w.hp[scout] = 1_000_000;
+    w.applyCommand({ kind: CMD_MOVE, units: mine, x: at(100), y: at(68), mode: MOVE_ATTACK });
+    steps(w, 150);
+    expect(mine.filter((u) => w.target[u] === scout).length).toBeLessThan(70);
+  });
 });

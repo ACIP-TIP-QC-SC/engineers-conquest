@@ -298,6 +298,28 @@ describe('the scripted opponent', () => {
   });
 });
 
+describe('the opponent looks after its base; harvesters can be hit', () => {
+  it('the opponent repairs a damaged building and pays for it', () => {
+    const setup: MatchSetup = { kind: 'base', map: 0, opponent: 1, armies: [[], []] };
+    const w = new World(5, ECONOMY.unitCap, 'match', matchConfig(), [FACTION_CIVIL, FACTION_MECHANICAL], setup);
+    const b = w.base!;
+    const hurt = b.buildings.filter((x) => x.owner === 1);
+    for (const x of hurt) x.hp = BUILDINGS[x.type]!.hp >> 1;
+    b.players[1]!.cScrap = 1_000_000;
+    for (let t = 0; t < 700; t++) w.step();
+    expect(hurt.every((x) => x.hp === BUILDINGS[x.type]!.hp)).toBe(true);
+    expect(b.players[1]!.cScrap).toBeLessThan(1_000_000);
+  });
+
+  it('soldiers fire at an enemy harvester on their own and destroy it', () => {
+    const w = quietMatch(FACTION_CIVIL);
+    const truck = w.addUnit(1, unit('scrapCrawler'), F.fromInt(40), F.fromInt(100));
+    for (let k = 0; k < 12; k++) w.addUnit(0, unit('hardhat'), F.fromInt(37), F.fromInt(97) + k * 500);
+    for (let t = 0; t < 900 && w.alive[truck]; t++) w.step();
+    expect(w.alive[truck]).toBe(0);
+  });
+});
+
 describe('unit limit', () => {
   it('each side holds at most 250 units; production waits at the limit', () => {
     const w = quietMatch(FACTION_MECHANICAL);

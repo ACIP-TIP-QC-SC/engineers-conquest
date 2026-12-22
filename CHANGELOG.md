@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.2: whole armies fight, the opponent repairs
+
+- Back rows: once part of an army is fighting, the rest joins in instead of holding
+  formation. Units in front step closer when friends behind need room, units pick a new
+  target as soon as the old one is gone, and units that stand or hold also help. One
+  scout does not pull a whole army away.
+- The computer opponent repairs its damaged buildings and pays for it.
+- Repairs take four times as long and cost the same.
+
 ## 0.8.1: bigger queues, no selection limit
 
 - No limit on how many units you can select at once.

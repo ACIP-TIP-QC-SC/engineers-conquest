@@ -6,12 +6,12 @@ Hand-off 4 · Last updated: 2026-12-22 (Phase 2 approved; Phase 3 plan approved 
 
 | Item | State |
 | --- | --- |
-| Current phase | **Phase 4 (combat), step 4A1 tested by the owner, fixes published (v0.8.0, v0.8.1)**: weapons and armor from `data/combat.json`, Civil and Mechanical Tier 1 infantry and vehicles, defenses that fire, buildings destroyed, victory and defeat, a scripted opponent that attacks in waves, and the Battle lab. **Phase 3 (base and economy)**, all three steps published (v0.6.0), was tested on the iPad on 2026-12-22 together with 4A1; every step worked, with the changes listed under v0.8.0 in `CHANGELOG.md` (no builders, losing the HQ loses, routes, back rows, Force fire, red targets): a match on Map 1 with HQs, placement by touch, construction, power, Scrap, refineries, harvesters and Quarry Pits (3a); production queues, rally points, repair, sell, walls drawn by dragging, and the minimap (3b); autosave, Continue and the reload check (3c). Phase 2 (camera and controls) passed and was approved on 2026-12-21 (v0.3.4). The iPad tests led to fixes in v0.3.1 (Scatter, big-group routes, respawned group members, hold-tap, top strip), v0.3.2 (formation moves, deeper strip), v0.3.3 (60-unit selection limit, removed again in v0.8.1 at the owner's request) and v0.3.4 (messages hide fully instead of resting in the strip) |
-| Next task | The owner checks v0.8.1 (below) and approves Phase 3 and 4A1; fix what they find. Then build step 4A2 (fog of war, veterancy, crushing, Pillbox garrison, the Ability button), as in the Phase 4 plan in `docs/02-DEVELOPMENT-PLAN.md`. Before it, settle who repairs vehicles in the field now that the Fitter is gone |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.8.1) |
+| Current phase | **Phase 4 (combat), step 4A1 tested by the owner, fixes published (v0.8.0 to v0.8.2)**: weapons and armor from `data/combat.json`, Civil and Mechanical Tier 1 infantry and vehicles, defenses that fire, buildings destroyed, victory and defeat, a scripted opponent that attacks in waves, and the Battle lab. **Phase 3 (base and economy)**, all three steps published (v0.6.0), was tested on the iPad on 2026-12-22 together with 4A1; every step worked, with the changes listed under v0.8.0 in `CHANGELOG.md` (no builders, losing the HQ loses, routes, back rows, Force fire, red targets): a match on Map 1 with HQs, placement by touch, construction, power, Scrap, refineries, harvesters and Quarry Pits (3a); production queues, rally points, repair, sell, walls drawn by dragging, and the minimap (3b); autosave, Continue and the reload check (3c). Phase 2 (camera and controls) passed and was approved on 2026-12-21 (v0.3.4). The iPad tests led to fixes in v0.3.1 (Scatter, big-group routes, respawned group members, hold-tap, top strip), v0.3.2 (formation moves, deeper strip), v0.3.3 (60-unit selection limit, removed again in v0.8.1 at the owner's request) and v0.3.4 (messages hide fully instead of resting in the strip) |
+| Next task | The owner checks v0.8.2 (below) and approves Phase 3 and 4A1; fix what they find. Then build step 4A2 (fog of war, veterancy, crushing, Pillbox garrison, the Ability button), as in the Phase 4 plan in `docs/02-DEVELOPMENT-PLAN.md`. Before it, settle who repairs vehicles in the field now that the Fitter is gone |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.8.2) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The check of v0.8.1 below, approval of Phase 3 and 4A1, and the vehicle repair question. The dark strip under the Home indicator is confirmed gone (view 1180x820) |
+| Waiting on the owner | The check of v0.8.2 below, approval of Phase 3 and 4A1, and the vehicle repair question. The dark strip under the Home indicator is confirmed gone (view 1180x820) |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -112,7 +112,7 @@ Built in Phases 0 to 3 and Phase 4 step 4A1, on `main` (v0.7.0):
 | `src/ui/minimap.ts` | The minimap: ground painted once, buildings, units and the view outline drawn a few times a second; dark without a minimap tower or in a power shortage |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 201 unit tests (rules, orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 33 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 206 unit tests (rules, orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 33 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `docs/` | This hand-off and the development plan |
 
@@ -131,21 +131,14 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ## Next task in detail
 
-### Check of v0.8.1 on the iPad (owner, about 10 minutes)
+### Check of v0.8.2 on the iPad (owner, about 5 minutes)
 
-Open the app from the Home Screen while online so it updates (Menu > Stress panel shows 0.8.1). A saved match from 0.7.0 can't be loaded: start a new one.
+The owner's check of v0.8.1 passed except the back rows (2026-12-22). **Don't start 4A2 before the owner confirms.** Menu > Stress panel shows 0.8.2; matches saved by 0.8.0 and 0.8.1 still load.
 
-1. **Building:** place a Generator Yard: no selection box shows while dragging it, and it starts going up at once. Place two buildings right after each other: both go up at the same time. The HQ trains nothing.
-2. **Repair:** Force fire at your own building, then Repair it; Stop repair stops it.
-3. **Force fire:** Force fire at a wall segment: the units stop by themselves once it is gone.
-4. **Red target:** select units and tap an enemy building: it turns red with a red outline while they are selected.
-5. **Routes:** order a group to the far side of your base, then build a wall across their way while they walk: they take the way round. Send a vehicle between buildings that stand one tile apart: it goes round.
-6. **Back rows:** Battle lab, 40 against 40: use Attack move. The rows behind spread out and join in.
-7. **HQ:** destroy the enemy HQ first: Victory at once, with its other buildings still standing.
-8. **Queues:** in the Worker Camp panel set Each tap to 20 and tap Hardhat, then Demolition Crew: all 20 Hardhats come out before the first Demolition Crew.
-9. **Big selection:** Battle lab with 200 units: All on screen twice selects all of them; move them.
-
-**Pass:** all nine work. **Say:** anything still stuck or idle (what kind of unit, and where), and the lowest fps.
+1. **Back rows:** Battle lab, 200 against 200, All on screen twice, Attack move onto the enemy. The rear rows walk up and fire within about 15 seconds. Try it with soldiers and with vehicles, and once with the enemy on Holds. Note the lowest fps.
+2. **Opponent repairs:** damage an enemy building in a base match and pull back: its health bar fills up again.
+3. **Repair speed:** repair one of your own buildings: slower than before, same Scrap.
+4. **Harvesters:** Build > Units > Dump Hauler (needs a Heavy Equipment Depot): it goes to work by itself. Tap an enemy harvester with units selected: they attack it.
 
 ## Known iPad and web app pitfalls
 
@@ -155,7 +148,7 @@ Open the app from the Home Screen while online so it updates (Menu > Stress pane
 - **Production and building snapshots:** each building in a snapshot has `BUILDING_STRIDE` (29) values, including its queue (up to `QUEUE_GROUPS` pairs of unit type and number), the first unit's progress and its rally point (`BS_*` in `src/sim/base.ts`); add new values at the end and update the stride. A finished unit waits in its building while the match is full (`World.addUnit` returns -1). New units reach their rally point through `World.moveUnit`, which is not a player command and so is not logged.
 - **Big groups and routes:** a move makes a formation group (`MoveGroup` in `src/sim/world.ts`): one leader point follows the route (one shared route per stop) and each unit drives to its own place beside it. Never give each unit its own route: one route per unit overflows the route cache (64 routes, 4 builds per update in a match) and units stand still waiting. Stops and the leader keep a tank's width from rock (`roomy`), or the leader can be pushed back from a stop forever. Speed and waiting: `groupSpeed`, `groupLagDistance`, `groupWaitTicks`; blocked units sidestep right (`blockedTicks`, `dodgeTicks`, `dodgeAngle`), all in `data/stress-test.json`.
 
-- **Combat:** a unit's target is -1, a unit index, or `count + buildingId` for a building (`World.unitCount` is the split). Shells carry their weapon, side, source and Force fire flag; building shots use source `-1 - id`. Damage is `damage × damagePercent[type][armor] / 100` (at least 1), then the Exo Trooper's `ballisticTaken`. An idle unit hit by an enemy it can hurt guards its spot and fires back (`hitBy`); without that, the side that waits wins every fight. On an attack move, units go after enemies within `engageRadius` and slide round friends who stand and fire (`closeIn`, `goRound`); idle units help a friend who is fighting within `helpRadius`. Counter fights in `tests/unit/combat.test.ts` run with both sides attacking, in both directions; rerun them after any change to weapons in `data/`.
+- **Combat:** a unit's target is -1, a unit index, or `count + buildingId` for a building (`World.unitCount` is the split). Shells carry their weapon, side, source and Force fire flag; building shots use source `-1 - id`. Damage is `damage × damagePercent[type][armor] / 100` (at least 1), then the Exo Trooper's `ballisticTaken`. An idle unit hit by an enemy it can hurt guards its spot and fires back (`hitBy`); without that, the side that waits wins every fight. On an attack move, units go after enemies within `engageRadius`. When part of a group is firing, members without a target are called to that fight (`groupsTarget`, `groupCallRadius`); idle units and units guarding of their own accord (`GUARD_AUTO`) join friends close by (`friendsTarget`, `helpRadius`, `callRadius`). `needsMore` stops the call at `callCrowd` units for each enemy there. A unit with a friend stuck behind it steps closer (`press`, `pressPercent`), and others slide round (`closeIn`, `goRound`). Judge changes with 200 against 200, not with small groups: 60 units hid the problem in v0.8.0.
 - **Match end:** `Base.winner` is checked every 15 updates; the snapshot carries it as `winner`. The screen shows the end once (`overShown` in `main.ts`), stops the rules and clears the save. The Battle lab is never saved.
 
 - **Fast shared memory:** `SharedArrayBuffer` needs server headers that GitHub Pages can't set. Pass transferable `ArrayBuffer`s between threads instead.

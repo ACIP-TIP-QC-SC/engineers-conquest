@@ -143,6 +143,8 @@ export interface Economy {
   /** The most of each unit type in one building's queue. */
   queueLength: number;
   repairBasis: number;
+  /** How fast repairs go, in percent of the build rate; the total cost stays the same. */
+  repairRatePercent: number;
   wallMaxSegments: number;
 }
 
@@ -242,6 +244,15 @@ export interface Combat {
   engageRadius: number;
   /** An idle unit joins a fight a friend this near is in. */
   helpRadius: number;
+  /** A unit in range steps up to this share (percent) of its usual firing distance when friends behind it want to fire. */
+  pressPercent: number;
+  /** How far such a unit goes to join it, from where it stood. */
+  callRadius: number;
+  /** On an attack move, how far a unit goes to join a fight its own group is in. */
+  groupCallRadius: number;
+  /** Units are called to a fight until this many friends are there for each enemy unit, and for a building. */
+  callCrowd: number;
+  callCrowdBuilding: number;
   playerUnitCap: number;
   opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };

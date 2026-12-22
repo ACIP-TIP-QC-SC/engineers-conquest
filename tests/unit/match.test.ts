@@ -377,7 +377,7 @@ describe('replays', () => {
       [
         1596,
         4280,
-        2085195369,
+        426620075,
       ]
     `);
   });
@@ -401,7 +401,7 @@ describe('replays', () => {
       [
         1150,
         3780,
-        4035716214,
+        3866949682,
       ]
     `);
   });
@@ -639,11 +639,11 @@ describe('repair', () => {
   };
 
   it('a damaged building mends itself for half the price of a full repair, Civil ones 50% faster; tapping again stops it', () => {
-    // Generator Yard 480: 120 Scrap at 6 a tick = 20 ticks. Combustion Plant 600: 150 at 4 = 38.
+    // Generator Yard 480: 120 Scrap at 1.5 a tick = 80 ticks. Combustion Plant 600: 150 at 1 = 150.
     const civil = repairTime(FACTION_CIVIL, 'generatorYard');
     const mech = repairTime(FACTION_MECHANICAL, 'combustionPlant');
-    expect(mech - civil).toBeGreaterThanOrEqual(15);
-    expect(mech - civil).toBeLessThanOrEqual(21);
+    expect(Math.abs(civil - 80)).toBeLessThanOrEqual(2);
+    expect(Math.abs(mech - 150)).toBeLessThanOrEqual(2);
     const { w, got } = baseWith(FACTION_CIVIL, ['generatorYard']);
     const b = w.base!.buildings[got[0]!]!;
     b.hp = 10;

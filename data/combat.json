@@ -15,6 +15,11 @@
   "targetScanTicks": 4,
   "engageRadius": 13312,
   "helpRadius": 5120,
+  "pressPercent": 50,
+  "callRadius": 20480,
+  "groupCallRadius": 46080,
+  "callCrowd": 12,
+  "callCrowdBuilding": 24,
   "playerUnitCap": 250,
   "opponent": {
     "firstWaveTicks": 3600,
