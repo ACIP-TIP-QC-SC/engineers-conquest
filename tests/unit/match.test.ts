@@ -16,7 +16,7 @@ import {
   ORDER_HARVEST,
   ORDER_IDLE,
 } from '../../src/sim/commands';
-import { BUILDINGS, ECONOMY, FACTIONS, FACTION_CIVIL, FACTION_MECHANICAL, UNITS } from '../../src/sim/catalog';
+import { BUILDINGS, ECONOMY, FACTIONS, FACTION_CIVIL, FACTION_ELECTRICAL, FACTION_MECHANICAL, UNITS } from '../../src/sim/catalog';
 import {
   B_DONE,
   B_GONE,
@@ -84,7 +84,7 @@ function spotFor(w: World, type: number): [number, number] {
 function addFake(w: World, type: number, tx: number, ty: number): void {
   const b = w.base!;
   const t = BUILDINGS[type]!;
-  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, ghostFor: 0, mState: 0, mProgress: 0, mHp: 0, mAim: 0 });
+  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, ghostFor: 0, mState: 0, mProgress: 0, mHp: 0, mAim: 0, link: 0, linkSeen: 0 });
 }
 
 /** Places `type` near the HQ; returns the building's number. */
@@ -592,9 +592,10 @@ describe('repair buildings mend vehicles', () => {
   });
 
   it('they come after every older building in the list, so older saves keep their numbers', () => {
-    const roles = BUILDINGS.map((b) => b.role);
-    expect(roles.indexOf('repair')).toBe(BUILDINGS.length - 2);
-    expect(BUILDINGS.at(-1)!.id).toBe('repairGantry');
+    // Numbers in saves since 0.8.6. New types go behind these.
+    expect([id('motorPool'), id('repairGantry'), id('mainSubstation')]).toEqual([23, 24, 25]);
+    expect(BUILDINGS.slice(25).every((b) => b.faction === FACTION_ELECTRICAL)).toBe(true);
+    expect([UNITS.findIndex((u) => u.id === 'bulwark'), UNITS.findIndex((u) => u.id === 'inductionHauler')]).toEqual([9, 10]);
   });
 });
 
@@ -604,6 +605,7 @@ describe('the catalog', () => {
     for (const [camp, depot, wall, infantry, vehicles] of [
       ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', ['hardhat', 'demolitionCrew'], ['dumpHauler', 'compactor']],
       ['fittersBarracks', 'fabricationBay', 'steelPlateWall', ['rivetman', 'exoTrooper'], ['scrapCrawler', 'strider', 'bulwark']],
+      ['lineworkerDepot', 'motorWorks', 'fencePylon', ['voltRifleman', 'coilgunner'], ['inductionHauler', 'arcRover', 'stormcoilTank']],
     ] as const) {
       expect(BUILDINGS[id(camp)]!.trains).toEqual(infantry.map(unitId));
       expect(BUILDINGS.find((b) => b.role === 'hq' && b.faction === BUILDINGS[id(camp)]!.faction)!.trains).toEqual([]);
@@ -611,10 +613,10 @@ describe('the catalog', () => {
       // The Phase 1 test tank is no longer made in matches.
       expect(BUILDINGS.some((b) => b.trains.includes(0))).toBe(false);
       const w = BUILDINGS[id(wall)]!;
-      expect([w.role, w.w, w.h]).toEqual(['wall', 1, 1]);
+      expect([w.role, w.w, w.h]).toEqual([wall === 'fencePylon' ? 'fence' : 'wall', 1, 1]);
     }
     expect(UNITS[0]!.cost).toBe(ECONOMY.testTankCost);
-    expect(FACTIONS.map((f) => f.repairPercent)).toEqual([150, 100]);
+    expect(FACTIONS.map((f) => f.repairPercent)).toEqual([150, 100, 100]);
   });
 });
 

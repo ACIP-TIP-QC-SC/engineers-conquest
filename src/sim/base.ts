@@ -1,7 +1,7 @@
 import * as A from './angle';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
-import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, UNITS, WEAPONS, canGarrison, type FieldDef, type MapDef, type Weapon } from './catalog';
+import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, type FieldDef, type MapDef, type Weapon } from './catalog';
 import {
   CMD_BUILD,
   CMD_BUILD_WALL,
@@ -87,6 +87,10 @@ export interface Building {
   mProgress: number;
   mHp: number;
   mAim: number;
+  /** Fence pylons: how far the live fence runs to the next pylon east (low 3 bits) and south (next 3 bits), in tiles; 0 for none. */
+  link: number;
+  /** The same as the other side last saw it. */
+  linkSeen: number;
 }
 
 export interface Player {
@@ -122,6 +126,23 @@ export function isVehicle(type: number): boolean {
   return UNITS[type]!.look !== 'infantry';
 }
 
+/** Whether a building is placed by drawing a line: walls, and fence pylons. */
+export function drawnInLines(type: number): boolean {
+  const role = BUILDINGS[type]?.role;
+  return role === 'wall' || role === 'fence';
+}
+
+/** Tiles from one to the next in such a line: pylons go as far apart as they link. */
+export function lineStep(type: number): number {
+  return BUILDINGS[type]!.role === 'fence' ? COMBAT.fence.linkTiles : 1;
+}
+
+/** Grid Surplus: how much faster powered defenses fire with `spare` power left over, in percent. */
+export function gridSurplus(spare: number): number {
+  const g = COMBAT.gridSurplus;
+  return spare <= 0 ? 0 : Math.min(g.maxPercent, Math.trunc(spare / g.perPower) * g.ratePercent);
+}
+
 /** The computer's units this near a wall that others are breaking help with it (sub-tiles). */
 const BREACH_TOGETHER = 10 * F.ONE;
 
@@ -134,7 +155,7 @@ export const H_UNLOAD = 4;
 export const H_WAIT = 5;
 
 /** Values per building in a snapshot. */
-export const BUILDING_STRIDE = 30;
+export const BUILDING_STRIDE = 31;
 export const BS_TYPE = 0;
 export const BS_OWNER = 1;
 export const BS_TX = 2;
@@ -161,6 +182,8 @@ export const BS_RALLY_Y = 27;
 export const BS_AIM = 28;
 /** Soldiers inside (0 for the other side's). */
 export const BS_INSIDE = 29;
+/** A fence pylon's live fences: tiles to the next pylon east (low 3 bits) and south (next 3 bits). */
+export const BS_LINK = 30;
 
 /**
  * Values per player in a snapshot: faction, Scrap (whole), power made, power
@@ -187,6 +210,8 @@ export const EV_BUILDING_LOST = 8;
 export const EV_BUILDING_HIT = 9;
 /** The match is over: winner (0 or 1, or 2 when both sides fell together). */
 export const EV_MATCH_OVER = 10;
+/** Lightning between two spots: a jump of chain lightning, or a shock from a fence: x, y, x, y (sub-tiles). (11 is the world's.) */
+export const EV_ARC = 12;
 
 /** No winner yet. */
 export const WINNER_NONE = -1;
@@ -200,7 +225,7 @@ export interface BaseSave {
   fields: [number, number][];
 }
 
-const BASE_SKIP = new Set(['world', 'map', 'players', 'buildings', 'fields', 'place', 'setup']);
+const BASE_SKIP = new Set(['world', 'map', 'players', 'buildings', 'fields', 'place', 'setup', 'fence']);
 
 export class Base {
   readonly world: World;
@@ -222,6 +247,8 @@ export class Base {
   aiNextWave = 0;
   aiGatherX = 0;
   aiGatherY = 0;
+  /** Which sides have a live fence on each tile, one bit a side (rebuilt from the pylons' links). */
+  readonly fence: Uint8Array;
 
   constructor(world: World, map: MapDef, factions: readonly [number, number], setup: MatchSetup) {
     this.world = world;
@@ -233,6 +260,7 @@ export class Base {
     this.hField = new Int32Array(n).fill(-1);
     this.hRefinery = new Int32Array(n).fill(-1);
     this.idle = new Int32Array(n);
+    this.fence = new Uint8Array(world.map.width * world.map.height);
     const lab = setup.kind === 'lab';
     this.players = factions.map((faction) => ({
       faction,
@@ -376,11 +404,12 @@ export class Base {
     unpack(this, s.arrays);
     s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
     this.buildings.length = 0;
-    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, queue: [...b.queue] });
+    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, queue: [...b.queue] });
     s.fields.forEach(([amount, max], k) => {
       this.fields[k]!.amount = amount;
       this.fields[k]!.max = max;
     });
+    this.layFences();
   }
 
   /** Clears a unit slot's base state when a new unit takes it. */
@@ -424,6 +453,8 @@ export class Base {
       mProgress: 0,
       mHp: 0,
       mAim: 0,
+      link: 0,
+      linkSeen: 0,
     });
     this.world.map.setFootprint(tx, ty, t.w, t.h, id);
     return id;
@@ -477,6 +508,7 @@ export class Base {
       const t = BUILDINGS[b.type]!;
       if (b.state !== B_GONE) map.setFootprint(b.tx, b.ty, t.w, t.h, id);
     });
+    if (!this.world.fogOn) this.shareFences();
     map.refresh();
   }
 
@@ -492,7 +524,84 @@ export class Base {
         view.setFootprint(b.tx, b.ty, t.w, t.h, id);
       });
     }
+    // The other side's live fences, as this side last saw them, keep its soldiers out.
+    view.fence.fill(0);
+    for (const b of this.buildings) if (b.owner !== team && b.linkSeen) this.eachFenceTile(b, b.linkSeen, (c) => (view.fence[c] = 1));
     view.refresh();
+  }
+
+  // ---- live fences -------------------------------------------------------------
+
+  /** Calls `each` with every tile between pylon b and the pylons it is linked to. */
+  private eachFenceTile(b: Building, link: number, each: (cell: number) => void): void {
+    const c = b.ty * this.world.map.width + b.tx;
+    for (let k = 1; k < (link & 7); k++) each(c + k);
+    for (let k = 1; k < link >> 3; k++) each(c + k * this.world.map.width);
+  }
+
+  private layFences(): void {
+    this.fence.fill(0);
+    for (const b of this.buildings) if (b.link) this.eachFenceTile(b, b.link, (c) => (this.fence[c]! |= 1 << b.owner));
+  }
+
+  /**
+   * Links finished pylons of a side that stand in a line, near enough, with open
+   * ground between them. The fence is live while its side makes any power.
+   */
+  private updateFences(): void {
+    const { width, building } = this.world.map;
+    let changed = false;
+    for (const b of this.buildings) {
+      if (BUILDINGS[b.type]!.role !== 'fence') continue;
+      const reach = (step: number, room: number): number => {
+        for (let k = 1; k <= Math.min(COMBAT.fence.linkTiles, room); k++) {
+          const c = b.ty * width + b.tx + k * step;
+          const id = building[c]!;
+          if (id >= 0) {
+            const o = this.buildings[id]!;
+            return o.owner === b.owner && o.state === B_DONE && BUILDINGS[o.type]!.role === 'fence' ? k : 0;
+          }
+          if (this.world.map.rock[c]) return 0;
+        }
+        return 0;
+      };
+      const live = b.state === B_DONE && this.players[b.owner]!.powerMade > 0;
+      const link = live ? reach(1, width - 1 - b.tx) | (reach(width, this.world.map.height - 1 - b.ty) << 3) : 0;
+      if (link === b.link) continue;
+      b.link = link;
+      changed = true;
+      if (!this.world.fogOn) b.linkSeen = link;
+    }
+    if (!changed) return;
+    this.layFences();
+    if (this.world.fogOn) return; // the other side finds out when it sees it
+    this.shareFences();
+    this.world.map.refresh();
+    this.world.viewChanged(0);
+  }
+
+  /** Without fog both sides plan on the one map, so soldiers of both go round every fence. */
+  private shareFences(): void {
+    this.fence.forEach((bits, c) => (this.world.map.fence[c] = bits ? 1 : 0));
+  }
+
+  /** The other sides' live fences on a tile keep soldiers of `team` out. */
+  fencedOff(cell: number, team: number): boolean {
+    return (this.fence[cell]! & ~(1 << team)) !== 0;
+  }
+
+  /** Every few updates, vehicles standing in or crossing an enemy fence get a shock. */
+  shockCrossers(): void {
+    const w = this.world;
+    if (w.tick % COMBAT.fence.everyTicks !== 0) return;
+    for (let i = 0; i < w.unitCount; i++) {
+      if (!w.alive[i] || w.inside[i]! >= 0 || !isVehicle(w.utype[i]!)) continue;
+      const by = this.fence[w.map.cellAt(w.x[i]!, w.y[i]!)]! & ~(1 << w.team[i]!);
+      if (!by) continue;
+      const r = w.radius[i]!;
+      w.emit(EV_ARC, w.x[i]! - r, w.y[i]!, w.x[i]! + r, w.y[i]!, 0, 0);
+      w.hurtUnit(i, FENCE_SHOCK, 100, by & 1 ? 0 : 1);
+    }
   }
 
   private updatePower(): void {
@@ -507,11 +616,19 @@ export class Base {
       if (power > 0) p.powerMade += power;
       else p.powerUsed -= power;
     }
+    this.updateFences();
   }
 
   lowPower(owner: number): boolean {
     const p = this.players[owner]!;
     return p.powerUsed > p.powerMade;
+  }
+
+  /** How much faster side `owner`'s powered defenses fire thanks to spare power, in percent (Grid Surplus). */
+  surplusPercent(owner: number): number {
+    const p = this.players[owner]!;
+    if (!FACTIONS[p.faction]!.gridSurplus) return 0;
+    return gridSurplus(p.powerMade - p.powerUsed);
   }
 
   // ---- each update --------------------------------------------------------
@@ -678,7 +795,7 @@ export class Base {
   remember(): void {
     let news = 0; // one bit for each side that learned of a change
     this.buildings.forEach((b, id) => {
-      if (b.state === B_GONE && b.mState === B_GONE && !b.ghostFor) return;
+      if (b.state === B_GONE && b.mState === B_GONE && !b.ghostFor && !b.linkSeen) return;
       const enemy = 1 - b.owner;
       if (!this.inSight(id, enemy)) return;
       const bit = 1 << enemy;
@@ -687,6 +804,10 @@ export class Base {
         b.ghostFor &= ~bit;
       } else if (!(b.seenBy & bit)) {
         b.seenBy |= bit;
+        news |= bit;
+      }
+      if (b.linkSeen !== b.link) {
+        b.linkSeen = b.link;
         news |= bit;
       }
       if (enemy === 0) this.note(b);
@@ -860,6 +981,11 @@ export class Base {
     return !!b && b.state !== B_GONE;
   }
 
+  /** Walls and fence pylons: in the way rather than worth attacking for themselves. */
+  private isBarrier(id: number): boolean {
+    return this.isWall(id) || BUILDINGS[this.buildings[id]!.type]!.role === 'fence';
+  }
+
   isWall(id: number): boolean {
     return BUILDINGS[this.buildings[id]!.type]!.role === 'wall';
   }
@@ -941,7 +1067,11 @@ export class Base {
         const sy = cy + ((A.sin(b.aim) * out) >> 10);
         w.launch(sx, sy, w.x[tgt]!, w.y[tgt]!, tgt, weapon, b.owner, 0, -1 - id);
         b.fought = w.tick;
-        b.reload = powered && this.lowPower(b.owner) ? weapon.reload * 2 : weapon.reload;
+        b.reload = !powered
+          ? weapon.reload
+          : this.lowPower(b.owner)
+            ? weapon.reload * 2
+            : Math.trunc((weapon.reload * 100) / (100 + this.surplusPercent(b.owner)));
       }
     }
   }
@@ -1075,7 +1205,7 @@ export class Base {
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
-      if (!this.targetable(id, 1) || this.isWall(id)) continue;
+      if (!this.targetable(id, 1) || this.isBarrier(id)) continue;
       if (!this.known(id, 1) && BUILDINGS[this.buildings[id]!.type]!.role !== 'hq') continue;
       const [cx, cy] = this.middleOf(id);
       const d = F.distance(x, y, cx, cy);
@@ -1108,7 +1238,7 @@ export class Base {
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
-      if (!this.targetable(id, 1) || !this.isWall(id) || !this.known(id, 1)) continue;
+      if (!this.targetable(id, 1) || !this.isBarrier(id) || !this.known(id, 1)) continue;
       const [cx, cy] = this.middleOf(id);
       const d = F.distance(sx, sy, cx, cy) + this.edgeDistance(cx, cy, goal);
       if (best < 0 || d < bestD) {
@@ -1287,9 +1417,10 @@ export class Base {
     }
     this.addBuilding(type, 0, tx, ty, B_RISING);
     this.mapChanged(0);
+    this.updateFences(); // it may stand between two pylons
   }
 
-  /** A straight line of wall segments; segments that may not go there are left out. */
+  /** A straight line of wall segments or fence pylons; those that may not go there are left out. */
   private commandWall(cmd: Command): void {
     const w = this.world;
     const type = cmd.building ?? -1;
@@ -1298,11 +1429,11 @@ export class Base {
     const x2 = cmd.x2 ?? x;
     const y2 = cmd.y2 ?? y;
     if (![type, x, y, x2, y2].every(Number.isInteger)) return;
-    if (BUILDINGS[type]?.role !== 'wall') {
+    if (!drawnInLines(type)) {
       w.emit(EV_REFUSED, PLACE_NOT_BUILDABLE, type, 0, 0, 0, 0);
       return;
     }
-    const tiles = wallLine(x, y, x2, y2);
+    const tiles = wallLine(x, y, x2, y2, lineStep(type));
     // Every segment is checked against the base as it stands, so a line can't
     // reach past the build radius by leaning on its own segments.
     const ok: number[] = [];
@@ -1318,6 +1449,7 @@ export class Base {
     }
     for (let k = 0; k < ok.length; k += 2) this.addBuilding(type, 0, ok[k]!, ok[k + 1]!, B_RISING);
     this.mapChanged(0);
+    this.updateFences();
   }
 
   /** PLACE_OK when the player may start a building of `type` at (tx, ty) and the spot isn't walled off. */
@@ -1470,7 +1602,7 @@ export class Base {
         });
       }
       case H_UNLOAD: {
-        const give = Math.min(ECONOMY.unloadPerTick, this.cargo[i]!);
+        const give = Math.min(Math.trunc((ECONOMY.unloadPerTick * UNITS[w.utype[i]!]!.unloadPercent) / 100), this.cargo[i]!);
         this.cargo[i]! -= give;
         this.players[w.team[i]!]!.cScrap += give * 100;
         if (this.cargo[i] === 0) this.hState[i] = H_SEEK;
@@ -1534,6 +1666,7 @@ export class Base {
       out[o + BS_OWNER] = b.owner;
       out[o + BS_TX] = b.tx;
       out[o + BS_TY] = b.ty;
+      out[o + BS_LINK] = viewer >= 0 && b.owner !== viewer ? b.linkSeen : b.link;
       if (viewer === 0 && b.owner !== 0 && !this.inSight(id, 0)) {
         out[o + BS_STATE] = b.mState;
         out[o + BS_PROGRESS] = b.mProgress;
@@ -1635,6 +1768,7 @@ export class Base {
       mix(b.mHp);
       mix(b.mAim);
       if (b.ghostFor) mix(b.ghostFor);
+      if (b.link || b.linkSeen) mix(b.link * 64 + b.linkSeen);
       if (b.paused) mix(1); // left out while 0, so saves from 0.9.0 still check out
     }
     for (const f of this.fields) mix(f.amount);
@@ -1651,16 +1785,16 @@ export class Base {
 
 /**
  * Tiles of a wall line from (x, y) towards (x2, y2): straight along the longer
- * direction, at most wallMaxSegments long. Returns x, y pairs.
+ * direction, at most wallMaxSegments long, every `step` tiles. Returns x, y pairs.
  */
-export function wallLine(x: number, y: number, x2: number, y2: number): number[] {
+export function wallLine(x: number, y: number, x2: number, y2: number, every = 1): number[] {
   const dx = x2 - x;
   const dy = y2 - y;
   const alongX = Math.abs(dx) >= Math.abs(dy);
   const n = Math.min(ECONOMY.wallMaxSegments, (alongX ? Math.abs(dx) : Math.abs(dy)) + 1);
   const step = (alongX ? dx : dy) < 0 ? -1 : 1;
   const out: number[] = [];
-  for (let k = 0; k < n; k++) out.push(alongX ? x + k * step : x, alongX ? y : y + k * step);
+  for (let k = 0; k < n; k += every) out.push(alongX ? x + k * step : x, alongX ? y : y + k * step);
   return out;
 }
 

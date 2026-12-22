@@ -7,7 +7,7 @@ import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache, NONE_PARKED } from '.
 import type { FlowField, SavedRoute } from './flowfield';
 import { HAUL, SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
-import { Base, EV_BUILDING_LOST, EV_BUILT, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
+import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
 import { ARMOR_AIR, ARMOR_INFANTRY, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
 import { FOG_CLEAR, FOG_SEEN, FOG_UNSEEN, reveal } from './fog';
@@ -218,6 +218,8 @@ export const SAVE_FORMAT = 5;
 
 /** World fields that saveState handles itself, or that never change or are rebuilt each update. */
 const WORLD_SKIP = new Set([
+  'looked',
+  'looks',
   'config',
   'map',
   'fields',
@@ -338,6 +340,9 @@ export class World {
   // Worked out anew at the start of every update's combat, so neither saved nor in the checksum:
   // how many units are after each target, the targets under fire, and the group of who fires.
   private after = new Int32Array(0);
+  /** The enemies friendsTarget() has looked at in its present search carry that search's number. */
+  private looked = new Int32Array(0);
+  private looks = 0;
   private underFire = new Uint8Array(0);
   private calls: number[] = [];
   private readonly need = new Map<number, number>();
@@ -558,6 +563,7 @@ export class World {
     if (this.base) {
       this.updateCombatMatch();
       this.updateMovement();
+      this.base.shockCrossers();
       this.crushUnderfoot();
       this.updateShellsMatch();
     } else {
@@ -933,9 +939,12 @@ export class World {
     const n = this.count + this.base!.buildings.length;
     if (this.after.length < n) {
       this.after = new Int32Array(n + 64);
+      this.looked = new Int32Array(n + 64);
       this.underFire = new Uint8Array(n + 64);
     }
     this.after.fill(0);
+    this.looked.fill(0);
+    this.looks = 0;
     this.underFire.fill(0);
     this.calls.length = 0;
     this.need.clear();
@@ -1358,6 +1367,8 @@ export class World {
     const by = this.grid.bucketCoord(yi);
     let best = -1;
     let bestD = 0;
+    const looked = this.looked;
+    const look = ++this.looks;
     for (let gy = Math.max(0, by - reach); gy <= Math.min(side - 1, by + reach); gy++) {
       for (let gx = Math.max(0, bx - reach); gx <= Math.min(side - 1, bx + reach); gx++) {
         const b = gy * side + gx;
@@ -1365,8 +1376,11 @@ export class World {
           const j = items[k]!;
           if (j === i || !this.alive[j] || this.team[j] !== this.team[i]) continue;
           const t = this.target[j]!;
-          if (t < 0 || t >= this.count || !this.canHitUnit(t, this.team[i]!, w)) continue;
+          // Many friends fight the same enemy: look at each enemy once.
+          if (t < 0 || t >= this.count || looked[t] === look) continue;
           if (F.distance(xi, yi, this.x[j]!, this.y[j]!) > COMBAT.helpRadius) continue;
+          looked[t] = look;
+          if (!this.canHitUnit(t, this.team[i]!, w)) continue;
           const d = F.distance(xi, yi, this.x[t]!, this.y[t]!) + this.after[t]! * CROWD_DETOUR;
           if (F.distance(cx, cy, this.x[t]!, this.y[t]!) > COMBAT.callRadius || (best >= 0 && (d > bestD || (d === bestD && t >= best)))) continue;
           if (!this.needsMore(this.team[i]!, t)) continue;
@@ -1434,12 +1448,14 @@ export class World {
         let direct = -1;
         if (tgt >= this.count) {
           this.base!.hurtBuilding(tgt - this.count, w, boost, team, this.shellSource[s]!);
+          if (w.chain > 0) this.chain(x, y, w, team, -1, this.shellSource[s]!, boost);
         } else if (tgt >= 0 && this.alive[tgt]) {
           const dx = this.x[tgt]! - x;
           const dy = this.y[tgt]! - y;
           if (dx * dx + dy * dy <= hit2) {
             direct = tgt;
             this.hurtUnit(tgt, w, boost, team, this.shellSource[s]!);
+            if (w.chain > 0) this.chain(this.x[tgt]!, this.y[tgt]!, w, team, tgt, this.shellSource[s]!, boost);
           }
         }
         if (w.splash > 0) this.splash(x, y, w, team, direct, this.shellSource[s]!, boost);
@@ -1481,6 +1497,20 @@ export class World {
     }
     hit.sort((a, b) => a - b);
     for (const j of hit) this.hurtUnit(j, w, Math.trunc((COMBAT.splashPercent * boost) / 100), team, source);
+  }
+
+  /** Chain lightning: from a hit at (x, y) it jumps to the nearest enemy close by, and from there on, never to the same one twice. */
+  private chain(x: Fixed, y: Fixed, w: Weapon, team: number, first: number, source: number, boost: number): void {
+    const hit = [first];
+    for (let k = 0; k < w.chain; k++) {
+      const j = this.nearestEnemyAt(team, x, y, COMBAT.chain.radius, w, (t) => !hit.includes(t) && this.clearShot(x, y, this.x[t]!, this.y[t]!));
+      if (j < 0) return;
+      hit.push(j);
+      this.emit(EV_ARC, x, y, this.x[j]!, this.y[j]!, 0, 0);
+      x = this.x[j]!;
+      y = this.y[j]!;
+      this.hurtUnit(j, w, Math.trunc((COMBAT.chain.damagePercent * boost) / 100), team, source);
+    }
   }
 
   /** Unit j takes `percent` of weapon w's damage, as its armor allows; `by` is the side that fired. */
@@ -1598,7 +1628,7 @@ export class World {
       const h = this.hull[i]!;
       x += ((A.cos(h) * speed) >> 10) + this.pushX[i]!;
       y += ((A.sin(h) * speed) >> 10) + this.pushY[i]!;
-      this.resolveRocks(x, y, this.radius[i]!, this.map, this.base !== null && this.classOf(i) === HAUL);
+      this.resolveRocks(x, y, this.radius[i]!, this.map, this.base !== null && this.classOf(i) === HAUL, this.base !== null && this.classOf(i) === SMALL ? this.team[i]! : -1);
       this.x[i] = this.outX;
       this.y[i] = this.outY;
     }
@@ -1665,8 +1695,8 @@ export class World {
   private pulledIn = 0;
   private outY = 0;
 
-  /** Moves a circle of radius r out of rock tiles (with `haul`, out of rough ground too) and inside the map edge; result in outX, outY. */
-  private resolveRocks(x: Fixed, y: Fixed, r: Fixed, map: TileMap = this.map, haul = false): void {
+  /** Moves a circle of radius r out of rock tiles (with `haul`, out of rough ground too) and inside the map edge; result in outX, outY. For a soldier, `soldierOf` is its side: enemy fences keep it out. */
+  private resolveRocks(x: Fixed, y: Fixed, r: Fixed, map: TileMap = this.map, haul = false, soldierOf = -1): void {
     const { width, blocked, ground } = map;
     const right = F.fromInt(this.map.width) - r;
     const bottom = F.fromInt(this.map.height) - r;
@@ -1680,7 +1710,7 @@ export class World {
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const c = ty * width + tx;
-        if (!blocked[c] && !(haul && ground.kind[c] === ROUGH)) continue;
+        if (!blocked[c] && !(haul && ground.kind[c] === ROUGH) && !(soldierOf >= 0 && this.base!.fencedOff(c, soldierOf))) continue;
         const left = tx << F.FRACTION_BITS;
         const top = ty << F.FRACTION_BITS;
         const right = left + F.ONE;
@@ -2945,7 +2975,7 @@ export class World {
   private clearLine(team: number, x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed, cls: number, around = false): boolean {
     const r = cls !== SMALL ? this.config.orders.wideClearance : this.config.orders.soldierClearance;
     const r2 = r * r;
-    const { width: size, height, blocked, ground } = this.viewOf(team);
+    const { width: size, height, blocked, ground, fence } = this.viewOf(team);
     const kind = cls === HAUL && ground.hasRough ? ground.kind : null;
     const parkedMap = this.parkedMap[this.fogOn ? team : 0]!;
     const dx = x1 - x0;
@@ -2961,7 +2991,7 @@ export class World {
       const ty1 = Math.min(height - 1, (sy + r) >> F.FRACTION_BITS);
       for (let ty = ty0; ty <= ty1; ty++) {
         for (let tx = tx0; tx <= tx1; tx++) {
-          if (!blocked[ty * size + tx] && !(kind && kind[ty * size + tx] === ROUGH)) continue;
+          if (!blocked[ty * size + tx] && !(kind && kind[ty * size + tx] === ROUGH) && !(cls === SMALL && fence[ty * size + tx])) continue;
           const left = tx << F.FRACTION_BITS;
           const top = ty << F.FRACTION_BITS;
           const ox = sx < left ? left - sx : sx > left + F.ONE ? sx - left - F.ONE : 0;
@@ -3037,6 +3067,9 @@ export class World {
           ok = own || this.sees(viewer, all[e + 2]!, all[e + 3]!) || this.sees(viewer, all[e + 4]!, all[e + 5]!);
           break;
         }
+        case EV_ARC:
+          ok = this.sees(viewer, a, all[e + 2]!) || this.sees(viewer, all[e + 3]!, all[e + 4]!);
+          break;
         case EV_DESTROYED:
           ok = all[e + 5] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
           break;

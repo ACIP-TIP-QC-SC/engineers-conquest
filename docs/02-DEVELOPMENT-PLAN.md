@@ -564,7 +564,7 @@ The four build stages already agreed (A to D), with stage A split in three becau
 1. **4A1, combat core (Civil and Mechanical, Tier 1):** weapons, damage table, infantry, Hardhat, Demolition Crew, Compactor, Rivetman, Exo Trooper, Strider, Bulwark; barracks train infantry instead of builders (builders were removed in v0.8.0); defenses fire; buildings are destroyed; victory and defeat; the scripted opponent; the Battle lab; the test tank leaves the build menu.
 2. **4A2, battle systems:** fog of war, veterancy, crushing, the Pillbox garrison, the Ability button with dig in, Demolition charge and Overdrive, and Field Maintenance. (Vehicle repair was built ahead of this step, in v0.8.6, as a repair building.)
 3. **4A3, terrain and maps:** 4A3a (levels, ramps, mountains, the new Map 1), then 4A3b (water, bridges, Maps 2 and 3). See "Step 4A3 plan" below.
-4. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; the main menu picks any faction. Stress test rerun with gas and lightning.
+4. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; the main menu picks any faction. Stress test rerun with gas and lightning. Built in two parts: **4B1 Electrical** (v0.12.0), then **4B2 Chemical**. Your decisions, 2026-12-22: the decon shower goes on Chemical's repair building; neither faction has a garrison.
 5. **Four-player matches:** Maps 4 and 5, 2 against 2 or free-for-all (see "Step 4A3 plan"). Its own plan and approval.
 6. **4C, Tier 2 for all four factions:** labs unlock artillery, support vehicles, aircraft and heavy defenses; air movement and Flak; Machine Shop upgrades, Thick Wall, Capacitor Bank, EMP Van, Recovery Rig wreck salvage, Concrete Pumper, Sky Crane (with the prefab Pillbox drop), brace, Crop Duster gas lines, Catalyzed Bruiser.
 7. **4D, Tier 3 and Capstones:** Tunnel Boring Machine, Colossus Walker, Railgun Carriage, Apex Mutant, Catalyst Vats; the four Capstones with a 6-minute charge and a countdown every player sees, and a match setting to switch Capstones off. Final stress test with every effect.
@@ -697,7 +697,10 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] You: say yes to publishing v0.10.1 (2026-12-22; the checks on GitHub failed, so it goes live with v0.11.0)
 - [x] Claude: step 4A3b, water, bridges, Maps 2 and 3 (v0.11.0; match length and attack times left as they are, your choice)
 - [x] You: say yes to publishing v0.11.0 (2026-12-22)
-- [ ] Claude: step 4B, Electrical and Chemical Tier 1
+- [x] Claude: step 4B1, Electrical Tier 1 (v0.12.0)
+- [ ] You: say yes to publishing v0.12.0
+- [ ] You: check v0.12.0 on the iPad
+- [ ] Claude: step 4B2, Chemical Tier 1
 - [ ] Claude: plan the four-player step for your approval
 
 ## Appendix A: faction design (approved)
@@ -856,6 +859,7 @@ The Arc Tower, Stormcoil Tank and Volt Rifleman fill the tesla tower, tesla tank
 | Lineworker Depot | 1 | 400 | -10 | Barracks. |
 | Motor Works | 1 | 1,800 | -30 | Vehicle factory; also builds Static Drones. |
 | Signal Mast | 1 | 800 | -40 | Turns on the minimap. |
+| Rewind Shop | 1 | 1,000 | -30 | Repair building (added in 4B1). |
 | Fence Pylon | 1 | 100 | -5 | Links to other pylons within 5 tiles with a live fence. Blocks infantry and shocks vehicles that cross. |
 | Arc Tower | 1 | 800 | -75 | Lightning tower (Electric). Chains to 2 extra targets. Needs power. |
 | Spark Gap AA | 1 | 700 | -30 | Anti-air arcs (Flak). |
@@ -910,7 +914,7 @@ Chemical Engineering wins with numbers: cheap, fast-training masked infantry and
 
 | Unit | Tier | Scrap | Armor | Weapon | Role |
 | --- | --- | --- | --- | --- | --- |
-| ~~Process Tech~~ | | | | | Dropped as a builder. Decon shower: to be placed in 4B. |
+| ~~Process Tech~~ | | | | | Dropped as a builder. The decon shower goes on the repair building (4B2). |
 | Masked Trooper | 1 | 100 | Infantry | Carbine (Ballistic) | Basic infantry; fires at aircraft at half damage. |
 | Sprayer | 1 | 200 | Infantry | Gas sprayer (Chemical) | Short-range cone. Deals triple damage to infantry hiding in garrisons and bunkers. |
 | Acid Grenadier | 1 | 300 | Infantry | Acid grenades (Chemical) | Applies Corrode. The faction’s early answer to tanks. |

@@ -24,7 +24,9 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - Judge fights with 200 against 200. A fix that looked right with 60 units was wrong with real armies.
 - The stress checksum 1962410547 (300 tanks) must never change by accident. Other recorded results are updated with `npx vitest run -u`, only when the rules changed on purpose.
 - Old saves: new typed arrays load as 0 from older saves. Don't add new state to the checksum unless you also raise `SAVE_FORMAT`, or the reload check fails.
-- **New building types go at the end of the list** (`"later": 1` in the faction file), because saves store type numbers. The same will be true of units and weapons: adding Electrical and Chemical in 4B needs either the same care or a new `SAVE_FORMAT`.
+- **New building types go at the end of the list,** because saves store type numbers: give them the next `later` number in the faction file (1 was 0.8.6, 2 is 0.12.0) and raise the loop in `catalog.ts`. A new faction's units and weapons follow the older factions' by themselves; units added to an older faction (4C) will need the same care.
+- **Live fences** (`Base.updateFences`): each pylon holds its links (`link`) and what the other side last saw (`linkSeen`). `Base.fence` is the real fence, for running into things; `TileMap.fence` on a side's own map is what it plans with.
+- **Balance of a new faction:** compare armies of equal Scrap, each unit against each and mixed armies, from both starting sides. The side that is attacked in its lab formation has an edge, so always average the two.
 - When something should gather around a building, test with 20 or more: the first repair building reached 6 tiles, but 20 vehicles park up to 8 tiles out.
 - In tests, put units on open ground (`snapToReachable`); one placed inside a rock block can't be shot.
 

@@ -37,6 +37,8 @@ import {
   FIELD_STRIDE,
   PLAYER_STRIDE,
   isVehicle,
+  drawnInLines,
+  gridSurplus,
 } from './sim/base';
 import {
   B_DONE,
@@ -132,8 +134,9 @@ interface Settings {
   hud: boolean;
   commands: boolean;
   groups: boolean;
-  /** Faction for the next match: 0 Civil, 1 Mechanical. */
+  /** Your faction and the computer's in the next new match, indexes in FACTIONS. */
   faction: number;
+  enemy: number;
   /** The map of the next new match, an index in MAPS. */
   map: number;
 }
@@ -148,6 +151,7 @@ const settings: Settings = {
   commands: true,
   groups: false,
   faction: 0,
+  enemy: -1,
   map: 0,
 };
 try {
@@ -158,7 +162,9 @@ try {
 if (params.has('units')) settings.units = Number(params.get('units')) || 0;
 settings.units = Math.max(0, Math.min(MAX_UNITS, Math.round(settings.units)));
 settings.scale = settings.scale === 1.5 ? 1.5 : 2;
-settings.faction = settings.faction === 1 ? 1 : 0;
+if (!FACTIONS[settings.faction]) settings.faction = 0;
+// Before 0.12.0 the computer always played the other of the first two.
+if (!FACTIONS[settings.enemy]) settings.enemy = settings.faction === 1 ? 0 : 1;
 if (!matchMaps().includes(settings.map)) settings.map = 0;
 
 /** Test length in minutes; ?testMinutes=0.2 gives a short run for checking the app. */
@@ -336,7 +342,7 @@ let matchFaction = settings.faction;
 /** The running match's setup: a base match, or a Battle lab fight. */
 let setup: MatchSetup = defaultSetup();
 /** The factions in the running match, the player's first. */
-let matchFactions: [number, number] = [settings.faction, 1 - settings.faction];
+let matchFactions: [number, number] = [settings.faction, settings.enemy];
 /** True once the victory or defeat screen has been shown for this match. */
 let overShown = false;
 
@@ -1063,7 +1069,8 @@ function refreshEconomy(): void {
   const made = playerBuf[2]!;
   const used = playerBuf[3]!;
   $('#scrap').textContent = `Scrap ${scrap.toLocaleString('en-US')}`;
-  $('#power-text').textContent = `Power ${used} / ${made}`;
+  const faster = FACTIONS[matchFaction]!.gridSurplus ? gridSurplus(made - used) : 0;
+  $('#power-text').textContent = `Power ${used} / ${made}${faster ? ` · fire +${faster}%` : ''}`;
   const meter = $('#power .meter i');
   meter.style.width = `${made > 0 ? Math.min(100, (used / made) * 100) : used > 0 ? 100 : 0}%`;
   econEl.classList.toggle('low', used > made);
@@ -1079,7 +1086,7 @@ function airOnly(weapon: number): boolean {
 
 /** A short note on a building's card and panel, when what it does isn't obvious. */
 function purpose(t: (typeof BUILDINGS)[number]): string {
-  return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
+  return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.role === 'fence' ? ' · live fence to the next pylon' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
 }
 
 function refreshCards(): void {
@@ -1090,7 +1097,7 @@ function refreshCards(): void {
     return;
   }
   const want = BUILDINGS.filter(
-    (t) => t.faction === matchFaction && t.role !== 'hq' && (t.role === 'defense' || t.role === 'wall') === (buildTab === 'defense'),
+    (t) => t.faction === matchFaction && t.role !== 'hq' && (t.role === 'defense' || drawnInLines(t.index)) === (buildTab === 'defense'),
   );
   const key = want.map((t) => `${t.index}:${lockReason(placeWorld, 0, matchFaction, t.index)}`).join(',');
   if (cardsEl.dataset.key === key) return;
@@ -1607,7 +1614,7 @@ function refreshPlayUi(): void {
       const why = canPlace(placeWorld, 0, matchFaction, placing.type, placing.tx, placing.ty);
       placeText.textContent =
         n > 0
-          ? `${t.name}: ${n} ${n === 1 ? 'segment' : 'segments'}, ${n * t.cost} Scrap${n < all ? ` (${all - n} red ones left out)` : ''}`
+          ? `${t.name}: ${n} ${t.role === 'fence' ? (n === 1 ? 'pylon' : 'pylons') : n === 1 ? 'segment' : 'segments'}, ${n * t.cost} Scrap${n < all ? ` (${all - n} red ones left out)` : ''}`
           : `${t.name}: ${PLACE_MESSAGES[why] ?? 'cannot go here'}`;
       placeBar.classList.toggle('bad', n === 0);
     } else {
@@ -1746,15 +1753,44 @@ $('#mm-new').addEventListener('click', () => {
   startWorld('play');
   closeOverlays();
 });
-for (const b of document.querySelectorAll<HTMLButtonElement>('[data-faction]')) {
-  b.addEventListener('click', () => {
-    if (run.running) run.end('stopped');
-    settings.faction = Number(b.dataset.faction) === 1 ? 1 : 0;
-    saveSettings();
-    startWorld('match', undefined, { ...defaultSetup(), map: settings.map }, [settings.faction, 1 - settings.faction]);
-    closeOverlays();
-  });
+$('#mm-start').addEventListener('click', () => {
+  if (run.running) run.end('stopped');
+  startWorld('match', undefined, { ...defaultSetup(), map: settings.map }, [settings.faction, settings.enemy]);
+  closeOverlays();
+});
+
+/** "Civil Engineering" is "Civil" on a button. */
+function shortName(f: number): string {
+  return FACTIONS[f]!.name.replace(' Engineering', '');
 }
+
+/** A row of buttons, one for each faction. */
+function factionButtons(row: HTMLElement, name: string, chosen: () => number, choose: (f: number) => void): () => void {
+  const buttons = FACTIONS.map((_, f) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset[name] = String(f);
+    b.textContent = shortName(f);
+    b.addEventListener('click', () => {
+      choose(f);
+      refresh();
+    });
+    return b;
+  });
+  const refresh = (): void => buttons.forEach((b, f) => b.setAttribute('aria-pressed', String(chosen() === f)));
+  row.replaceChildren(...buttons);
+  refresh();
+  return refresh;
+}
+
+factionButtons($('#mm-you'), 'faction', () => settings.faction, (f) => {
+  settings.faction = f;
+  saveSettings();
+});
+factionButtons($('#mm-enemy'), 'enemy', () => settings.enemy, (f) => {
+  settings.enemy = f;
+  saveSettings();
+});
 /** The maps with salvage fields: those a base-building match can be played on. */
 function matchMaps(): number[] {
   return MAPS.flatMap((m, k) => (m.fields.length > 0 ? [k] : []));
@@ -1803,10 +1839,17 @@ try {
   // Defaults.
 }
 if (!MAPS[lab.map]) lab.map = MAP_OPEN;
+lab.factions = lab.factions.map((f, side) => (FACTIONS[f] ? f : side)) as [number, number];
 const refreshLabMaps = mapButtons($('#lab-maps'), [MAP_OPEN, ...matchMaps()], () => lab.map, (k) => {
   lab.map = k;
   refreshLab();
 });
+const refreshLabFactions = [0, 1].map((side) =>
+  factionButtons($(`#lab-faction-${side}`), 'labFaction', () => lab.factions[side]!, (f) => {
+    lab.factions[side] = f;
+    refreshLab();
+  }),
+);
 // The first time: ten of each side's first fighter, so Start works straight away.
 for (let side = 0; side < 2; side++) {
   if (Object.keys(lab.counts[side]!).length === 0) {
@@ -1825,10 +1868,7 @@ function labTotal(side: number): number {
 }
 
 function refreshLab(): void {
-  for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-faction]')) {
-    const [side, f] = b.dataset.labFaction!.split(':').map(Number) as [number, number];
-    b.setAttribute('aria-pressed', String(lab.factions[side] === f));
-  }
+  for (const refresh of refreshLabFactions) refresh();
   refreshLabMaps();
   for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-attack]')) {
     b.setAttribute('aria-pressed', String((b.dataset.labAttack === '1') === lab.attack));
@@ -1877,10 +1917,7 @@ function refreshLab(): void {
 labEl.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('button');
   if (!b) return;
-  if (b.dataset.labFaction) {
-    const [side, f] = b.dataset.labFaction.split(':').map(Number) as [number, number];
-    lab.factions[side] = f;
-  } else if (b.dataset.labAttack) {
+  if (b.dataset.labAttack) {
     lab.attack = b.dataset.labAttack === '1';
   } else if (b.dataset.labFog) {
     lab.fog = b.dataset.labFog === '1';

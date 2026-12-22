@@ -1,10 +1,10 @@
-# Engineer's Conquest: game rules as built (v0.11.0)
+# Engineer's Conquest: game rules as built (v0.12.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
 ## The match
 
-- One player against one computer opponent, on a map chosen in the main menu. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks Civil or Mechanical; the opponent plays the other.
+- One player against one computer opponent, on a map chosen in the main menu. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks a faction for each side: Civil, Mechanical or Electrical. Both may play the same one.
 - Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
 - **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. (In four-player matches, a later step: a player is out when their HQ falls, and the last team standing wins.)
 - The match holds 512 units, at most 250 a side, harvesters included. There is no selection limit.
@@ -19,7 +19,7 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 - **Power:** below 100%, building, training and vehicle repair run at 50% speed, powered defenses fire at half rate and the minimap goes dark. With no power at all, powered defenses and repair buildings stop. The Pillbox needs no power.
 - **Queues:** each barracks and factory has its own queue, up to 20 of each unit it trains. All of the first kind are made before the next kind starts.
 - **Repairing a building:** runs until it is whole; waits when Scrap runs out. It can be paused, carried on with, and cancelled (what was mended stays). So can a building that is going up. A full repair costs half the price, at 25% of the building speed. Civil buildings mend 50% faster.
-- **Repairing vehicles:** a Motor Pool or Repair Gantry mends its side's vehicles, mechs and harvesters within 9 tiles of its middle: 2.5% of full HP a second (Mechanical 3.75%), a full repair costing 25% of the vehicle's price. Two do not mend faster. Soldiers are not mended.
+- **Repairing vehicles:** a Motor Pool, Repair Gantry or Rewind Shop mends its side's vehicles, mechs and harvesters within 9 tiles of its middle: 2.5% of full HP a second (Mechanical 3.75%), a full repair costing 25% of the vehicle's price. Two do not mend faster. Soldiers are not mended.
 - **Selling:** half the price back for a finished building, everything paid so far for one still going up. The HQ can't be sold.
 
 ## Terrain
@@ -114,19 +114,47 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Strider | 600 | 500 | light | 4.0 | Ballistic 20, range 6, every 0.4 s, also aircraft at 50% |  |
 | Bulwark | 1000 | 1050 | heavy | 2.3 | Explosive 95, range 7, every 2.7 s, splash 0.5 |  |
 
+### Electrical Engineering
+
+| Building | Tier | Size | Scrap | Power | HP | Needs | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Main Substation | 1 | 4 × 4 | Start | 0 | 3000 | None | HQ. Losing it loses the match |
+| Turbine Plant | 1 | 2 × 2 | 600 | +150 | 750 | None |  |
+| Smelter | 1 | 3 × 3 | 1800 | -20 | 1200 | Turbine Plant | Comes with one harvester |
+| Lineworker Depot | 1 | 3 × 2 | 400 | -10 | 800 | Turbine Plant | Trains Volt Rifleman, Coilgunner |
+| Motor Works | 1 | 4 × 3 | 1800 | -30 | 1500 | Smelter | Trains Induction Hauler, Arc Rover, Stormcoil Tank |
+| Signal Mast | 1 | 2 × 2 | 800 | -40 | 800 | Smelter | Turns on the minimap |
+| Fence Pylon | 1 | 1 × 1 | 100 | -5 | 300 | Turbine Plant | Live fence to the next pylon, up to 5 tiles away |
+| Arc Tower | 1 | 2 × 2 | 800 | -75 | 900 | Lineworker Depot | Electric 60, range 7, every 1.5 s, jumps to 2 more |
+| Spark Gap AA | 1 | 2 × 2 | 700 | -30 | 700 | Lineworker Depot | Flak 30, range 9, every 1.0 s, aircraft only |
+| Power Electronics Lab | 2 | 3 × 3 | 1500 | -50 | 1200 | Motor Works, Signal Mast | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| High-Voltage Lab | 3 | 3 × 3 | 2000 | -100 | 1200 | Power Electronics Lab | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Rewind Shop | 1 | 3 × 3 | 1000 | -30 | 1250 | Motor Works | Mends vehicles near it |
+
+| Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Induction Hauler | 1400 | 550 | heavy | 2.3 | None | Harvester, 500 Scrap a load, unloads twice as fast |
+| Volt Rifleman | 150 | 115 | infantry | 1.8 | Electric 14, range 4.5, every 1.6 s, jumps to 1 more |  |
+| Coilgunner | 400 | 130 | infantry | 1.5 | Electric 70, range 8, every 3.0 s |  |
+| Arc Rover | 600 | 430 | light | 4.2 | Electric 22, range 5, every 0.8 s, jumps to 2 more |  |
+| Stormcoil Tank | 1000 | 920 | heavy | 2.4 | Electric 70, range 6.5, every 2.7 s, jumps to 1 more |  |
+
 ## Battle systems
 
 Values are in `data/combat.json`; sight, crushing and abilities are on each unit and building.
 
-- **Fog of war:** each side sees circles round its own units and buildings; nothing blocks sight. Sight in tiles: harvesters 7, soldiers 8, Compactor and Bulwark 9, Strider 11; most buildings 8, HQ and defenses 11, a building going up 4, the Survey Tower and Gyro Tower 22 (8 in a power shortage). It is worked out 3 times a second. Enemy units out of sight are hidden, can't be targeted and make no sound or mark. Enemy buildings stay as last seen until someone looks again; attacking one that is already gone sends the units to look. A target that slips into the fog is searched for where it was. The computer follows the same rules, except that it always knows where your HQ is, as you do of its (both start spots are fixed).
+- **Fog of war:** each side sees circles round its own units and buildings; nothing blocks sight. Sight in tiles: harvesters 7, soldiers 8, Compactor, Bulwark and Stormcoil Tank 9, Coilgunner 10, Strider and Arc Rover 11; most buildings 8, HQ and defenses 11, a building going up 4, the Survey Tower, Gyro Tower and Signal Mast 22 (8 in a power shortage). It is worked out 3 times a second. Enemy units out of sight are hidden, can't be targeted and make no sound or mark. Enemy buildings stay as last seen until someone looks again; attacking one that is already gone sends the units to look. A target that slips into the fog is searched for where it was. The computer follows the same rules, except that it always knows where your HQ is, as you do of its (both start spots are fixed).
 - **Ranks:** a unit's rank comes from the price of what it destroys: Veteran at 3 times its own price (+10% damage and HP), Elite at 7 times (+20%, and 1% of HP back a second). One chevron or two.
 - **Crushing:** a Compactor on the move kills enemy soldiers under it.
 - **Abilities (Ability button):**
   - Hardhats dig in: damage taken is divided by 1.5, they still fire but don't move. Any order to move gets them up, and so does the button once all selected are dug in. Stop and Guard leave them dug in. 2 seconds between uses.
   - Demolition Crews go and charge the nearest known enemy building within 12 tiles (not walls).
   - Striders and Bulwarks go into Overdrive: 30% faster and quicker to fire for 8 seconds, while it wears off 20% of full HP bit by bit (never below 1 HP). 30 seconds between uses. Not when they have 20% or less left.
-- **Garrisons:** 12 soldiers with guns (no Demolition Crews) in a Pillbox (Civil). Mechanical has no garrison. The building is marked blue while the selected soldiers are on their way. Inside they can't be hit, selected or seen; they fire from its walls at their own range and earn ranks. Ability with the building selected lets them out; they also step out unhurt when it is sold or destroyed.
+- **Garrisons:** 12 soldiers with guns (no Demolition Crews) in a Pillbox (Civil). Mechanical and Electrical have no garrison. The building is marked blue while the selected soldiers are on their way. Inside they can't be hit, selected or seen; they fire from its walls at their own range and earn ranks. Ability with the building selected lets them out; they also step out unhurt when it is sold or destroyed.
 - **Field Maintenance (Mechanical):** vehicles, mechs, harvesters and turrets get 1.5% of full HP back a second, free, up to full HP, once they have neither fired nor taken damage for 10 seconds. It stops as soon as they do either. Overdrive counts as damage. It adds to the Repair Gantry.
+- **Chain lightning (Electrical):** a hit jumps from the target to the nearest enemy within 2.5 tiles for half the damage, and on from there, never to the same unit twice; how many times is in the tables. It jumps from a building to units, never to a building, and not through rock. A miss doesn't jump. The Coilgunner's long shot doesn't chain.
+- **Grid Surplus (Electrical):** every 50 spare power makes defenses that use power fire 5% faster, up to 25%. It follows the power at once, up or down.
+- **Fence Pylons (Electrical):** finished pylons of one side in a straight line, up to 5 tiles apart with nothing built and no rock between them, link up while that side makes any power. Enemy soldiers can't pass. Enemy vehicles can, but take 50 Electric damage (before armor) every 5 updates while on a fence tile. The owner's units pass freely. Without fog, both sides' soldiers plan their routes round every fence. The other side learns of a fence, and of its going on or off, only when it sees the pylons. Units attack pylons like any building; the computer breaks one when a fence shuts its soldiers out.
 - **Patrols** fight like an attack move: while any member has a target the group waits, and goes on once the enemies are gone (or after 10 seconds in which nobody fires). Enemies more than 26 tiles from the group are left alone.
 - The computer doesn't use abilities or garrisons yet (Phase 5).
 
@@ -142,4 +170,4 @@ A match saves itself every minute and when you leave the app. One save, on the i
 
 ## Not built yet
 
-Electrical and Chemical (4B); four-player matches on Maps 4 and 5; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+Chemical (4B2); four-player matches on Maps 4 and 5; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).

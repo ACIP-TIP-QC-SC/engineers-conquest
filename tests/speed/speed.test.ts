@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as F from '../../src/sim/fixed';
 import { CMD_MOVE, MOVE_ATTACK } from '../../src/sim/commands';
-import { PLAYER_TEAM, World } from '../../src/sim/world';
+import { COMBAT, ECONOMY, FACTION_ELECTRICAL, MAP_OPEN, OPEN_GROUND, UNITS } from '../../src/sim/catalog';
+import { CONFIG } from '../../src/sim/config';
+import { PLAYER_TEAM, World, matchConfig } from '../../src/sim/world';
 
 /**
  * How long one rules update takes. `npm test` runs this file on its own after the other tests:
@@ -47,4 +49,22 @@ describe('99 of 100 rules updates take under 8 ms', () => {
     });
     expect(p99).toBeLessThan(8);
   });
+
+  it('with 250 against 250 units whose lightning jumps', () => {
+    const army = (id: string, n: number): [number, number] => [UNITS.findIndex((u) => u.id === id), n];
+    const side = (): [number, number][] => [army('voltRifleman', 100), army('arcRover', 75), army('stormcoilTank', COMBAT.lab.maxPerSide - 175)];
+    const p99 = slowest(() => {
+      const w = new World(3, ECONOMY.unitCap, 'match', matchConfig(CONFIG, OPEN_GROUND), [FACTION_ELECTRICAL, FACTION_ELECTRICAL], {
+        kind: 'lab',
+        map: MAP_OPEN,
+        opponent: 1,
+        armies: [side(), side()],
+        fog: 1,
+      });
+      // Until the armies meet.
+      for (let t = 0; t < 240; t++) w.step();
+      return w;
+    });
+    expect(p99).toBeLessThan(8);
+  }, 30_000);
 });

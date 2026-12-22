@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.0: Electrical Engineering
+
+- **A third faction, Electrical Engineering** (Tier 1): 12 buildings and 5 units, among them the
+  Volt Rifleman, Coilgunner, Arc Rover and Stormcoil Tank.
+- **Chain lightning:** hits jump to one or two more enemies close by, for half the damage.
+- **Grid Surplus:** spare power makes powered defenses fire up to 25% faster. The bonus shows next
+  to Power.
+- **Fence Pylons:** draw a line of them; a live fence links them. Enemy soldiers can't pass and
+  enemy vehicles are shocked. Your own units walk through.
+- **Induction Hauler:** a harvester that unloads twice as fast.
+- **Main menu:** pick any faction for yourself and for the computer, also the same one.
+- Large battles take less work to calculate, for every faction.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.11.0: bridges, Desert Lake and Island City
 
 - **Two new maps**, chosen in the main menu and the Battle lab:

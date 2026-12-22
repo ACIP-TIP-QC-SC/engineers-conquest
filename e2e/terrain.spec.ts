@@ -90,7 +90,8 @@ test('a new match starts on the chosen map, and the choice is remembered', async
   const errors = await ready(page);
   await page.locator('#main-menu-btn').click();
   await page.locator('#mm-maps [data-map="3"]').click();
-  await page.getByRole('button', { name: 'New match: Mechanical Engineering' }).click();
+  await page.locator('#mm-you [data-faction="1"]').click();
+  await page.locator('#mm-start').click();
   // Your HQ stands on the home island: its tile is in the middle of the view.
   const mid = await page.evaluate(() => {
     const e = (window as unknown as { __ec: Ec }).__ec;

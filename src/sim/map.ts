@@ -26,6 +26,8 @@ export class TileMap {
   readonly building: Int32Array;
   /** 1 where the map itself is blocked (rock, city blocks, forest), whatever stands on it. */
   readonly rock: Uint8Array;
+  /** 1 where a live fence keeps soldiers out (vehicles pass), on a side's own map. Call refresh() after changing it. */
+  readonly fence: Uint8Array;
   /**
    * Per size class (SMALL, WIDE, HAUL): bit d set when a unit may step from a tile in
    * direction d. Wide units (tanks) need a gap of two tiles; soldiers fit through one.
@@ -48,6 +50,7 @@ export class TileMap {
     this.height = height;
     this.building = new Int32Array(cells).fill(-1);
     this.rock = ground.rock;
+    this.fence = new Uint8Array(cells);
     this.blocked = ground.rock.slice();
     this.queue = new Int32Array(cells);
     const steps = [new Uint8Array(cells), new Uint8Array(cells)] as const;
@@ -86,7 +89,9 @@ export class TileMap {
   /** Works out steps and areas from the blocked tiles (nothing here needs saving). */
   relabel(): void {
     const rough = this.ground.hasRough;
-    this.findSteps(SMALL, WIDE, false);
+    const fenced = this.fence.includes(1);
+    this.findSteps(fenced ? -1 : SMALL, WIDE, false);
+    if (fenced) this.findSteps(SMALL, -1, false);
     if (rough) this.findSteps(-1, HAUL, true);
     this.label(SMALL);
     this.label(WIDE);
@@ -94,11 +99,12 @@ export class TileMap {
     else this.mainRegion[HAUL] = this.mainRegion[WIDE];
   }
 
-  /** Steps for soldiers (`one`, or -1 for none) and for vehicles (`two`); with `rough`, rough ground is closed too. */
+  /** Steps for soldiers (`one`) and for vehicles (`two`), -1 for none; with `rough`, rough ground is closed too. Live fences close ground to soldiers done on their own. */
   private findSteps(one: number, two: number, rough: boolean): void {
     const { width, height, blocked } = this;
     const small = one < 0 ? null : this.steps[one]!;
-    const wide = this.steps[two]!;
+    const wide = two < 0 ? null : this.steps[two]!;
+    const fence = two < 0 ? this.fence : null;
     const kind = this.ground.kind;
     // A frame of closed tiles round the map, so its edge needs no special care.
     const w2 = width + 2;
@@ -106,7 +112,7 @@ export class TileMap {
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const c = y * width + x;
-        if (!blocked[c] && !(rough && kind[c] === ROUGH)) shut[(y + 1) * w2 + x + 1] = 0;
+        if (!blocked[c] && !(rough && kind[c] === ROUGH) && !fence?.[c]) shut[(y + 1) * w2 + x + 1] = 0;
       }
     }
     for (let y = 0; y < height; y++) {
@@ -114,7 +120,7 @@ export class TileMap {
         const c = y * width + x;
         const s = (y + 1) * w2 + x + 1;
         if (small) small[c] = 0;
-        wide[c] = 0;
+        if (wide) wide[c] = 0;
         if (shut[s]) continue;
         const e = !shut[s + 1];
         const w = !shut[s - 1];
@@ -127,6 +133,7 @@ export class TileMap {
         // Bits follow DIR_X and DIR_Y. A diagonal step may not cut a corner.
         const diag = (de && e && d ? 16 : 0) | (dw && w && d ? 32 : 0) | (ue && e && u ? 64 : 0) | (uw && w && u ? 128 : 0);
         if (small) small[c] = (e ? 1 : 0) | (w ? 2 : 0) | (d ? 4 : 0) | (u ? 8 : 0) | diag;
+        if (!wide) continue;
         // Pinched between two corners, a tile is too tight for a wide unit to cross.
         if ((!ue && !dw) || (!uw && !de)) continue;
         // A wide unit needs the two tiles on one side of the step open as well.
@@ -138,6 +145,7 @@ export class TileMap {
           diag;
       }
     }
+    if (!wide) return;
     // Steps go both ways: drop steps into tiles that have none.
     for (let c = 0; c < wide.length; c++) {
       if (wide[c] === 0) continue;
@@ -157,7 +165,7 @@ export class TileMap {
     let best = -1;
     let bestSize = 0;
     for (let c = 0; c < cells; c++) {
-      if (region[c]! >= 0 || this.blocked[c] || (cls !== SMALL && steps[c] === 0)) continue;
+      if (region[c]! >= 0 || this.blocked[c] || (cls === SMALL ? this.fence[c] : steps[c] === 0)) continue;
       let head = 0;
       let tail = 0;
       queue[tail++] = c;

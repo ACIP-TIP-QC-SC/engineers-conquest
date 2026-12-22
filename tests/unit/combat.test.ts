@@ -138,6 +138,12 @@ describe('counters at equal Scrap (Battle lab, either side attacking)', () => {
     ['Exo Troopers beat Compactors', [['exoTrooper', 7]], [['compactor', 2]]],
     ['Hardhats beat Exo Troopers', [['hardhat', 8]], [['exoTrooper', 3]]],
     ['Rivetmen beat Exo Troopers', [['rivetman', 8]], [['exoTrooper', 3]]],
+    ['Hardhats beat Volt Riflemen', [['hardhat', 12]], [['voltRifleman', 8]]],
+    ['Volt Riflemen beat Exo Troopers', [['voltRifleman', 8]], [['exoTrooper', 3]]],
+    ['Coilgunners beat Bulwarks', [['coilgunner', 10]], [['bulwark', 4]]],
+    ['Arc Rovers beat Compactors', [['arcRover', 8]], [['compactor', 4]]],
+    ['Stormcoil Tanks beat Striders', [['stormcoilTank', 6]], [['strider', 10]]],
+    ['Rivetmen beat Stormcoil Tanks', [['rivetman', 50]], [['stormcoilTank', 6]]],
     ['a Compactor beats two Striders', [['compactor', 1]], [['strider', 2]]],
   ];
   for (const [name, a, b] of cases) {

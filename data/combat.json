@@ -52,6 +52,20 @@
     "leash": 26624,
     "giveUpTicks": 150
   },
+  "chain": {
+    "radius": 2560,
+    "damagePercent": 50
+  },
+  "gridSurplus": {
+    "perPower": 50,
+    "ratePercent": 5,
+    "maxPercent": 25
+  },
+  "fence": {
+    "linkTiles": 5,
+    "everyTicks": 5,
+    "damage": 50
+  },
   "charge": {
     "seekTiles": 12
   },

@@ -115,13 +115,44 @@ test('hold cancels placing', async ({ page }) => {
   expect(await ec(page, (e) => e.placement())).toBeNull();
 });
 
-test('the main menu starts a Mechanical match', async ({ page }) => {
+test('the main menu starts a match with the factions chosen for you and the computer', async ({ page }) => {
   await ready(page);
   await page.locator('#main-menu-btn').click();
-  await page.getByRole('button', { name: 'New match: Mechanical Engineering' }).click();
+  // All of the menu is on the screen without scrolling.
+  await expect(page.locator('#mm-new')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#mm-you [data-faction]')).toHaveText(['Civil', 'Mechanical', 'Electrical']);
+  await page.locator('#mm-you [data-faction="1"]').click();
+  await page.locator('#mm-enemy [data-enemy="2"]').click();
+  await expect(page.locator('#mm-you [data-faction="1"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#mm-start').click();
   await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['assemblyHall', 3]]);
   await page.locator('#production-btn').click();
   await expect(page.locator('[data-building="combustionPlant"]')).toBeVisible();
+  // The choice is kept, also when both sides play the same.
+  await page.locator('#main-menu-btn').click();
+  await expect(page.locator('#mm-enemy [data-enemy="2"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#mm-you [data-faction="2"]').click();
+  await page.locator('#mm-start').click();
+  await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['mainSubstation', 3]]);
+});
+
+test('Electrical: spare power shows its bonus, and one stroke places a line of fence pylons', async ({ page }) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await page.locator('#main-menu-btn').click();
+  await page.locator('#mm-you [data-faction="2"]').click();
+  await page.locator('#mm-start').click();
+  await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['mainSubstation', 3]]);
+  await placeAndWait(page, 'turbinePlant');
+  await expect(page.locator('#power-text')).toHaveText('Power 0 / 150 · fire +15%');
+  await page.locator('#production-btn').click();
+  await page.getByRole('tab', { name: 'Defenses' }).click();
+  await page.locator('[data-building="fencePylon"]').click();
+  const start = (await ec(page, (e) => e.placement()))!;
+  const [x, y] = await page.evaluate(([tx, ty]) => (window as unknown as { __ec: { tileScreen(x: number, y: number): [number, number] } }).__ec.tileScreen(tx!, ty!), [start.tx, start.ty]);
+  await tapAt(page, x, y);
+  await expect(page.locator('#place-text')).toContainText('Fence Pylon: 1 pylon, 100 Scrap');
+  await page.locator('#place-cancel').click();
 });
 
 // ---- 3b: production, rally, sell, walls, minimap ----

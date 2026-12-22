@@ -21,7 +21,7 @@ import {
 import type { GestureEvent } from './gestures/recognizer';
 import { BUILDINGS, type AbilityName } from '../sim/catalog';
 import { PLACE_MESSAGES, PLACE_OK } from '../sim/placement';
-import { wallLine } from '../sim/base';
+import { drawnInLines, lineStep, wallLine } from '../sim/base';
 
 /**
  * What the player's taps mean: selection, the command bar, groups and alerts.
@@ -193,7 +193,7 @@ export class Controls {
     if (!BUILDINGS[type]) return;
     this.clearMode();
     this.building = -1;
-    const wall = BUILDINGS[type]!.role === 'wall';
+    const wall = drawnInLines(type);
     this.placing = wall ? { type, tx: 0, ty: 0, ok: false, wall: true } : { type, tx: 0, ty: 0, ok: false };
     this.movePlacement(at);
     // Start on the nearest spot that fits, searching outward from the middle.
@@ -223,7 +223,7 @@ export class Controls {
       }
     }
     this.host.say(
-      wall ? 'Drag one finger to draw the wall, then tap Place. Hold to cancel.' : 'Drag or tap to move it, then tap Place. Hold to cancel.',
+      wall ? 'Drag one finger to draw the line, then tap Place. Hold to cancel.' : 'Drag or tap to move it, then tap Place. Hold to cancel.',
     );
   }
 
@@ -231,7 +231,7 @@ export class Controls {
   private setWall(x: number, y: number, x2: number, y2: number): void {
     const p = this.placing;
     if (!p) return;
-    const cells = wallLine(x, y, x2, y2);
+    const cells = wallLine(x, y, x2, y2, lineStep(p.type));
     const fits: boolean[] = [];
     for (let k = 0; k < cells.length; k += 2) fits.push((this.host.canPlace?.(p.type, cells[k]!, cells[k + 1]!) ?? PLACE_OK) === PLACE_OK);
     p.tx = x;
@@ -295,7 +295,7 @@ export class Controls {
     if (!p) return false;
     if (p.wall) {
       if (!p.ok) {
-        this.host.say(PLACE_MESSAGES[this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK] ?? 'The wall cannot go there');
+        this.host.say(PLACE_MESSAGES[this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK] ?? 'It cannot go there');
         this.host.sound('cancel');
         return false;
       }

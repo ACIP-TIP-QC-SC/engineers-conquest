@@ -1,5 +1,6 @@
 import civilRaw from '../../data/factions/civil.json';
 import mechanicalRaw from '../../data/factions/mechanical.json';
+import electricalRaw from '../../data/factions/electrical.json';
 import economyRaw from '../../data/economy.json';
 import combatRaw from '../../data/combat.json';
 import map1Raw from '../../data/maps/map1.json';
@@ -25,6 +26,7 @@ export type BuildingRole =
   | 'defense'
   | 'lab'
   | 'repair'
+  | 'fence'
   | 'wall';
 /** 'tank' is any fighting unit; its look says how it is drawn. */
 export type UnitRole = 'tank' | 'harvester';
@@ -65,6 +67,8 @@ export interface Weapon {
   buildingsOnly: number;
   /** Updates from planting a charge to the blast (0 for shots). */
   fuse: number;
+  /** Chain lightning: how many more enemies a hit jumps to, one after the other. */
+  chain: number;
 }
 
 export interface BuildingType {
@@ -107,6 +111,8 @@ export interface UnitType {
   speed: number;
   /** Scrap a harvester carries. */
   load: number;
+  /** How fast a harvester unloads, in percent (100 is normal). */
+  unloadPercent: number;
   look: UnitLook;
   /** Armor class (ARMOR_ values). */
   armor: number;
@@ -142,6 +148,8 @@ export interface Faction {
   formwork: number;
   /** 1 when vehicles, mechs and turrets mend themselves out of combat (Field Maintenance). */
   fieldMaintenance: number;
+  /** 1 when spare power speeds up powered defenses (Grid Surplus). */
+  gridSurplus: number;
   hq: number;
   harvester: number;
 }
@@ -221,6 +229,7 @@ interface RawWeapon {
   airPercent?: number;
   buildingsOnly?: number;
   fuse?: number;
+  chain?: number;
 }
 
 interface RawFaction {
@@ -232,6 +241,7 @@ interface RawFaction {
   repairPercent: number;
   formwork: number;
   fieldMaintenance?: number;
+  gridSurplus?: number;
   vehicleRepairPercent?: number;
   units: {
     id: string;
@@ -241,6 +251,7 @@ interface RawFaction {
     hp: number;
     speed: number;
     load?: number;
+    unloadPercent?: number;
     look?: string;
     armor?: string;
     radius?: number;
@@ -263,7 +274,10 @@ interface RawFaction {
     tier: number;
     requires: string[];
     max?: number;
-    /** 1 for buildings added after 0.8.5: they go at the end of the list, so older saves keep their type numbers. */
+    /**
+     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0),
+     * so older saves keep their type numbers. Give anything new the next number.
+     */
     later?: number;
     trains?: string[];
     sight?: number;
@@ -316,6 +330,12 @@ export interface Combat {
   digIn: { armorPercent: number; cooldownTicks: number };
   overdrive: { ticks: number; cooldownTicks: number; ratePercent: number; hpCostPercent: number };
   charge: { seekTiles: number };
+  /** Chain lightning: how far it jumps (sub-tiles), and the share of the damage the next target takes. */
+  chain: { radius: number; damagePercent: number };
+  /** Grid Surplus: every perPower spare power makes powered defenses fire ratePercent faster, up to maxPercent. */
+  gridSurplus: { perPower: number; ratePercent: number; maxPercent: number };
+  /** Live fences: how far apart two pylons link (tiles), and the electric damage to vehicles in one, every so many updates. */
+  fence: { linkTiles: number; everyTicks: number; damage: number };
   /** How much farther weapons reach from high ground at a target on low ground (sub-tiles). */
   highGroundRange: number;
   /** Patrols: how far from its patrol a unit chases (sub-tiles), and how long it holds for a fight in which nobody fires. */
@@ -330,12 +350,11 @@ export const COMBAT = combatRaw as unknown as Combat;
 
 export const WEAPONS: Weapon[] = [];
 
-function addWeapon(raw: RawWeapon | undefined, path: string): number {
-  if (!raw) return -1;
+function makeWeapon(raw: RawWeapon, index: number, path: string): Weapon {
   const type = COMBAT.damageTypes.indexOf(raw.type);
   if (type < 0) throw new Error(`${path}: unknown damage type ${raw.type}`);
-  WEAPONS.push({
-    index: WEAPONS.length,
+  return {
+    index,
     type,
     damage: raw.damage,
     range: raw.range,
@@ -347,9 +366,17 @@ function addWeapon(raw: RawWeapon | undefined, path: string): number {
     airPercent: raw.airPercent ?? 100,
     buildingsOnly: raw.buildingsOnly ?? 0,
     fuse: raw.fuse ?? 0,
-  });
-  return WEAPONS.length - 1;
+    chain: raw.chain ?? 0,
+  };
 }
+
+function addWeapon(raw: RawWeapon | undefined, path: string): number {
+  if (!raw) return -1;
+  return WEAPONS.push(makeWeapon(raw, WEAPONS.length, path)) - 1;
+}
+
+/** What a live fence does to a vehicle in it. Never fired, so it isn't in WEAPONS. */
+export const FENCE_SHOCK = makeWeapon({ type: 'electric', damage: COMBAT.fence.damage, range: 0, reload: 0, speed: 0 }, -1, 'fence');
 
 function armorOf(name: string | undefined, path: string): number {
   const a = COMBAT.armorClasses.indexOf(name ?? 'heavy');
@@ -376,6 +403,7 @@ export const UNITS: UnitType[] = [
     hp: 100,
     speed: 220,
     load: 0,
+    unloadPercent: 100,
     look: 'tank',
     armor: ARMOR_HEAVY,
     // The Phase 1 tank's own gun, used only by the stress test and tank battle.
@@ -390,7 +418,7 @@ export const UNITS: UnitType[] = [
   },
 ];
 
-const RAW_FACTIONS = [civilRaw, mechanicalRaw] as unknown as RawFaction[];
+const RAW_FACTIONS = [civilRaw, mechanicalRaw, electricalRaw] as unknown as RawFaction[];
 
 function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][number]): void {
   BUILDINGS.push({
@@ -431,6 +459,7 @@ for (const raw of RAW_FACTIONS) {
       hp: u.hp,
       speed: u.speed,
       load: u.load ?? 0,
+      unloadPercent: u.unloadPercent ?? 100,
       look: (u.look ?? 'tank') as UnitLook,
       armor: armorOf(u.armor, `${raw.id}.${u.id}`),
       weapon: addWeapon(u.weapon, `${raw.id}.${u.id}`),
@@ -444,7 +473,6 @@ for (const raw of RAW_FACTIONS) {
     });
     if (u.role === 'harvester') harvester = index;
   }
-  const hq = BUILDINGS.findIndex((b) => b.faction === f && b.role === 'hq');
   FACTIONS.push({
     index: f,
     id: raw.id,
@@ -456,14 +484,18 @@ for (const raw of RAW_FACTIONS) {
     vehicleRepairPercent: raw.vehicleRepairPercent ?? 100,
     formwork: raw.formwork,
     fieldMaintenance: raw.fieldMaintenance ?? 0,
-    hq,
+    gridSurplus: raw.gridSurplus ?? 0,
+    hq: -1, // below
     harvester,
   });
 }
 
-RAW_FACTIONS.forEach((raw, f) => {
-  for (const b of raw.buildings) if (b.later) addBuildingType(raw, f, b);
-});
+for (let later = 1; later <= 2; later++) {
+  RAW_FACTIONS.forEach((raw, f) => {
+    for (const b of raw.buildings) if (b.later === later) addBuildingType(raw, f, b);
+  });
+}
+for (const fac of FACTIONS) fac.hq = BUILDINGS.findIndex((b) => b.faction === fac.index && b.role === 'hq');
 
 // What each building needs and trains, by id (the faction's own, or the test tank).
 RAW_FACTIONS.forEach((raw, f) => {
@@ -542,6 +574,7 @@ export const MAP1 = makeMap(map1Raw as unknown as MapShapes);
 
 export const FACTION_CIVIL = 0;
 export const FACTION_MECHANICAL = 1;
+export const FACTION_ELECTRICAL = 2;
 
 /** Flat ground with nothing on it, for Battle lab fights. */
 export const OPEN_GROUND = makeMap({ name: 'Open ground', look: 'snow', width: 128, height: 128, turned: 1, hq: [10, 104], fields: [] });

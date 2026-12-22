@@ -6,6 +6,8 @@ import {
   BS_AIM,
   BS_HP,
   BS_INSIDE,
+  BS_LINK,
+  EV_ARC,
   BS_OWNER,
   BS_PROGRESS,
   BS_STATE,
@@ -80,6 +82,7 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   defense: 1.0,
   lab: 2.2,
   repair: 0.7,
+  fence: 1.5,
   wall: 1.0,
 };
 
@@ -134,6 +137,11 @@ const RECOIL_DIST = 0.28;
 const FLASH_MS = 90;
 const BLAST_MS = 650;
 const MARKER_MS = 700;
+/** Lightning: how long a bolt shows, how often it changes shape, and the pieces it is drawn in. */
+const BOLT_MS = 180;
+const BOLT_FLICKER_MS = 45;
+const BOLT_PARTS = 5;
+const MAX_BOLTS = 160;
 const MAX_MARKERS = 64;
 const BAR_W = 1.5;
 const BAR_H = 0.2;
@@ -173,6 +181,17 @@ interface Shell {
   /** Height of the ground at both ends. */
   from: number;
   to: number;
+}
+
+/** Lightning from one spot to another (tiles; y is up). */
+interface Bolt {
+  ax: number;
+  ay: number;
+  az: number;
+  bx: number;
+  by: number;
+  bz: number;
+  start: number;
 }
 
 interface Burst {
@@ -241,6 +260,10 @@ export class BattleScene {
   private readonly casters: THREE.Object3D[] = [];
   private readonly lastFire = new Float64Array(MAX_UNITS).fill(-1e9);
   private shellList: Shell[] = [];
+  private boltList: Bolt[] = [];
+  /** Lightning, and the wires of live fences. */
+  private readonly bolts: THREE.InstancedMesh;
+  private readonly wires: THREE.InstancedMesh;
   private flashList: Burst[] = [];
   private blastList: Burst[] = [];
   private width = 1;
@@ -390,6 +413,10 @@ export class BattleScene {
     this.bBarFills = this.instanced(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), overlay(0xffffff), FIRST_BUILDINGS, false, true);
     this.bBarBacks.renderOrder = 2;
     this.bBarFills.renderOrder = 3;
+
+    const beam = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0);
+    this.bolts = this.instanced(beam, new THREE.MeshBasicMaterial({ color: 0x4fc3ff }), MAX_BOLTS * BOLT_PARTS, false);
+    this.wires = this.instanced(beam.clone(), new THREE.MeshBasicMaterial({ color: 0x8fe6ff }), 64, false);
 
     // Buildings: a body, a roof in the faction's trim colour, and a chimney or mast for some.
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -595,6 +622,9 @@ export class BattleScene {
     this.makeRoomForBuildings(buf);
     const body = this.bodies.instanceMatrix.array as Float32Array;
     const roof = this.roofs.instanceMatrix.array as Float32Array;
+    makeRoom(this.wires, (buf.length / BUILDING_STRIDE) * 4);
+    const wire = this.wires.instanceMatrix.array as Float32Array;
+    let nw = 0;
     const stack = this.stacks.instanceMatrix.array as Float32Array;
     const bc = this.bodies.instanceColor!.array as Float32Array;
     const rc = this.roofs.instanceColor!.array as Float32Array;
@@ -630,7 +660,7 @@ export class BattleScene {
       const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
       const height = BUILDING_HEIGHT[t.role] * p;
       // Walls fill their tile so a line of them joins up.
-      const inset = t.role === 'wall' ? 0.04 : 0.3;
+      const inset = t.role === 'wall' ? 0.04 : t.role === 'fence' ? 0.6 : 0.3;
       const w = t.w - inset;
       const h = t.h - inset;
       this.tmp.makeScale(w, height, h).setPosition(cx, base, cz).toArray(body, nb * 16);
@@ -654,6 +684,15 @@ export class BattleScene {
       this.tmp.makeScale(w * 0.7, 0.25, h * 0.7).setPosition(cx, base + height, cz).toArray(roof, nb * 16);
       writeColour(rc, nb, aimed ?? (rising ? SCAFFOLD : trim));
       nb++;
+      // A live fence: two wires to the next pylon east, and south.
+      const link = buf[o + BS_LINK]!;
+      if (!rising && link) {
+        for (const [ex, ez] of [[link & 7, 0], [0, link >> 3]] as const) {
+          if (!ex && !ez) continue;
+          const far = this.heightAt(cx + ex, cz + ez);
+          for (const up of [0.5, 1.1]) writeBeam(wire, nw++, cx, base + up, cz, cx + ex, far + up, cz + ez, 0.09);
+        }
+      }
       if (!rising && t.weapon >= 0) {
         const a = buf[o + BS_AIM]! * ANGLE_TO_RAD;
         writeYaw(gun, ng, Math.cos(a), Math.sin(a), cx, base + height + 0.25, cz);
@@ -699,6 +738,9 @@ export class BattleScene {
         }
       }
     }
+    this.wires.count = nw;
+    this.wires.visible = nw > 0;
+    this.wires.instanceMatrix.needsUpdate = true;
     const done: [THREE.InstancedMesh, number][] = [
       [this.bodies, nb],
       [this.roofs, nb],
@@ -894,9 +936,17 @@ export class BattleScene {
         const charge = type && type.weapon >= 0 && WEAPONS[type.weapon]!.fuse > 0;
         const from = this.heightAt(sx, sy);
         const to = this.heightAt(ex, ey);
-        if (charge) this.shellList.push({ sx: ex, sy: ey, ex, ey, from: to, to, start: now, dur: events[e + 6]! * TICK_MS });
+        // Weapons that chain are lightning from the start: a bolt, not a shell.
+        const fired = this.weaponOf(unit, type?.weapon ?? -1);
+        if (fired && fired.chain > 0) {
+          const up = unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y;
+          this.boltList.push({ ax: sx, ay: from + up, az: sy, bx: ex, by: to + 0.45, bz: ey, start: now });
+        } else if (charge) this.shellList.push({ sx: ex, sy: ey, ex, ey, from: to, to, start: now, dur: events[e + 6]! * TICK_MS });
         else this.shellList.push({ sx, sy, ex, ey, from, to, start: now, dur: events[e + 6]! * TICK_MS });
         this.flashList.push({ x: sx, y: sy, z: from + (unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03), start: now });
+      } else if (type === EV_ARC) {
+        const [ax, az, bx, bz] = [1, 2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number, number];
+        this.boltList.push({ ax, ay: this.heightAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + 0.45, bz, start: now });
       } else if (type === EV_DESTROYED) {
         const small = this.factions && UNITS[events[e + 4]!]?.look === 'infantry';
         const x = events[e + 2]! / SUB;
@@ -912,6 +962,13 @@ export class BattleScene {
         }
       }
     }
+  }
+
+  /** The weapon behind a shot: of unit `by`'s type, or of building -1 - by. */
+  private weaponOf(by: number, weapon: number): (typeof WEAPONS)[number] | undefined {
+    const id = -1 - by;
+    if (by >= 0) return WEAPONS[weapon];
+    return WEAPONS[BUILDINGS[this.lastBuildings[id * BUILDING_STRIDE + BS_TYPE] ?? -1]?.weapon ?? -1];
   }
 
   /**
@@ -1159,6 +1216,7 @@ export class BattleScene {
   /** Clears effects, for a restart. */
   reset(): void {
     this.shellList = [];
+    this.boltList = [];
     this.flashList = [];
     this.blastList = [];
     this.lastFire.fill(-1e9);
@@ -1187,6 +1245,29 @@ export class BattleScene {
     }
     this.shells.count = k;
     this.shells.instanceMatrix.needsUpdate = true;
+
+    // Lightning: jagged pieces from end to end, taking a new shape every few moments.
+    this.boltList = this.boltList.filter((s) => now - s.start < BOLT_MS).slice(-MAX_BOLTS);
+    const zz = this.bolts.instanceMatrix.array as Float32Array;
+    k = 0;
+    for (const s of this.boltList) {
+      const shape = Math.floor(now / BOLT_FLICKER_MS) * 7.3 + s.ax * 3.1 + s.bz * 5.7;
+      const thick = 0.13 * (1 - (0.6 * (now - s.start)) / BOLT_MS);
+      const len = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
+      let [px, py, pz] = [s.ax, s.ay, s.az];
+      for (let part = 1; part <= BOLT_PARTS; part++) {
+        const p = part / BOLT_PARTS;
+        const off = part === BOLT_PARTS ? 0 : Math.sin(shape + part * 2.4) * Math.min(0.45, len * 0.12);
+        const x = lerp(s.ax, s.bx, p) - ((s.bz - s.az) / len) * off;
+        const y = lerp(s.ay, s.by, p) + Math.abs(off) * 0.8;
+        const z = lerp(s.az, s.bz, p) + ((s.bx - s.ax) / len) * off;
+        writeBeam(zz, k++, px, py, pz, x, y, z, thick);
+        [px, py, pz] = [x, y, z];
+      }
+    }
+    this.bolts.count = k;
+    this.bolts.visible = k > 0;
+    this.bolts.instanceMatrix.needsUpdate = true;
 
     this.flashList = this.flashList.filter((f) => now - f.start < FLASH_MS);
     this.drawBursts(this.flashes, this.flashList, now, FLASH_MS, (p) => 1.2 - p * 0.8);
@@ -1345,6 +1426,17 @@ export function makeRoom(mesh: THREE.InstancedMesh, count: number): void {
   mesh.dispose(); // frees the old buffers; the mesh itself goes on
   mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(size * 16), 16).setUsage(THREE.DynamicDrawUsage);
   if (mesh.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage);
+}
+
+/** Lays a unit box (0..1 along x) from a to b, `thick` tiles across. */
+function writeBeam(arr: Float32Array, k: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, thick: number): void {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const flat = Math.hypot(dx, dz) || 1e-3;
+  const len = Math.hypot(flat, dy);
+  const up = [(-dx * dy) / (flat * len), flat / len, (-dz * dy) / (flat * len)];
+  arr.set([dx, dy, dz, 0, up[0]! * thick, up[1]! * thick, up[2]! * thick, 0, (-dz / flat) * thick, 0, (dx / flat) * thick, 0, ax, ay, az, 1], k * 16);
 }
 
 /** Flat, unlit material drawn over the ground without casting shadows. */

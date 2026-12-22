@@ -126,11 +126,18 @@
         <button type="button" id="mm-resume" class="primary">Resume</button>
         <button type="button" id="mm-save">Save now</button>
         <div class="group">
-          <span class="label">Map for a new match</span>
+          <span class="label">You play</span>
+          <div class="row" id="mm-you"></div>
+        </div>
+        <div class="group">
+          <span class="label">The computer plays</span>
+          <div class="row" id="mm-enemy"></div>
+        </div>
+        <div class="group">
+          <span class="label">Map</span>
           <div class="row" id="mm-maps"></div>
         </div>
-        <button type="button" data-faction="0">New match: Civil Engineering</button>
-        <button type="button" data-faction="1">New match: Mechanical Engineering</button>
+        <button type="button" id="mm-start">New match</button>
         <button type="button" id="mm-lab">Battle lab</button>
         <button type="button" id="mm-new">Tank battle (controls test)</button>
       </div>
@@ -143,18 +150,12 @@
         <div class="lab-sides">
           <div class="group">
             <span class="label">Your army <span id="lab-total-0"></span></span>
-            <div class="row">
-              <button type="button" data-lab-faction="0:0">Civil</button>
-              <button type="button" data-lab-faction="0:1">Mechanical</button>
-            </div>
+            <div class="row" id="lab-faction-0"></div>
             <div id="lab-army-0" class="lab-army"></div>
           </div>
           <div class="group">
             <span class="label">Enemy army <span id="lab-total-1"></span></span>
-            <div class="row">
-              <button type="button" data-lab-faction="1:0">Civil</button>
-              <button type="button" data-lab-faction="1:1">Mechanical</button>
-            </div>
+            <div class="row" id="lab-faction-1"></div>
             <div id="lab-army-1" class="lab-army"></div>
           </div>
         </div>
@@ -262,12 +263,15 @@
             <tr><th>Train units</th><td>Build, Units, then tap a unit card; or tap a barracks or factory and use its panel</td></tr>
             <tr><th>Rally point</th><td>Tap a barracks or factory, then tap the ground</td></tr>
             <tr><th>Repair or sell</th><td>Tap your building, then Repair or Sell (tap Sell twice). A repair goes on until the building is whole, waiting when Scrap runs out. While it goes on, or while a building goes up, the same panel has Pause, Continue and Cancel</td></tr>
-            <tr><th>Repair vehicles</th><td>Build a Motor Pool (Civil) or Repair Gantry (Mechanical). Select damaged vehicles and tap it, or park them in its green circle. It costs Scrap and needs power</td></tr>
+            <tr><th>Repair vehicles</th><td>Build a Motor Pool (Civil), Repair Gantry (Mechanical) or Rewind Shop (Electrical). Select damaged vehicles and tap it, or park them in its green circle. It costs Scrap and needs power</td></tr>
             <tr><th>Ability</th><td>Select units, then tap Ability. Hardhats dig in (a third less damage, but they can't move until you tap it again or send them off). Demolition Crews blow up the nearest enemy building. Striders and Bulwarks go into Overdrive: faster and quicker to fire for 8 seconds, but it wears down a fifth of their health bit by bit</td></tr>
             <tr><th>Soldiers in a Pillbox</th><td>Select soldiers and tap your Pillbox (Civil, room for 12). It turns blue while they are on their way, and they fire from inside. To let them out, tap it, then Ability</td></tr>
             <tr><th>Ranks</th><td>A unit that destroys enough becomes a Veteran (one chevron), then Elite (two): more health and damage, and Elites heal slowly</td></tr>
             <tr><th>Crushing</th><td>Compactors kill enemy soldiers they drive over. Use Force move to run them down</td></tr>
             <tr><th>Field Maintenance</th><td>Mechanical vehicles, mechs and turrets slowly mend themselves for free after 10 seconds without firing or taking damage, and stop when they do either</td></tr>
+            <tr><th>Chain lightning</th><td>Electrical weapons that hit an enemy jump to one or two more enemies close by, for half the damage. Spread your units out against them. Coilgunners fire a single long-range shot instead</td></tr>
+            <tr><th>Grid Surplus</th><td>Electrical defenses that use power fire 5% faster for every 50 spare power, up to 25%. The bonus shows next to Power. It goes when the plants do</td></tr>
+            <tr><th>Fence Pylons</th><td>Build, Defenses, Fence Pylon, then drag a line. Finished pylons in a straight line up to 5 tiles apart link up with a live fence while Electrical has power. Enemy soldiers can't pass; enemy vehicles can, but get shocked. Your own units walk through. Break a pylon to open the fence</td></tr>
             <tr><th>Fog of war</th><td>Dark ground is out of your sight: enemy units there are hidden, and enemy buildings show as you last saw them. A powered minimap tower sees far</td></tr>
             <tr><th>High ground</th><td>Units and defenses on a plateau reach one tile farther when they fire at low ground. Cliffs can't be climbed: the ramps are the only way up. Nothing can be built on a ramp or a cliff</td></tr>
             <tr><th>Water and bridges</th><td>Units cross water only by the bridges. Shots pass over water. Bridges can't be destroyed, and nothing can be built on them</td></tr>

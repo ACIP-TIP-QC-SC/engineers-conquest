@@ -21,8 +21,8 @@ test('the Battle lab: pick two armies, fight, and the end screen shows who won',
   await page.locator('#main-menu-btn').click();
   await page.locator('#mm-lab').click();
   await expect(page.locator('#lab')).toBeVisible();
-  await page.locator('[data-lab-faction="0:0"]').click();
-  await page.locator('[data-lab-faction="1:1"]').click();
+  await page.locator('#lab-faction-0 [data-lab-faction="0"]').click();
+  await page.locator('#lab-faction-1 [data-lab-faction="1"]').click();
   await page.locator('#lab-maps [data-map="1"]').click();
   await page.locator('[data-lab-attack="1"]').click();
   // Start waits for units on both sides.
