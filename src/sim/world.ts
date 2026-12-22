@@ -205,8 +205,7 @@ export interface WorldSave {
   map: Packed;
   rng: number;
   /** Cached routes, and the parked tiles they avoid (the first list is the latest one). */
-  routes: { routes: SavedRoute[]; parked: number[][] };
-  routeBuilds: number;
+  routes: { routes: SavedRoute[]; parked: number[][]; builds: number }[];
   squads: { team: number; goal: number; field: number; pendingGoal: number; retargetAt: number }[];
   moveGroups: (MoveGroup | null)[];
   commandEvents: number[];
@@ -339,8 +338,8 @@ export class World {
   private calls: number[] = [];
   private readonly need = new Map<number, number>();
   /** Tiles where units stand still, refreshed every parkedTicks, and the same as a map. */
-  private parked: readonly number[] = NONE_PARKED;
-  private readonly parkedMap: Uint8Array;
+  private readonly parked: (readonly number[])[];
+  private readonly parkedMap: readonly Uint8Array[];
   /** The moving group each unit belongs to (index into moveGroups), or -1. */
   private readonly groupOf: Int32Array;
   /** Each unit's place in its group's formation, relative to the group's leader point. */
@@ -369,7 +368,14 @@ export class World {
   private shellBoost: Int32Array;
 
   readonly squads: Squad[] = [];
-  private readonly fields: FlowFieldCache;
+  /**
+   * The map as each side knows it: the rock, and only the buildings it has seen.
+   * Routes, group places and straight-line checks use these; only running into
+   * things uses the real map. Without fog both sides share the real map.
+   */
+  private readonly views: readonly TileMap[];
+  /** Each side's routes, planned on its own map. */
+  private readonly routes: readonly FlowFieldCache[];
   private readonly grid: BucketGrid;
 
   /** Events from the last step(), EVENT_STRIDE values each. */
@@ -396,7 +402,6 @@ export class World {
     this.rng = new Rng(seed);
     this.count = unitCount;
     this.map = new TileMap(config.map.tiles, config.map.rocks, config.map.spawns[0]);
-    this.fields = new FlowFieldCache(this.map, config.pathfinding.cacheSize);
     this.grid = new BucketGrid(config.map.tiles, BUCKET_TILES_LOG2);
 
     const n = unitCount;
@@ -426,6 +431,12 @@ export class World {
     this.onMap = new Uint8Array(n);
     this.rolling = new Int32Array(n);
     if (mode === 'match') this.fogOn = (setup.fog ?? (setup.kind === 'base' ? 1 : 0)) ? 1 : 0;
+    this.views = this.fogOn
+      ? [0, 1].map(() => new TileMap(config.map.tiles, config.map.rocks, config.map.spawns[0]))
+      : [this.map];
+    this.routes = this.views.map((v) => new FlowFieldCache(v, config.pathfinding.cacheSize));
+    this.parked = this.views.map(() => NONE_PARKED);
+    this.parkedMap = this.views.map(() => new Uint8Array(config.map.tiles * config.map.tiles));
     const fogTiles = this.fogOn ? config.map.tiles * config.map.tiles : 0;
     this.fogNow = new Uint8Array(fogTiles);
     this.fogEver = new Uint8Array(fogTiles);
@@ -462,7 +473,6 @@ export class World {
     this.standing = new Uint8Array(n);
     this.flank = new Uint8Array(n);
     this.press = new Uint8Array(n);
-    this.parkedMap = new Uint8Array(config.map.tiles * config.map.tiles);
     this.groupOf = new Int32Array(n).fill(-1);
     this.offX = new Int32Array(n);
     this.offY = new Int32Array(n);
@@ -478,6 +488,7 @@ export class World {
       }
       this.base = new Base(this, MAPS[this.setup.map] ?? MAP1, factions, this.setup);
       this.updateFog();
+      for (let team = 0; team < 2; team++) this.viewChanged(team);
       return;
     }
     if (mode === 'play') {
@@ -568,11 +579,11 @@ export class World {
     for (let s = 0; s < this.squads.length; s++) {
       const squad = this.squads[s]!;
       if (squad.pendingGoal < 0) continue;
-      let field = this.fields.get(squad.pendingGoal, this.tick);
+      let field = this.routes[0]!.get(squad.pendingGoal, this.tick);
       if (!field) {
         if (budget <= 0) continue;
         budget--;
-        field = this.fields.build(squad.pendingGoal, this.tick);
+        field = this.routes[0]!.build(squad.pendingGoal, this.tick);
       }
       squad.field = field;
       squad.goal = squad.pendingGoal;
@@ -1565,7 +1576,7 @@ export class World {
   private outY = 0;
 
   /** Moves a circle of radius r out of rock tiles and inside the map edge; result in outX, outY. */
-  private resolveRocks(x: Fixed, y: Fixed, r: Fixed): void {
+  private resolveRocks(x: Fixed, y: Fixed, r: Fixed, map: TileMap = this.map): void {
     const limit = F.fromInt(this.map.size);
     x = x < r ? r : x > limit - r ? limit - r : x;
     y = y < r ? r : y > limit - r ? limit - r : y;
@@ -1576,7 +1587,7 @@ export class World {
     const ty1 = (y + r) >> F.FRACTION_BITS;
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
-        if (!this.map.isBlocked(tx, ty)) continue;
+        if (!map.isBlocked(tx, ty)) continue;
         const left = tx << F.FRACTION_BITS;
         const top = ty << F.FRACTION_BITS;
         const right = left + F.ONE;
@@ -1680,7 +1691,7 @@ export class World {
             const a = A.wrap(base + spread + attempt * (A.TURN / 6));
             const px = this.clampCoord(this.x[u]! + ((A.cos(a) * dist) >> 10));
             const py = this.clampCoord(this.y[u]! + ((A.sin(a) * dist) >> 10));
-            if (!this.map.reachable[this.map.cellAt(px, py)]) continue;
+            if (!this.viewOf(this.team[u]!).reachable[this.map.cellAt(px, py)]) continue;
             // Drives straight unless rock is in the way; then it follows a route.
             this.startLeg(u, px, py, px, py, MOVE_NORMAL);
             break;
@@ -1821,8 +1832,7 @@ export class World {
       world: pack(this, WORLD_SKIP),
       map: pack(this.map, new Set(['size'])), // steps and areas are worked out again on loading
       rng: this.rng.seed,
-      routes: this.fields.saveEntries(this.parked),
-      routeBuilds: this.fields.builds,
+      routes: this.routes.map((r, k) => ({ ...r.saveEntries(this.parked[k]!), builds: r.builds })),
       squads: this.squads.map((s) => ({
         team: s.team,
         goal: s.goal,
@@ -1853,29 +1863,50 @@ export class World {
     this.map.relabel();
     this.rng.restore(save.rng);
     // Routes are rebuilt from the map as it was saved, with the same use history.
-    this.parked = this.fields.restoreEntries(save.routes, save.routeBuilds);
-    this.markParked();
+    // (Saves from before 0.9.2 hold one list for both sides: those routes are planned afresh.)
+    if (this.base && save.base) this.base.loadState(save.base);
+    for (let k = 0; k < this.views.length; k++) {
+      if (this.fogOn) this.base!.drawView(this.views[k]!, k);
+      const saved = Array.isArray(save.routes) ? save.routes[k] : undefined;
+      if (!saved) continue;
+      this.parked[k] = this.routes[k]!.restoreEntries(saved, saved.builds);
+      this.markParked(k);
+    }
     this.squads.length = 0;
     for (const s of save.squads) {
-      const field = s.field < 0 ? null : (this.fields.get(s.field, -1) ?? this.fields.buildLoose(s.field));
+      const field = s.field < 0 ? null : (this.routes[0]!.get(s.field, -1) ?? this.routes[0]!.buildLoose(s.field));
       this.squads.push({ team: s.team, goal: s.goal, field, pendingGoal: s.pendingGoal, retargetAt: s.retargetAt });
     }
     this.moveGroups.length = 0;
     for (const g of save.moveGroups) this.moveGroups.push(g ? { ...g, hx: g.hx ?? 0, hy: g.hy ?? 0, members: [...g.members], want: [...g.want], stops: [...g.stops] } : null);
     this.commandEvents = [...save.commandEvents];
-    if (this.base && save.base) this.base.loadState(save.base);
     this.eventCount = 0;
   }
 
-  /**
-   * Buildings went up or came down: every route is planned again, units standing
-   * where a building rose step out, and groups whose way or destination changed
-   * head for the nearest ground they can still reach.
-   */
+  /** Buildings went up or came down: units standing where one rose step out. */
   mapChanged(): void {
-    this.fields.reset();
     for (let i = 0; i < this.count; i++) if (this.alive[i] && this.inside[i]! < 0) this.stepOut(i);
-    for (let g = 0, n = this.moveGroups.length; g < n; g++) this.replan(g);
+  }
+
+  /** The map as side `team` knows it. */
+  viewOf(team: number): TileMap {
+    return this.views[this.fogOn ? team : 0]!;
+  }
+
+  /**
+   * Side `team` learned of a change to the buildings (without fog: anything
+   * changed). Its routes are planned again, and its groups whose way or
+   * destination changed head for the nearest ground they know they can reach.
+   */
+  viewChanged(team: number): void {
+    if (!this.base || (!this.fogOn && team > 0)) return; // still setting up, or one map for both
+    const k = this.fogOn ? team : 0;
+    if (this.fogOn) this.base.drawView(this.views[k]!, team);
+    this.routes[k]!.reset();
+    for (let g = 0, n = this.moveGroups.length; g < n; g++) {
+      const lead = this.moveGroups[g]?.members[0];
+      if (lead !== undefined && (!this.fogOn || this.team[lead] === team)) this.replan(g);
+    }
   }
 
   /** Moves a unit that a building rose on, or that no longer fits where it stands, to the nearest ground that fits it. */
@@ -1897,11 +1928,12 @@ export class World {
     if (!grp) return;
     const members = grp.members.filter((u) => this.alive[u] && this.groupOf[u] === g);
     if (members.length === 0) return;
-    const lead = this.map.cellAt(grp.ax, grp.ay);
-    const area = this.map.region[grp.cls]![lead]!;
-    let same = area >= 0 && members.every((u) => this.areaOf(u) === this.map.region[this.classOf(u)]![lead]);
+    const map = this.viewOf(this.team[members[0]!]!);
+    const lead = map.cellAt(grp.ax, grp.ay);
+    const area = map.region[grp.cls]![lead]!;
+    let same = area >= 0 && members.every((u) => this.areaOf(u) === map.region[this.classOf(u)]![lead]);
     if (same) {
-      const stops = this.stopsFor(grp.want, grp.cls, area);
+      const stops = this.stopsFor(map, grp.want, grp.cls, area);
       same = stops.every((v, k) => v === grp.stops[k]);
     }
     if (same) return;
@@ -1917,11 +1949,12 @@ export class World {
     return this.radius[i]! > F.HALF ? WIDE : SMALL;
   }
 
-  /** The connected area unit i stands in (or the nearest one), or -1. */
+  /** The connected area unit i stands in (or the nearest one), as its side knows the map, or -1. */
   areaOf(i: number): number {
     const cls = this.classOf(i);
-    const c = this.map.nearestIn(cls, -1, this.x[i]!, this.y[i]!);
-    return c < 0 ? -1 : this.map.region[cls]![c]!;
+    const map = this.viewOf(this.team[i]!);
+    const c = map.nearestIn(cls, -1, this.x[i]!, this.y[i]!);
+    return c < 0 ? -1 : map.region[cls]![c]!;
   }
 
   private centreOf(c: number): [Fixed, Fixed] {
@@ -1948,28 +1981,36 @@ export class World {
 
   /** Notes the tiles where units stand still, so routes can lead round a crowd that blocks the way. */
   private findParked(): void {
+    for (let k = 0; k < this.views.length; k++) this.findParkedFor(k);
+  }
+
+  /** With fog, side k takes no notice of enemies it can't see. */
+  private findParkedFor(k: number): void {
     const seen = new Set<number>();
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i] || !this.standing[i] || this.inside[i]! >= 0) continue;
+      if (this.fogOn && this.team[i] !== k && !this.sees(k, this.x[i]!, this.y[i]!)) continue;
       const half = this.radius[i]! >> 1;
       const c0 = this.map.cellAt(this.x[i]! - half, this.y[i]! - half);
       const c1 = this.map.cellAt(this.x[i]! + half, this.y[i]! + half);
       const size = this.map.size;
-      for (let c = c0; c <= c1; c += size) for (let k = c; k % size <= c1 % size; k++) {
-        seen.add(k);
-        if (k % size === size - 1) break;
+      for (let c = c0; c <= c1; c += size) for (let n = c; n % size <= c1 % size; n++) {
+        seen.add(n);
+        if (n % size === size - 1) break;
       }
     }
     const now = [...seen].sort((a, b) => a - b);
     // The same tiles as before: keep the list, so routes built with it stay good.
-    if (now.length === this.parked.length && now.every((c, k) => c === this.parked[k])) return;
-    this.parked = now.length === 0 ? NONE_PARKED : now;
-    this.markParked();
+    const last = this.parked[k]!;
+    if (now.length === last.length && now.every((c, n) => c === last[n])) return;
+    this.parked[k] = now.length === 0 ? NONE_PARKED : now;
+    this.markParked(k);
   }
 
-  private markParked(): void {
-    this.parkedMap.fill(0);
-    for (const c of this.parked) this.parkedMap[c] = 1;
+  private markParked(k: number): void {
+    const map = this.parkedMap[k]!;
+    map.fill(0);
+    for (const c of this.parked[k]!) map[c] = 1;
   }
 
   /** Sub-tiles per update for unit i. */
@@ -2013,6 +2054,7 @@ export class World {
     for (const u of units) if (this.classOf(u) === WIDE) add(this.areaOf(u), u);
     const wide = [...parts.entries()];
     const cells = this.map.size * this.map.size;
+    const view = this.viewOf(this.team[units[0]!]!);
     for (const u of units) {
       if (this.classOf(u) === WIDE) continue;
       const area = this.areaOf(u);
@@ -2021,7 +2063,7 @@ export class World {
       let host = -1;
       let most = 0;
       for (const [a, list] of wide) {
-        if (a < 0 || this.map.region[SMALL][a] !== area) continue;
+        if (a < 0 || view.region[SMALL][a] !== area) continue;
         const tanks = list.reduce((k, v) => k + (this.classOf(v) === WIDE ? 1 : 0), 0);
         if (tanks > most) {
           most = tanks;
@@ -2039,17 +2081,17 @@ export class World {
   }
 
   /** Ordered stops moved to the nearest ground in an area, a unit's width from rock. */
-  private stopsFor(want: readonly number[], cls: number, area: number): number[] {
+  private stopsFor(map: TileMap, want: readonly number[], cls: number, area: number): number[] {
     const stops: number[] = [];
-    for (let k = 0; k + 1 < want.length; k += 2) stops.push(...this.spotIn(cls, area, want[k]!, want[k + 1]!));
+    for (let k = 0; k + 1 < want.length; k += 2) stops.push(...this.spotIn(map, cls, area, want[k]!, want[k + 1]!));
     return stops;
   }
 
   /** (x, y) if it is in the area, else the middle of the area's nearest tile; a unit's width from rock. */
-  private spotIn(cls: number, area: number, x: Fixed, y: Fixed): [Fixed, Fixed] {
-    const c = this.map.nearestIn(cls, area, x, y);
-    if (c !== this.map.cellAt(x, y)) [x, y] = this.centreOf(c);
-    return this.roomy(x, y, cls);
+  private spotIn(map: TileMap, cls: number, area: number, x: Fixed, y: Fixed): [Fixed, Fixed] {
+    const c = map.nearestIn(cls, area, x, y);
+    if (c !== map.cellAt(x, y)) [x, y] = this.centreOf(c);
+    return this.roomy(map, x, y, cls);
   }
 
   private startPart(
@@ -2064,7 +2106,8 @@ export class World {
     const n = units.length;
     const gap = this.config.orders.formationSpacing;
     // Stops keep a unit's width from rock, the same as the leader point, so it can reach them.
-    const stops = this.stopsFor(want, cls, area);
+    const map = this.viewOf(this.team[units[0]!]!);
+    const stops = this.stopsFor(map, want, cls, area);
     let cols = 1;
     while (cols * cols < n) cols++;
     // Rows from the front (top of the map) back, then left to right in each row.
@@ -2085,7 +2128,7 @@ export class World {
       cx += this.x[u]!;
       cy += this.y[u]!;
     }
-    const start = this.spotIn(cls, area, this.clampCoord(Math.trunc(cx / n)), this.clampCoord(Math.trunc(cy / n)));
+    const start = this.spotIn(map, cls, area, this.clampCoord(Math.trunc(cx / n)), this.clampCoord(Math.trunc(cy / n)));
     let g = this.moveGroups.indexOf(null);
     if (g < 0) g = this.moveGroups.length;
     this.moveGroups[g] = {
@@ -2181,8 +2224,9 @@ export class World {
       }
       let tx = sx;
       let ty = sy;
-      if (!this.clearLine(grp.ax, grp.ay, sx, sy, grp.cls)) {
-        const field = this.fieldFor(this.map.cellAt(sx, sy), grp.cls);
+      const team = this.team[grp.members[0]!]!;
+      if (!this.clearLine(team, grp.ax, grp.ay, sx, sy, grp.cls)) {
+        const field = this.fieldFor(team, this.map.cellAt(sx, sy), grp.cls);
         if (!field) continue; // wait a moment for the route
         const size = this.map.size;
         let cell = this.map.cellAt(grp.ax, grp.ay);
@@ -2192,7 +2236,7 @@ export class World {
           if (dir === DIR_GOAL || dir === DIR_NONE) break;
           cell += DIR_X[dir]! + DIR_Y[dir]! * size;
           const [nx, ny] = this.centreOf(cell);
-          if (k > 0 && !this.clearLine(grp.ax, grp.ay, nx, ny, grp.cls)) break;
+          if (k > 0 && !this.clearLine(team, grp.ax, grp.ay, nx, ny, grp.cls)) break;
           tx = nx;
           ty = ny;
         }
@@ -2205,7 +2249,7 @@ export class World {
         const fromX = grp.ax;
         const fromY = grp.ay;
         // The leader point keeps a tank's width from rock, so places beside it fit tanks.
-        [grp.ax, grp.ay] = this.roomy(grp.ax + Math.trunc((dx * step) / len), grp.ay + Math.trunc((dy * step) / len), grp.cls);
+        [grp.ax, grp.ay] = this.roomy(this.viewOf(team), grp.ax + Math.trunc((dx * step) / len), grp.ay + Math.trunc((dy * step) / len), grp.cls);
         // The way it really went (it slides along rock), averaged over the last updates.
         const gone = Math.max(1, F.distance(fromX, fromY, grp.ax, grp.ay));
         const hx = Math.trunc(((grp.ax - fromX) * F.ONE) / gone);
@@ -2221,7 +2265,7 @@ export class World {
   /** How far it is along the group's route from (x, y) to its next stop, in fifths of a tile; -1 if not known. */
   private routeLeft(grp: MoveGroup, x: Fixed, y: Fixed, cls: number): number {
     const goal = this.map.cellAt(grp.stops[grp.index * 2]!, grp.stops[grp.index * 2 + 1]!);
-    const field = this.fieldFor(goal, cls);
+    const field = this.fieldFor(this.team[grp.members[0]!]!, goal, cls);
     if (!field) return -1;
     const size = this.map.size;
     let cell = this.map.cellAt(x, y);
@@ -2242,7 +2286,7 @@ export class World {
    * group: going on to the stop and back to its place by turns, it would shake.
    */
   private isAhead(u: number, grp: MoveGroup, tx: Fixed, ty: Fixed): boolean {
-    if (this.clearLine(this.x[u]!, this.y[u]!, tx, ty, this.classOf(u))) return false;
+    if (this.clearLine(this.team[u]!, this.x[u]!, this.y[u]!, tx, ty, this.classOf(u))) return false;
     const lead = this.leadLeft[this.groupOf[u]!] ?? -1;
     const left = this.routeLeft(grp, this.x[u]!, this.y[u]!, this.classOf(u));
     return lead >= 0 && left >= 0 && left < lead;
@@ -2260,20 +2304,21 @@ export class World {
     const len = Math.abs(ox) + Math.abs(oy);
     const steps = Math.max(1, Math.ceil(len / F.HALF));
     const cls = this.classOf(u);
-    const region = this.map.region[cls]!;
+    const map = this.viewOf(this.team[u]!);
+    const region = map.region[cls]!;
     const area = region[this.map.cellAt(grp.ax, grp.ay)]!;
     for (let k = steps; k > 0; k--) {
       const x = this.clampCoord(grp.ax + Math.trunc((ox * k) / steps));
       const y = this.clampCoord(grp.ay + Math.trunc((oy * k) / steps));
-      if (region[this.map.cellAt(x, y)] === area) return this.roomy(x, y, cls);
+      if (region[this.map.cellAt(x, y)] === area) return this.roomy(map, x, y, cls);
     }
     return [grp.ax, grp.ay];
   }
 
   /** The spot moved away from rock faces so a unit of size class `cls` fits there (unchanged if that leaves its area). */
-  private roomy(x: Fixed, y: Fixed, cls: number): [Fixed, Fixed] {
-    this.resolveRocks(x, y, (cls === WIDE ? this.config.tank.radius : this.config.orders.soldierRadius) + (F.ONE >> 3));
-    const region = this.map.region[cls]!;
+  private roomy(map: TileMap, x: Fixed, y: Fixed, cls: number): [Fixed, Fixed] {
+    this.resolveRocks(x, y, (cls === WIDE ? this.config.tank.radius : this.config.orders.soldierRadius) + (F.ONE >> 3), map);
+    const region = map.region[cls]!;
     return region[this.map.cellAt(this.outX, this.outY)] === region[this.map.cellAt(x, y)] ? [this.outX, this.outY] : [x, y];
   }
 
@@ -2316,7 +2361,7 @@ export class World {
       for (let far = 2; far > 0; far--) {
         const px = this.clampCoord(tx + far * grp.hx);
         const py = this.clampCoord(ty + far * grp.hy);
-        if (this.map.region[cls]![this.map.cellAt(px, py)] !== this.areaOf(i) || (d > orders.arriveRadius && !this.clearLine(x, y, px, py, cls))) continue;
+        if (this.viewOf(this.team[i]!).region[cls]![this.map.cellAt(px, py)] !== this.areaOf(i) || (d > orders.arriveRadius && !this.clearLine(this.team[i]!, x, y, px, py, cls))) continue;
         const full = this.driveToward(i, px, py, -1, true, false, true);
         const pace = Math.max(0, grp.speed - (early >> 2));
         if (pace < full >> 1) this.blocked[i] = 0; // slow on purpose, not stuck
@@ -2403,20 +2448,23 @@ export class World {
     return null;
   }
 
-  private fieldFor(cell: number, cls: number): FlowField | undefined {
-    let field = this.fields.get(cell, this.tick, cls);
+  private fieldFor(team: number, cell: number, cls: number): FlowField | undefined {
+    const k = this.fogOn ? team : 0;
+    const routes = this.routes[k]!;
+    const parked = this.parked[k]!;
+    let field = routes.get(cell, this.tick, cls);
     if (!field && this.buildBudget > 0) {
       this.buildBudget--;
-      field = this.fields.build(cell, this.tick, cls, this.parked);
+      field = routes.build(cell, this.tick, cls, parked);
     } else if (
       field &&
       this.buildBudget > 1 &&
-      field.parked !== this.parked &&
+      field.parked !== parked &&
       this.tick - field.builtAt >= this.config.orders.rerouteTicks
     ) {
       // Units have parked elsewhere since: look for a better way.
       this.buildBudget--;
-      field = this.fields.rebuild(cell, this.tick, cls, this.parked);
+      field = routes.rebuild(cell, this.tick, cls, parked);
     }
     return field;
   }
@@ -2610,7 +2658,7 @@ export class World {
       return 0;
     }
     if (t >= this.count) {
-      const [bx, by, cell] = this.base!.besideCell(t - this.count, x, y, this.classOf(i), this.areaOf(i));
+      const [bx, by, cell] = this.base!.besideCell(t - this.count, x, y, this.classOf(i), this.areaOf(i), this.team[i]!);
       return this.driveToward(i, bx, by, cell, true, true);
     }
     return this.driveToward(i, this.x[t]!, this.y[t]!, this.map.cellAt(this.x[t]!, this.y[t]!), true, true);
@@ -2668,21 +2716,23 @@ export class World {
     const x = this.x[i]!;
     const y = this.y[i]!;
     const cls = this.classOf(i);
+    const team = this.team[i]!;
+    const map = this.viewOf(team);
     const jammed = this.jam[i]! >= 2;
     let tx = px;
     let ty = py;
     // Straight at the spot only when it is near and nothing is in the way.
     const far = F.distance(x, y, px, py) > this.config.orders.directSteerDistance;
-    let clear = goalCell >= 0 ? this.clearLine(x, y, px, py, cls, jammed) : true;
+    let clear = goalCell >= 0 ? this.clearLine(team, x, y, px, py, cls, jammed) : true;
     if (goalCell >= 0 && (!clear || (far && !straightWhenClear))) {
-      const region = this.map.region[cls]!;
+      const region = map.region[cls]!;
       const area = this.areaOf(i);
       let goal = goalCell;
       if (region[goal] !== area) {
-        goal = this.map.nearestIn(cls, area, px, py);
+        goal = map.nearestIn(cls, area, px, py);
         if (goal < 0) return 0;
         [px, py] = this.centreOf(goal);
-        clear = this.clearLine(x, y, px, py, cls, jammed);
+        clear = this.clearLine(team, x, y, px, py, cls, jammed);
         if (F.distance(x, y, px, py) <= F.ONE) return 0; // as near as it can get
         tx = px;
         ty = py;
@@ -2690,9 +2740,9 @@ export class World {
       const cell = this.map.cellAt(x, y);
       if (region[cell] !== area) {
         // Squeezed out of its area: back to the nearest ground that fits.
-        [tx, ty] = this.centreOf(this.map.nearestIn(cls, area, x, y));
+        [tx, ty] = this.centreOf(map.nearestIn(cls, area, x, y));
       } else {
-        let field = this.fieldFor(goal, cls);
+        let field = this.fieldFor(team, goal, cls);
         if (!field) return 0; // wait a moment for the route
         let d = field.dir[cell]!;
         // At the group's spot but with rock between it and its own slot: route to the slot.
@@ -2706,7 +2756,7 @@ export class World {
           if (clear) {
             if (own) this.goal[i] = -1;
           } else {
-            field = this.fieldFor(slotCell, cls);
+            field = this.fieldFor(team, slotCell, cls);
             if (!field) return 0;
             d = field.dir[cell]!;
             if (own) this.goal[i] = slotCell;
@@ -2755,27 +2805,28 @@ export class World {
 
   /**
    * True when a unit of size class `cls` can drive the straight line between two
-   * spots without touching rock (checked every half tile). With `around`, tiles
+   * spots without touching rock or a building side `team` knows of (checked every half tile). With `around`, tiles
    * where units stand still count as blocked too, except close to either end.
    */
-  private clearLine(x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed, cls: number, around = false): boolean {
+  private clearLine(team: number, x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed, cls: number, around = false): boolean {
     const r = cls === WIDE ? this.config.orders.wideClearance : this.config.orders.soldierClearance;
     const r2 = r * r;
-    const size = this.map.size;
+    const { size, blocked } = this.viewOf(team);
+    const parkedMap = this.parkedMap[this.fogOn ? team : 0]!;
     const dx = x1 - x0;
     const dy = y1 - y0;
     const steps = Math.ceil((Math.abs(dx) + Math.abs(dy)) / F.HALF);
     for (let k = 1; k <= steps; k++) {
       const sx = x0 + Math.trunc((dx * k) / steps);
       const sy = y0 + Math.trunc((dy * k) / steps);
-      if (around && k > 2 && k < steps - 4 && this.parkedMap[this.map.cellAt(sx, sy)]) return false;
+      if (around && k > 2 && k < steps - 4 && parkedMap[this.map.cellAt(sx, sy)]) return false;
       const tx0 = Math.max(0, (sx - r) >> F.FRACTION_BITS);
       const tx1 = Math.min(size - 1, (sx + r) >> F.FRACTION_BITS);
       const ty0 = Math.max(0, (sy - r) >> F.FRACTION_BITS);
       const ty1 = Math.min(size - 1, (sy + r) >> F.FRACTION_BITS);
       for (let ty = ty0; ty <= ty1; ty++) {
         for (let tx = tx0; tx <= tx1; tx++) {
-          if (!this.map.blocked[ty * size + tx]) continue;
+          if (!blocked[ty * size + tx]) continue;
           const left = tx << F.FRACTION_BITS;
           const top = ty << F.FRACTION_BITS;
           const ox = sx < left ? left - sx : sx > left + F.ONE ? sx - left - F.ONE : 0;
@@ -2876,7 +2927,7 @@ export class World {
   }
 
   get fieldsBuilt(): number {
-    return this.fields.builds;
+    return this.routes.reduce((n, r) => n + r.builds, 0);
   }
 
   /** FNV-1a hash of the whole rules state: equal checksums mean identical games. */

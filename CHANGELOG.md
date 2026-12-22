@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.2: no routes round walls nobody has seen
+
+- **Fog of war covers routes too.** Units used to plan their way round enemy walls and
+  buildings their side had never seen. Now each side plans only with the buildings it has seen,
+  and changes its way when it discovers one. The same goes for your units and the computer's.
+- A building that was destroyed or sold out of sight is still gone round until someone sees that
+  it is gone.
+- Routes no longer bend round enemy units standing out of sight.
+- Matches saved by 0.9.1 still load.
+
 ## 0.9.1: patrols, pausing and bigger garrisons
 
 - **Patrols stop for enemies:** when units on patrol meet an enemy, the patrol waits while they

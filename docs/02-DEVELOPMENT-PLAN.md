@@ -684,7 +684,9 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] You: check v0.9.0 and the v0.8.6 repair buildings on the iPad (2026-12-22)
 - [x] Claude: build v0.9.1 with your changes: patrols, pausing, garrisons, Overdrive, repair speeds
 - [x] You: say yes to publishing v0.9.1 (2026-12-22)
-- [ ] You: check v0.9.1 on the iPad
+- [x] You: check v0.9.1 on the iPad (2026-12-22: all passed)
+- [x] Claude: routes use only what each side has seen (v0.9.2)
+- [ ] You: say yes to publishing v0.9.2
 - [x] You: answer the 4A3 plan's questions (2026-12-22)
 - [ ] Claude: step 4A3a, levels, ramps, mountains, rock that stops shots, the new Map 1
 - [ ] Claude: step 4A3b, water, bridges, Maps 2 and 3

@@ -28,6 +28,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - In tests, put units on open ground (`snapToReachable`); one placed inside a rock block can't be shot.
 
 - Tests of a fight that isn't about fog should start the match with `fog: 0`, or units placed far apart won't see each other.
+- `World.map` is the real ground, for running into things. Anything that plans (routes, straight lines, group places, spots beside a building) must use `viewOf(team)`, the map as that side knows it. The tests "routes know only what their side has seen" run two matches, with and without a hidden wall, and compare every step.
 - Sight must be longer than weapon range, or a unit can't use its gun alone (`battle.test.ts` checks every unit and defense).
 
 ## Known gaps

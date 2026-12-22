@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.9.1)
+# Engineer's Conquest: game rules as built (v0.9.2)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -119,6 +119,7 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 
 ## Other modes
 
+- **Routes and fog:** each side plans its routes on the map as it knows it: all the rock, and only the buildings it has seen. When it sees a new building, or sees that one is gone, its units plan again. Both sides know from the start where the HQs are, because the start spots are on the map. Without fog, both sides know everything.
 - **Battle lab:** pick each side's faction and units, up to 250 a side, on open ground or Snowline City; the enemy attacks or holds, with fog of war off or on. Never saved.
 - **Tank battle** (Phase 2) and **stress test** (Phase 1) stay in the menus.
 

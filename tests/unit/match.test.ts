@@ -83,7 +83,7 @@ function spotFor(w: World, type: number): [number, number] {
 function addFake(w: World, type: number, tx: number, ty: number): void {
   const b = w.base!;
   const t = BUILDINGS[type]!;
-  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, mState: 0, mProgress: 0, mHp: 0, mAim: 0 });
+  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, ghostFor: 0, mState: 0, mProgress: 0, mHp: 0, mAim: 0 });
 }
 
 /** Places `type` near the HQ; returns the building's number. */
@@ -404,7 +404,7 @@ describe('replays', () => {
       [
         1150,
         3780,
-        594681634,
+        852721593,
       ]
     `);
   });

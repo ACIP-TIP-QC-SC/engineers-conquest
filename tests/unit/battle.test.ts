@@ -558,6 +558,87 @@ describe('Field Maintenance', () => {
   });
 });
 
+describe('routes know only what their side has seen', () => {
+  const wall = (w: World, owner: number, tx: number, from: number, to: number): number[] => {
+    const b = w.base! as unknown as { addBuilding(t: number, o: number, x: number, y: number, s: number): number; mapChanged(owner: number): void };
+    const ids: number[] = [];
+    for (let y = from; y <= to; y++) ids.push(b.addBuilding(building(owner ? 'steelPlateWall' : 'concreteWall'), owner, tx, y, B_DONE));
+    b.mapChanged(owner);
+    return ids;
+  };
+  const soldier = ['hardhat', 'rivetman'];
+
+  for (const side of [0, 1]) {
+    it(`${side ? 'the computer' : 'the player'}: a hidden wall changes nothing until it is seen, then units go round it`, () => {
+      const far = field(1);
+      const near = field(1);
+      const ids = wall(near, 1 - side, 60, 50, 70);
+      const worlds = [far, near].map((w) => {
+        const men = [0, 1, 2, 3, 4, 5].map((k) => w.addUnit(side, unit(soldier[side]!), at(30), at(57) + k * 1100));
+        if (side) w.attackMove(men, at(90), at(60));
+        else w.applyCommand({ kind: CMD_MOVE, units: men, x: at(90), y: at(60) });
+        return { w, men };
+      });
+      const spots = ({ w, men }: { w: World; men: number[] }): number[] => men.flatMap((u) => [w.x[u]!, w.y[u]!, w.hull[u]!]);
+      const seen = (): boolean => ids.some((id) => near.base!.known(id, side));
+      let same = 0;
+      for (; same < 2000 && !seen(); same++) {
+        expect(spots(worlds[1]!)).toEqual(spots(worlds[0]!));
+        far.step();
+        near.step();
+      }
+      expect(same).toBeGreaterThan(60); // they had walked a good way by then
+      expect(same).toBeLessThan(2000);
+      steps(near, 1500);
+      for (const u of worlds[1]!.men) expect(near.x[u]!).toBeGreaterThan(at(80));
+    });
+  }
+
+  it('without fog the way round is planned from the start', () => {
+    const w = field(0);
+    wall(w, 1, 60, 50, 90);
+    const u = w.addUnit(0, unit('hardhat'), at(40), at(60));
+    w.applyCommand({ kind: CMD_MOVE, units: [u], x: at(80), y: at(60) });
+    steps(w, 60);
+    expect(w.y[u]!).toBeLessThan(at(59));
+  });
+
+  it('a wall that fell unseen is still gone round until someone sees the gap, also after a reload', () => {
+    const w = field(1);
+    const b = w.base! as unknown as { removeBuilding(id: number): void };
+    const ids = wall(w, 1, 60, 56, 64);
+    const scout = w.addUnit(0, unit('hardhat'), at(55), at(60));
+    steps(w, 6);
+    expect(ids.every((id) => w.base!.known(id, 0))).toBe(true);
+    w.x[scout] = at(20);
+    w.y[scout] = at(20);
+    steps(w, 6);
+    for (const id of ids) b.removeBuilding(id);
+    const cell = w.map.cellAt(at(60) + F.HALF, at(60) + F.HALF);
+    expect(w.map.blocked[cell]).toBe(0);
+    expect(w.viewOf(0).blocked[cell]).toBe(1);
+    expect(w.viewOf(1).blocked[cell]).toBe(0);
+    reloads(w);
+    w.x[scout] = at(55);
+    w.y[scout] = at(60);
+    steps(w, 6);
+    expect(w.viewOf(0).blocked[cell]).toBe(0);
+  });
+
+  it('enemies standing out of sight do not bend a route', () => {
+    const spots = [0, 12].map((n) => {
+      const w = field(1);
+      const u = w.addUnit(0, unit('hardhat'), at(30), at(60));
+      for (let k = 0; k < n; k++) w.addUnit(1, unit('rivetman'), at(75), at(57) + k * 600);
+      steps(w, 30);
+      w.applyCommand({ kind: CMD_MOVE, units: [u], x: at(90), y: at(60) });
+      steps(w, 100);
+      return [w.x[u], w.y[u], w.hull[u]];
+    });
+    expect(spots[1]).toEqual(spots[0]);
+  });
+});
+
 describe('fog of war', () => {
   const [ex, ey] = MAP1.hq[1];
 

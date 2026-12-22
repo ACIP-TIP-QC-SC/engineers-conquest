@@ -35,7 +35,7 @@ import {
   type PlaceWorld,
 } from './placement';
 import { World, type MatchSetup } from './world';
-import { SMALL, WIDE } from './map';
+import { SMALL, WIDE, type TileMap } from './map';
 import { reveal } from './fog';
 import { pack, unpack, type Packed } from './save';
 
@@ -80,6 +80,8 @@ export interface Building {
   fought: number;
   /** One bit for each side that has seen it. */
   seenBy: number;
+  /** Once it is gone: one bit for each side that hasn't seen that yet, and still goes round it. */
+  ghostFor: number;
   /** What the player last saw of an enemy building: state (B_GONE for nothing), progress, HP and gun facing. */
   mState: number;
   mProgress: number;
@@ -371,7 +373,7 @@ export class Base {
     unpack(this, s.arrays);
     s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
     this.buildings.length = 0;
-    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, queue: [...b.queue] });
+    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, queue: [...b.queue] });
     s.fields.forEach(([amount, max], k) => {
       this.fields[k]!.amount = amount;
       this.fields[k]!.max = max;
@@ -414,6 +416,7 @@ export class Base {
       aiNext: 0,
       fought: this.world.tick,
       seenBy: 1 << owner,
+      ghostFor: 0,
       mState: B_GONE,
       mProgress: 0,
       mHp: 0,
@@ -454,10 +457,28 @@ export class Base {
     return true;
   }
 
-  /** Buildings went up or came down: routes and reachable ground change. */
-  private mapChanged(): void {
-    this.world.map.refresh();
-    this.world.mapChanged();
+  /** Side `owner`'s buildings (left out: anyone's) went up or came down: routes and reachable ground change. */
+  private mapChanged(owner = -1): void {
+    const w = this.world;
+    w.map.refresh();
+    w.mapChanged();
+    // The other side finds out when it sees it (see remember()).
+    for (let team = 0; team < this.players.length; team++) if (owner < 0 || owner === team || !w.fogOn) w.viewChanged(team);
+  }
+
+  /** Draws the buildings side `team` knows of on its own map. */
+  drawView(view: TileMap, team: number): void {
+    view.blocked.set(view.rock);
+    view.building.fill(-1);
+    // Buildings that are gone come first, so what stands there now covers them.
+    for (const gone of [true, false]) {
+      this.buildings.forEach((b, id) => {
+        if ((b.state === B_GONE) !== gone || !(((gone ? b.ghostFor : b.seenBy) >> team) & 1)) return;
+        const t = BUILDINGS[b.type]!;
+        view.setFootprint(b.tx, b.ty, t.w, t.h, id);
+      });
+    }
+    view.refresh();
   }
 
   private updatePower(): void {
@@ -641,13 +662,22 @@ export class Base {
 
   /** After sight was worked out: each side takes note of the enemy buildings it sees. */
   remember(): void {
+    let news = 0; // one bit for each side that learned of a change
     this.buildings.forEach((b, id) => {
-      if (b.state === B_GONE && b.mState === B_GONE) return;
+      if (b.state === B_GONE && b.mState === B_GONE && !b.ghostFor) return;
       const enemy = 1 - b.owner;
       if (!this.inSight(id, enemy)) return;
-      if (b.state !== B_GONE) b.seenBy |= 1 << enemy;
+      const bit = 1 << enemy;
+      if (b.state === B_GONE) {
+        news |= b.ghostFor & bit;
+        b.ghostFor &= ~bit;
+      } else if (!(b.seenBy & bit)) {
+        b.seenBy |= bit;
+        news |= bit;
+      }
       if (enemy === 0) this.note(b);
     });
+    for (let team = 0; team < this.players.length; team++) if ((news >> team) & 1) this.world.viewChanged(team);
   }
 
   private note(b: Building): void {
@@ -727,6 +757,7 @@ export class Base {
     const w = this.world;
     const b = this.buildings[id]!;
     const t = BUILDINGS[b.type]!;
+    const map = w.viewOf(b.owner);
     this.garrisonOf(id).forEach((u, k) => {
       w.inside[u] = -1;
       w.resetOrder(u);
@@ -737,11 +768,11 @@ export class Base {
         return;
       }
       const [dx, dy] = this.dock(id);
-      const [x, y] = this.besideCell(id, dx, dy, SMALL, w.map.mainRegion[SMALL]!);
+      const [x, y] = this.besideCell(id, dx, dy, SMALL, map.mainRegion[SMALL]!, b.owner);
       // Side by side, so they don't stand in each other.
       const px = x + ((k % 4) * 2 - 3) * 260;
       const py = y + (k >> 2) * 520;
-      const fits = w.map.region[SMALL]![w.map.cellAt(px, py)] === w.map.mainRegion[SMALL]!;
+      const fits = map.region[SMALL]![w.map.cellAt(px, py)] === map.mainRegion[SMALL]!;
       w.x[u] = fits ? px : x + (k % 2 === 0 ? -260 : 260);
       w.y[u] = fits ? py : y;
     });
@@ -773,7 +804,7 @@ export class Base {
     const b = this.buildings[id]!;
     const [ex, ey] = this.dock(id);
     const cls = UNITS[type]!.radius > F.HALF ? WIDE : SMALL;
-    const [cx, cy] = this.besideCell(id, ex, ey, cls, w.map.mainRegion[cls]!);
+    const [cx, cy] = this.besideCell(id, ex, ey, cls, w.viewOf(b.owner).mainRegion[cls]!, b.owner);
     if (this.unitsOf(b.owner) >= COMBAT.playerUnitCap) return -1;
     const u = w.addUnit(b.owner, type, cx, cy);
     if (u < 0) return -1;
@@ -798,7 +829,12 @@ export class Base {
     if (t.garrison > 0) this.unload(id);
     // The player saw it go: nothing is left to remember.
     if (b.owner === 1 && this.inSight(id, 0)) b.mState = B_GONE;
-    this.mapChanged();
+    const enemy = 1 - b.owner;
+    const knew = this.world.fogOn && ((b.seenBy >> enemy) & 1) === 1;
+    const saw = this.inSight(id, enemy);
+    if (knew && !saw) b.ghostFor |= 1 << enemy;
+    this.mapChanged(b.owner);
+    if (knew && saw) this.world.viewChanged(enemy);
     this.updatePower();
   }
 
@@ -1058,7 +1094,7 @@ export class Base {
     const w = this.world;
     const u = UNITS[w.utype[i]!]!;
     const cls = u.radius > F.HALF ? WIDE : SMALL;
-    const [sx, sy] = this.besideCell(goal, w.x[i]!, w.y[i]!, cls, w.areaOf(i));
+    const [sx, sy] = this.besideCell(goal, w.x[i]!, w.y[i]!, cls, w.areaOf(i), 1);
     if (this.edgeDistance(sx, sy, goal) <= (WEAPONS[u.weapon]!.range * 7) >> 3) return -1;
     let best = -1;
     let bestD = 0;
@@ -1242,7 +1278,7 @@ export class Base {
       return;
     }
     this.addBuilding(type, 0, tx, ty, B_RISING);
-    this.mapChanged();
+    this.mapChanged(0);
   }
 
   /** A straight line of wall segments; segments that may not go there are left out. */
@@ -1273,7 +1309,7 @@ export class Base {
       return;
     }
     for (let k = 0; k < ok.length; k += 2) this.addBuilding(type, 0, ok[k]!, ok[k + 1]!, B_RISING);
-    this.mapChanged();
+    this.mapChanged(0);
   }
 
   /** PLACE_OK when the player may start a building of `type` at (tx, ty) and the spot isn't walled off. */
@@ -1283,7 +1319,7 @@ export class Base {
     if (why !== PLACE_OK) return why;
     const t = BUILDINGS[type]!;
     for (let y = ty; y < ty + t.h; y++) {
-      for (let x = tx; x < tx + t.w; x++) if (!w.map.reachable[y * w.map.size + x]) return PLACE_UNREACHABLE;
+      for (let x = tx; x < tx + t.w; x++) if (!w.viewOf(0).reachable[y * w.map.size + x]) return PLACE_UNREACHABLE;
     }
     return PLACE_OK;
   }
@@ -1326,7 +1362,7 @@ export class Base {
       return 0;
     }
     const cls = UNITS[w.utype[i]!]!.radius > F.HALF ? WIDE : SMALL;
-    const [tx, ty, cell] = this.besideCell(id, x, y, cls, w.areaOf(i));
+    const [tx, ty, cell] = this.besideCell(id, x, y, cls, w.areaOf(i), w.team[i]!);
     // No room right beside it (other buildings stand close): the nearest spot will do.
     if (F.distance(x, y, tx, ty) <= F.HALF && this.edgeDistance(tx, ty, id) > F.ONE) {
       arrived();
@@ -1346,12 +1382,13 @@ export class Base {
    * in connected area `area` can reach: its centre and index. If no tile right
    * beside the building will do, the nearest one that does.
    */
-  besideCell(id: number, x: Fixed, y: Fixed, cls: number, area: number): [Fixed, Fixed, number] {
+  besideCell(id: number, x: Fixed, y: Fixed, cls: number, area: number, team: number): [Fixed, Fixed, number] {
     const w = this.world;
+    const view = w.viewOf(team);
     const b = this.buildings[id]!;
     const t = BUILDINGS[b.type]!;
     const size = w.map.size;
-    const region = w.map.region[cls]!;
+    const region = view.region[cls]!;
     let best = -1;
     let bestD = 0;
     for (let ty = b.ty - 1; ty <= b.ty + t.h; ty++) {
@@ -1367,7 +1404,7 @@ export class Base {
         }
       }
     }
-    if (best < 0) best = w.map.nearestIn(cls, area, F.fromInt(b.tx) + ((t.w * F.ONE) >> 1), F.fromInt(b.ty) + ((t.h * F.ONE) >> 1));
+    if (best < 0) best = view.nearestIn(cls, area, F.fromInt(b.tx) + ((t.w * F.ONE) >> 1), F.fromInt(b.ty) + ((t.h * F.ONE) >> 1));
     if (best < 0) best = w.map.cellAt(x, y);
     const cx = best % size;
     return [F.fromInt(cx) + F.HALF, F.fromInt((best - cx) / size) + F.HALF, best];
@@ -1589,6 +1626,7 @@ export class Base {
       mix(b.mProgress);
       mix(b.mHp);
       mix(b.mAim);
+      if (b.ghostFor) mix(b.ghostFor);
       if (b.paused) mix(1); // left out while 0, so saves from 0.9.0 still check out
     }
     for (const f of this.fields) mix(f.amount);
