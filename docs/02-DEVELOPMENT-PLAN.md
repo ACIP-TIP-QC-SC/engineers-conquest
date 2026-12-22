@@ -623,7 +623,8 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] Claude: repair buildings, the Motor Pool and the Repair Gantry (v0.8.6)
 - [x] You: say go for 4A2, with Field Maintenance up to 100% (2026-12-22)
 - [x] Claude: build step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities, Field Maintenance (v0.9.0)
-- [ ] You: say yes to publishing v0.9.0, then check it and the v0.8.6 repair buildings on the iPad
+- [x] Claude: publish v0.9.0 (2026-12-22)
+- [ ] You: check v0.9.0 and the v0.8.6 repair buildings on the iPad
 - [ ] Claude: step 4B, Electrical and Chemical Tier 1
 
 ## Appendix A: faction design (approved)

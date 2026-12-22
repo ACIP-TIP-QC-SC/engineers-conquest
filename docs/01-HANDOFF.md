@@ -7,12 +7,12 @@ Hand-off 6 · Last updated: 2026-12-22, at v0.9.0. Read this file first. Then `S
 | Item | State |
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
-| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. Built on branch `claude/peaceful-sagan-948600`; it goes live when that is merged to `main`, which needs the owner's yes |
-| Next task | Publish v0.9.0, the owner's check on the iPad (below), then step 4B |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.8.6 until v0.9.0 is published) |
+| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. Published 2026-12-22; it waits for the owner's check on the iPad |
+| Next task | The owner's check on the iPad (below), then step 4B |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.9.0) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The yes to publish v0.9.0, then the checks of v0.8.6 and v0.9.0 |
+| Waiting on the owner | The checks of v0.8.6 and v0.9.0 |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -134,7 +134,7 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ## Next task in detail
 
-### 1. Check on the iPad (owner, about 15 minutes, once v0.9.0 is published)
+### 1. Check on the iPad (owner, about 15 minutes)
 
 Menu > Stress panel shows 0.9.0. Matches saved by earlier versions can't be loaded.
 
