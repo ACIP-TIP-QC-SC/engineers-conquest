@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Heights, PLATEAU_HEIGHT } from '../../src/render/landscape';
 import { buildGround } from '../../src/sim/terrain';
+import { makeRoom } from '../../src/render/scene';
 import { CameraRig } from '../../src/render/camera-rig';
 
 function rig() {
@@ -161,5 +162,20 @@ describe('raised ground on screen', () => {
     r.project(70, PLATEAU_HEIGHT, 70, out);
     expect(out[0]).toBeCloseTo(r.viewWidth / 2, 0);
     expect(out[1]).toBeCloseTo(r.viewHeight / 2, 0);
+  });
+});
+
+describe('drawing any number of buildings', () => {
+  it('a mesh grows when more buildings stand than it has room for, and otherwise keeps its buffers', () => {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 256);
+    mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    const first = mesh.instanceMatrix;
+    makeRoom(mesh, 256);
+    expect(mesh.instanceMatrix).toBe(first);
+    makeRoom(mesh, 257);
+    expect(mesh.instanceMatrix.count).toBe(512);
+    expect(mesh.instanceColor!.count).toBe(512);
+    makeRoom(mesh, 2000);
+    expect(mesh.instanceMatrix.count).toBe(2000);
   });
 });

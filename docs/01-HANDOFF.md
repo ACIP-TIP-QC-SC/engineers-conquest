@@ -1,18 +1,18 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 7 · Last updated: 2026-12-22, at v0.10.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 7 · Last updated: 2026-12-22, at v0.10.1. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
-| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs. The owner checked v0.9.1 on 2026-12-22: all passed. v0.9.2 (published 2026-12-22) fixes routes that went round walls a side had not seen. v0.10.0 is step 4A3a: plateaus, ramps, rock that stops shots and the new Map 1. Published 2026-12-22 |
+| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs. The owner checked v0.9.1 on 2026-12-22: all passed. v0.9.2 (published 2026-12-22) fixes routes that went round walls a side had not seen. v0.10.0 is step 4A3a: plateaus, ramps, rock that stops shots and the new Map 1. Published and checked by the owner on 2026-12-22: plateau, ramps, rock and 200 against 200 passed; match length is left as it is for now. v0.10.1 draws any number of buildings (the screen stopped at 256). Built and tested, not published |
 | Next task | Step 4A3b (bridges, Maps 2 and 3), then 4B, four-player matches |
 | Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.10.0) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The iPad check of v0.10.0 |
+| Waiting on the owner | The yes to publish v0.10.1 |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -127,7 +127,7 @@ Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2 and 4A3a (v0.10.0):
 | `src/ui/minimap.ts` | The minimap: ground painted once, buildings, units and the view outline drawn a few times a second; dark without a minimap tower or in a power shortage |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 293 unit tests (rules, terrain and real maps (`terrain-rules.test.ts`, `maps.test.ts`, `map-play.test.ts`), battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 42 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 294 unit tests (rules, terrain and real maps (`terrain-rules.test.ts`, `maps.test.ts`, `map-play.test.ts`), battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 42 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `SPEC.md`, `docs/` | The rules as built; this hand-off, the development plan, the history and the working notes |
 
@@ -148,13 +148,9 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ### 1. Check on the iPad (owner, about 3 minutes)
 
-Menu > Stress panel shows 0.10.0. An older saved match can't be continued; the game says so once.
+Menu > Stress panel shows 0.10.1. The match saved by 0.10.0 still loads.
 
-- **Plateau:** tap and build on your base's plateau. Units and buildings go where you tap; nothing fits on a ramp or a cliff.
-- **Ramp:** send about 100 units from the base to the city. They close up at the ramp and spread out below.
-- **Mountain:** Battle lab on Snowline City: attack an enemy behind a mountain or city block. Your units move until they can hit it.
-- **200 against 200** in the Battle lab on Snowline City. Watch for slowdowns.
-- **A match** to the end. How long did it take?
+- **Buildings:** continue the big walled match. The buildings and walls that were invisible show, and new ones do too.
 
 ### 2. Step 4A3b
 

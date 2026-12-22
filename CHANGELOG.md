@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1: no more invisible buildings
+
+- **Every building is drawn,** however many there are. The screen stopped at 256 buildings a
+  match, counting both sides, every wall segment and everything already sold or destroyed, so
+  later ones worked but couldn't be seen.
+- Matches saved by 0.10.0 load, and their invisible buildings show.
+
 ## 0.10.0: high ground and the new Snowline City
 
 - **The new Snowline City:** 192 x 192 tiles, more than twice the area of the old one. Both bases

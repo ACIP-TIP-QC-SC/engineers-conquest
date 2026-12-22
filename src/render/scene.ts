@@ -63,9 +63,9 @@ const ANGLE_TO_RAD = (2 * Math.PI) / 4096;
 const TEAM_COLOURS = [new THREE.Color(0xe0a43a), new THREE.Color(0x4f8fd8)];
 const FACTION_COLOURS = FACTIONS.map((f) => new THREE.Color(f.colour));
 const FACTION_TRIMS = FACTIONS.map((f) => new THREE.Color(f.trim));
-const MAX_BUILDINGS = 256;
+const FIRST_BUILDINGS = 256;
 /** Chimneys, masts and roof markers for soldiers inside. */
-const MAX_STACKS = MAX_BUILDINGS * 4;
+const FIRST_STACKS = FIRST_BUILDINGS * 4;
 const PILES_PER_FIELD = 18;
 const MAX_FIELDS = Math.max(...MAPS.map((m) => m.fields.length));
 /** Height of each kind of building (tiles). Placeholder shapes until Phase 6. */
@@ -382,20 +382,20 @@ export class BattleScene {
     this.guns = this.instanced(
       mergeBoxes([new THREE.BoxGeometry(0.7, 0.4, 0.7).translate(0, 0.2, 0), new THREE.BoxGeometry(0.9, 0.12, 0.12).translate(0.75, 0.25, 0)]),
       lambert(0xffffff),
-      MAX_BUILDINGS,
+      FIRST_BUILDINGS,
       true,
     );
     // Health bars over damaged buildings.
-    this.bBarBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0x101010, 0.75), MAX_BUILDINGS, false);
-    this.bBarFills = this.instanced(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), overlay(0xffffff), MAX_BUILDINGS, false, true);
+    this.bBarBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0x101010, 0.75), FIRST_BUILDINGS, false);
+    this.bBarFills = this.instanced(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), overlay(0xffffff), FIRST_BUILDINGS, false, true);
     this.bBarBacks.renderOrder = 2;
     this.bBarFills.renderOrder = 3;
 
     // Buildings: a body, a roof in the faction's trim colour, and a chimney or mast for some.
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    this.bodies = this.instanced(box, lambert(0xffffff), MAX_BUILDINGS, true);
-    this.roofs = this.instanced(box.clone(), lambert(0xffffff), MAX_BUILDINGS, true);
-    this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), MAX_STACKS, true);
+    this.bodies = this.instanced(box, lambert(0xffffff), FIRST_BUILDINGS, true);
+    this.roofs = this.instanced(box.clone(), lambert(0xffffff), FIRST_BUILDINGS, true);
+    this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), FIRST_STACKS, true);
     this.piles = this.instanced(new THREE.BoxGeometry(0.7, 0.45, 0.7).translate(0, 0.22, 0), lambert(0x6f6a62), MAX_FIELDS * PILES_PER_FIELD, true, false);
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
     this.ghostMesh = new THREE.InstancedMesh(box.clone(), ghostMat, GHOST_MAX);
@@ -577,8 +577,22 @@ export class BattleScene {
     return out;
   }
 
+  /** Makes the building meshes large enough for all the buildings in a snapshot, however many there are. */
+  private makeRoomForBuildings(buf: Int32Array): void {
+    let standing = 0;
+    let stacks = 0;
+    for (let o = 0; o < buf.length; o += BUILDING_STRIDE) {
+      if (buf[o + BS_STATE] !== B_DONE && buf[o + BS_STATE] !== B_RISING) continue;
+      standing++;
+      stacks += buf[o + BS_INSIDE]! + (BUILDINGS[buf[o + BS_TYPE]!]!.role === 'wall' ? 0 : 2);
+    }
+    for (const m of [this.bodies, this.roofs, this.guns, this.bBarBacks, this.bBarFills]) makeRoom(m, standing);
+    makeRoom(this.stacks, stacks);
+  }
+
   /** Draws the buildings in a snapshot (BUILDING_STRIDE values each). */
   updateBuildings(buf: Int32Array): void {
+    this.makeRoomForBuildings(buf);
     const body = this.bodies.instanceMatrix.array as Float32Array;
     const roof = this.roofs.instanceMatrix.array as Float32Array;
     const stack = this.stacks.instanceMatrix.array as Float32Array;
@@ -598,7 +612,7 @@ export class BattleScene {
     const hf = this.bBarFills.instanceMatrix.array as Float32Array;
     const hfc = this.bBarFills.instanceColor!.array as Float32Array;
     this.lastBuildings = buf;
-    const n = Math.min(MAX_BUILDINGS, buf.length / BUILDING_STRIDE);
+    const n = buf.length / BUILDING_STRIDE;
     for (let id = 0; id < n; id++) {
       const o = id * BUILDING_STRIDE;
       const state = buf[o + BS_STATE]!;
@@ -648,7 +662,7 @@ export class BattleScene {
       }
       // A green stub round the edge of the roof for each soldier inside: near side first, then far side, left and right.
       const inside = buf[o + BS_INSIDE]!;
-      for (let k = 0; k < inside && ns < MAX_STACKS; k++) {
+      for (let k = 0; k < inside; k++) {
         const along = ((k % 4) - 1.5) * 0.4;
         const side = k >> 2;
         const px = side === 0 || side === 1 ? along : k % 2 ? 0.62 : -0.62;
@@ -658,7 +672,7 @@ export class BattleScene {
         ns++;
       }
       const hp = buf[o + BS_HP]!;
-      if (hp < t.hp && nh < MAX_BUILDINGS) {
+      if (hp < t.hp) {
         // A bar over a damaged building, facing the camera.
         const f = Math.max(0, Math.min(1, hp / t.hp));
         const bw = Math.min(3, t.w * 0.8);
@@ -677,7 +691,7 @@ export class BattleScene {
         const tall = t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : t.role === 'repair' ? 1.5 : 1.0;
         const thick = t.role === 'radar' ? 0.18 : t.role === 'repair' ? 0.3 : 0.55;
         const count = t.role === 'power' || t.role === 'repair' ? 2 : 1;
-        for (let k = 0; k < count && ns < MAX_STACKS; k++) {
+        for (let k = 0; k < count; k++) {
           const ox = count === 2 ? (k === 0 ? -0.35 : 0.35) * t.w * 0.5 : 0;
           this.tmp.makeScale(thick, tall, thick).setPosition(cx + ox, base + height, cz - h * 0.15).toArray(stack, ns * 16);
           writeColour(sc, ns, trim);
@@ -1321,6 +1335,16 @@ function writeColour(arr: Float32Array, k: number, c: THREE.Color): void {
   arr[k * 3] = c.r;
   arr[k * 3 + 1] = c.g;
   arr[k * 3 + 2] = c.b;
+}
+
+/** Replaces an instanced mesh's buffers with ones at least twice as large when `count` instances don't fit. What it showed is lost. */
+export function makeRoom(mesh: THREE.InstancedMesh, count: number): void {
+  const now = mesh.instanceMatrix.count;
+  if (count <= now) return;
+  const size = Math.max(count, now * 2);
+  mesh.dispose(); // frees the old buffers; the mesh itself goes on
+  mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(size * 16), 16).setUsage(THREE.DynamicDrawUsage);
+  if (mesh.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage);
 }
 
 /** Flat, unlit material drawn over the ground without casting shadows. */

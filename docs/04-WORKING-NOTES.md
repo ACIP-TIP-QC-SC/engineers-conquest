@@ -35,9 +35,11 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - A plateau's outline must run to the map's edge (y 192, not 191), or a cliff appears along the edge.
 - The browser tests use `vite preview`; one left open on another port makes the whole run fail at the start.
 - GitHub's computers draw without a graphics chip, on 2 workers. A heavier picture makes browser tests there run out of time while they still pass here. Compare a change with `taskset -c 0,1 npx playwright test ... --workers=2`. Tests that aren't about drawing start with shadows off (`e2e/shadows-off.ts`).
+- Building numbers are never used again, and every wall segment is one: a long match passes 256 easily. Never put a fixed limit on buildings; the meshes grow (`makeRoom` in `scene.ts`).
 
 ## Known gaps
 
+- One rules update of 161 ms and a dip to 13 fps on the owner's iPad (v0.10.0, 124 units, over 250 buildings, screen being recorded). Not reproduced: the slowest here was 27 ms with walls going up and being sold, attack waves and 60 separate squads.
 - The opponent doesn't use abilities or garrisons (Phase 5).
 - Fog is drawn as a flat sheet over the ground, so the top of a tall building at the edge of sight can look darker than its foot.
 - The opponent does not rebuild, replace harvesters or build a repair building (Phase 5).

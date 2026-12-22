@@ -690,6 +690,9 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] You: answer the 4A3 plan's questions (2026-12-22)
 - [x] Claude: step 4A3a, levels, ramps, mountains, rock that stops shots, the new Map 1 (v0.10.0)
 - [x] You: say yes to publishing v0.10.0 (2026-12-22)
+- [x] You: check v0.10.0 on the iPad (2026-12-22: passed; match length left as it is for now)
+- [x] Claude: draw any number of buildings (v0.10.1)
+- [ ] You: say yes to publishing v0.10.1
 - [ ] Claude: step 4A3b, water, bridges, Maps 2 and 3
 - [ ] Claude: step 4B, Electrical and Chemical Tier 1
 - [ ] Claude: plan the four-player step for your approval
