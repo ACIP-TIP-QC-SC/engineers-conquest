@@ -166,6 +166,9 @@ function insideBy(g: Ground, kind: number): Uint8Array {
   return out;
 }
 
+/** Height of the lakes' surface, a little below the low ground. */
+const WATER_LEVEL = -0.25;
+
 /** Flat ground is drawn in blocks this many tiles wide, to save triangles. */
 const FLAT_BLOCK = 8;
 
@@ -298,11 +301,9 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
   const ground = new THREE.Mesh(heights.geometry(false), new THREE.MeshLambertMaterial({ map: picture, flatShading: true }));
   ground.receiveShadow = true;
   group.add(ground);
-  const { width, height } = map;
   if (map.ground.kind.includes(WATER)) {
-    // One sheet under the whole map: it shows only where the ground is dug out for a lake.
     const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, height).rotateX(-Math.PI / 2).translate(width / 2, -0.25, height / 2),
+      waterSheet(map),
       new THREE.MeshLambertMaterial({ color: 0x3f7fa3 }),
     );
     group.add(water);
@@ -318,6 +319,28 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
     group.add(pines);
   }
   return group;
+}
+
+/** The water's surface: a strip for each row of lake tiles, only where there are lakes. */
+function waterSheet(map: MapDef): THREE.BufferGeometry {
+  const { width, height, kind } = map.ground;
+  const pos: number[] = [];
+  const index: number[] = [];
+  for (let z = 0; z < height; z++) {
+    for (let x = 0; x < width; x++) {
+      if (kind[z * width + x] !== WATER) continue;
+      const from = x;
+      while (x < width && kind[z * width + x] === WATER) x++;
+      const k = pos.length / 3;
+      pos.push(from, WATER_LEVEL, z, x, WATER_LEVEL, z, from, WATER_LEVEL, z + 1, x, WATER_LEVEL, z + 1);
+      index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** City blocks: four buildings of different heights on each, and a stepped tower on the landmark. */

@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { shadowsOff } from './shadows-off';
+
+test.use({ storageState: shadowsOff });
 
 /** Phase 4 combat on screen: the Battle lab, the end of a match and its screen. */
 

@@ -34,6 +34,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - Tests about fights, routes or buildings that need open flat ground import `tests/unit/flat-city.ts`, which puts the old 128 × 128 city in place of Map 1. `maps.test.ts` and `map-play.test.ts` check every real map; a new map is covered as soon as it is in `MAPS`.
 - A plateau's outline must run to the map's edge (y 192, not 191), or a cliff appears along the edge.
 - The browser tests use `vite preview`; one left open on another port makes the whole run fail at the start.
+- GitHub's computers draw without a graphics chip, on 2 workers. A heavier picture makes browser tests there run out of time while they still pass here. Compare a change with `taskset -c 0,1 npx playwright test ... --workers=2`. Tests that aren't about drawing start with shadows off (`e2e/shadows-off.ts`).
 
 ## Known gaps
 

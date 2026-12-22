@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { shadowsOff } from './shadows-off';
+
+test.use({ storageState: shadowsOff });
 
 /**
  * Touch controls, driven with synthetic PointerEvents so several fingers can be
