@@ -16,8 +16,9 @@ Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 t
 10. Risks
 11. Phase 3 plan: base and economy
 12. Phase 4 plan: combat (approved 2026-12-21)
-13. Next steps
-14. Appendix A: faction design (approved)
+13. Step 4A3 plan: terrain and maps
+14. Next steps
+15. Appendix A: faction design (approved)
 
 ## Summary
 
@@ -30,7 +31,7 @@ Four factions, each built on an engineering discipline, fight over Scrap:
 - **Electrical Engineering** runs on surplus power: high-output plants and lightning that chains between targets.
 - **Chemical Engineering** wins with numbers: cheap masked infantry, enhanced mutants and lingering gas.
 
-Version 1 is one player against one computer opponent at four difficulty levels, on three maps, with the approved faction design built in playable stages. It is single-player only. Anyone with the link can install and play it.
+Version 1 is one player against one computer opponent, or three on the four-player maps, at four difficulty levels, on five maps, with the approved faction design built in playable stages. It is single-player only. Anyone with the link can install and play it.
 
 Phase 0 has passed: the app installs from https://acip-tip-qc-sc.github.io/engineers-conquest/ and opens in Airplane Mode. Phase 1 has passed: 300 simple tanks fought for 15 minutes on the iPad at a steady 60 fps, with rules updates at 6 ms or less and no slowdown from heat. A 500-tank run also held 60 fps, so the largest battle is planned at 500 tanks. You approved Phase 1 on 2026-12-21. Phase 2 (camera and controls) was built on 2026-12-21 (v0.3.0), fixed after your iPad tests (v0.3.1 to v0.3.4) and approved on 2026-12-21. Phase 3 (base and economy) was approved on 2026-12-21; step 3a is published (v0.4.0), step 3b (v0.5.0) and step 3c (v0.6.0); the full Phase 3 test on the iPad is next.
 
@@ -58,14 +59,14 @@ All questions were answered on 2026-12-21.
 | 8 | Is it only for you, or will you share it? | Only you and friends | Made for you, but anyone can install it from the link and play single-player |
 | 9 | Which two factions should be built first? | Answered | Civil and Mechanical first, then Electrical and Chemical, then Tier 2 and Tier 3 |
 | 10 | Are the Capstone superweapons in Version 1? | Answered | Yes, built in the last stage. A match setting can switch them off |
-| 11 | How long should a match last? | 15 to 25 minutes | 15 to 25 minutes |
+| 11 | How long should a match last? | 15 to 25 minutes | 12 to 20 minutes with two players, 15 to 30 with four (changed 2026-12-22; it was 15 to 25). Targets: no clock ends a match |
 
 ### Before art, AI and sound (Phases 5 and 6)
 
 | # | Question | Default | Your answer |
 | --- | --- | --- | --- |
 | 12 | What art style? Two or three reference pictures help most. | Clean, detailed 3D models with a slightly stylized look, made in Blender (free), in each faction's colours | Detailed models in the style of your reference pictures (see "Art style"). No Blender connection is available, so Claude builds the models in code |
-| 13 | What map setting: desert, snow, city, farmland? | Temperate farmland with a small town and salvage yards | Three maps: a city centre with snowy borderlands; a desert with a central lake and small towns; a city on four islands joined by bridges (see "Maps") |
+| 13 | What map setting: desert, snow, city, farmland? | Temperate farmland with a small town and salvage yards | Three maps: a city centre with snowy borderlands; a desert with a central lake and small towns; a city on four islands joined by bridges. Two four-player maps were added on 2026-12-22 (see "Maps") |
 | 14 | How should the computer opponent feel: rushing, defensive, balanced? | Balanced, with Easy and Medium | Four levels: Easy, Moderate, Hard and Expert |
 | 15 | What music and voice style, and in which language? | Our own or free-licensed (CC0 or CC BY) music, short English voice lines; nothing bought | Free-licensed music and short English voice lines. Every voice line can be replaced by your own recording; Claude gives the complete list on request (see "Sound") |
 
@@ -86,8 +87,8 @@ The approved faction design has 53 buildings and 40 units across four factions. 
 
 | Area | Version 1 | Later versions |
 | --- | --- | --- |
-| Mode | You against one computer opponent; single-player only | More opponents, allied AI, campaign |
-| Maps | Three maps, 128 × 128 tiles each, with salvage fields: city and snow, desert lake, island city with bridges (see "Maps"). Water blocks ground units; bridges cross it | More maps, map editor, navy |
+| Mode | You against one computer opponent, or a four-player match with three computers (2 against 2 or free-for-all); single-player only | Campaign |
+| Maps | Five maps with salvage fields, plateaus, cliffs, ramps and mountains: three for two players, two for four (see "Maps"). Water blocks ground units; bridges cross it | More maps, map editor, navy |
 | Factions | Civil, Mechanical, Electrical and Chemical Engineering, never mixed | More engineering disciplines |
 | Units | Infantry, vehicles, mechs and one or two aircraft per faction (Appendix A) | Navy, heroes |
 | Economy | Scrap from salvage fields, harvesters and refineries; Civil Quarry Pits; Mechanical wreck salvage | Capturable neutral buildings |
@@ -130,15 +131,17 @@ Red Alert 2 is the base. Three ideas come from Red Alert 3 (confirmed, question 
 
 ### Maps
 
-Version 1 has three maps, each 128 × 128 tiles, each with salvage fields and start areas for two players. Layouts, start points and salvage fields are stored in `data/maps/`.
+Version 1 has five maps with real terrain: plateaus with cliffs and ramps, and mountains. No map is flat. Layouts, start points and salvage fields are stored in `data/maps/`. Rules and build steps are in "Step 4A3 plan".
 
-| Map | Setting | Layout |
-| --- | --- | --- |
-| 1 | City and snow | A dense city in the centre, with streets and blocks of buildings that split the fighting into lanes; snowy borderlands with forests and open ground toward the edges, where the bases start |
-| 2 | Desert lake | Open desert with a lake in the centre that ground units go around; small towns spread across the map as cover and choke points |
-| 3 | Island city | Four city islands, one in each corner, joined by bridges over water. Ground units cross only by bridge; aircraft fly over. Bridges cannot be destroyed in Version 1 (proposed) |
+| Map | Players | Tiles | Setting | Layout |
+| --- | --- | --- | --- | --- |
+| 1. Snowline City | 2 | 192 × 192 | City and snow | Bases on snowy plateaus in opposite corners; a dense city in the centre splits the fighting into lanes |
+| 2. Desert Lake | 2 | 224 × 144 | Desert | A central lake with land on both sides, two large plateaus with fields, small towns |
+| 3. Island City | 2 | 180 × 180 | City | Four islands joined by eight bridges, each with a plateau |
+| 4. Canyon Crossing | 4 | 240 × 160 | Canyon | Bases on plateaus in the corners, a river with four bridges, an island in the middle |
+| 5. Timber Valley | 4 | 160 × 240 | Pine forest | A river with three bridges between two halves, with plateaus to hold on each side |
 
-Build order (proposed): Map 1 is the main test map from Phase 3. Water and bridges join the rules in Phase 4, with Maps 2 and 3 laid out then. All three get their finished look in Phase 6.
+Maps 1 to 3 are the same turned half a turn; Maps 4 and 5 are mirrored both ways, so no start has an edge. Maps 1 to 3 come in step 4A3, Maps 4 and 5 in the four-player step, and all five get their finished look in Phase 6.
 
 ### Difficulty levels
 
@@ -410,8 +413,8 @@ If simplifying still leaves the stress test under the pass rate, we lower the ba
 | 2. Camera and controls (passed 2026-12-21) | Map, camera, pinch zoom, gestures, side buttons, selecting and moving the test tanks, unit groups, 30 fps battery-saver setting | Play with the controls for 10 minutes | No accidental orders, pinch and scroll never fight, and every gesture rule has an automatic test |
 | 3. Base and economy | Scrap, salvage fields, harvesters, refineries, power, builders, construction, build radius, three tiers, saving; Civil and Mechanical buildings first | Build a full base from nothing | You reach Tier 3 without help, power shortages behave as designed, and a save reloads |
 | 4. Combat | Units, damage table, crushing, veterancy, fog, garrisons, transports, abilities, command bar, Capstones, in the four build stages below | Fight set battles and try every command at each stage | Every unit has a job and a counter, every command works by touch, and the stress test still passes with faction effects |
-| 5. Computer opponent | Building, scouting, harvesting, attack squads, Capstone use, Easy, Moderate, Hard and Expert, for each faction, on all three maps | Play five full matches | It plays every faction, finishes a match alone and beats a passive player |
-| 6. Art and sound | Full-detail models with textures, hatches, rolling wheels, moving tracks and stepping legs, in each faction's colours and the reference style; finished look for all three maps; effects, music, voice lines ready for your recordings | Approve each faction's look | Units are recognizable at normal zoom, and a rerun of the stress test with finished models still passes |
+| 5. Computer opponent | Building, scouting, harvesting, attack squads, Capstone use, Easy, Moderate, Hard and Expert, for each faction, on all five maps | Play five full matches | It plays every faction, finishes a match alone and beats a passive player |
+| 6. Art and sound | Full-detail models with textures, hatches, rolling wheels, moving tracks and stepping legs, in each faction's colours and the reference style; finished look for all five maps; effects, music, voice lines ready for your recordings | Approve each faction's look | Units are recognizable at normal zoom, and a rerun of the stress test with finished models still passes |
 | 7. Balance and polish | Tutorial, in-game controls guide, menus, settings, balance of the four-faction loop, bug fixes | Play ten matches; get one friend to try | No crash in ten matches, each matchup lands near 55 to 45, and the friend learns without you |
 
 ### Build stages inside Phases 3 and 4
@@ -476,8 +479,9 @@ The biggest risk is scope, not the iPad.
 | Results differ between runs or devices | A replay checksum mismatch | Whole-number rules, lint rule, replay tests on every change |
 | Units jam or take silly routes | Harvesters stuck at the refinery | Test pathfinding with crowds from Phase 1 |
 | Computer opponent is dull or unfair | You win or lose the same way each time | Vary its attack plans; no hidden bonuses at any level, so Hard and Expert win by playing better |
-| Three maps and four levels add work | Map 2 or 3 or Expert holds up Version 1 | Map 1 and Easy to Hard come first; Expert is tuned last; island bridges reuse the pathfinding built in Phase 1 |
-| Units jam on bridges | Armies queue for long at a bridge on Map 3 | Test crowds crossing bridges in Phase 4, the same way as the Phase 1 stress test |
+| Five maps and four levels add work | A map or Expert holds up Version 1 | Map 1 and Easy to Hard come first; Expert is tuned last; Maps 4 and 5 come last, with the four-player step |
+| Units jam on ramps and bridges | Armies queue for long at a ramp, or at a bridge on Map 3 | Automatic crowd tests on every map in step 4A3 |
+| Four-player matches are too heavy | The 1,000-unit test is under 60 fps | Show the owner the numbers; the owner chooses |
 | Touches are misread, such as a scroll that zooms or gives an order | Units move or the view jumps when you only scrolled | Automatic tests for each gesture rule; tune the hold time, drag distance and pinch threshold on the iPad |
 | Saved games are lost | iPadOS clears the app's data, or the app is deleted | Export saves to the Files app |
 | Something starts to cost money | A free limit is reached, or a tool asks for a card | Stop and pick a free alternative; never add a payment method |
@@ -547,7 +551,7 @@ Start a match as each faction, build to Tier 3, let harvesters run, build too fe
 | Garrisons and transports | Pillbox holds two infantry who add their fire; Fume Carrier, Sky Crane and Tunnel Boring Machine carry units. Load by selecting units and tapping the carrier; unload with Ability. A destroyed carrier drops or loses its load as the design says |
 | Faction rules | Everything in "Rules the factions add to the engine" above, each with its own tests: regeneration, upgrades, timed buffs, power surplus, chain damage, disable, linked fences, gas clouds and masks, Corrode, slows and rubble, burrowing, piercing shots, crushing, deployed stances, wreck salvage |
 | Air | Aircraft fly over walls, water and cliffs at their own height; only weapons that hit air can hit them; Flak defenses come alive. Each aircraft lands at its own pad or factory to rearm where the design says so |
-| Maps 2 and 3 | Desert lake and island city with bridges. Water blocks ground units; bridges carry them (they can't be destroyed in Version 1). Laid out as plain shapes; finished looks in Phase 6. The main menu picks the map and both factions |
+| Terrain and maps | Step 4A3, planned below. Desert lake and island city with bridges. Water blocks ground units; bridges carry them (they can't be destroyed in Version 1). Laid out as plain shapes; finished looks in Phase 6. The main menu picks the map and both factions |
 | Scripted opponent | A stand-in until Phase 5: the other base starts built up, trains a fixed mix of its faction's units and attacks your base along the shortest lane every few minutes, larger each time. It rebuilds nothing and never uses the Capstone before stage D |
 | Battle lab | A menu screen for set battles: pick each side's faction and units (up to 250 a side), fog on or off, then fight on open ground or a map. Used for your tests and to check every counter in the matchups table |
 | Look | Plain placeholder shapes in faction colours, as now: infantry as small figures, mechs on legs, aircraft as flat shapes with a shadow, gas as see-through green discs, lightning as bright lines, Capstones as a big flash and a marked area. Finished art is Phase 6 |
@@ -555,13 +559,15 @@ Start a match as each faction, build to Tier 3, let harvesters run, build too fe
 
 ### Build order and test points
 
-The four build stages already agreed (A to D), with stage A split in two because it brings in the shared combat systems. Each step is published for a short iPad check before the next starts.
+The four build stages already agreed (A to D), with stage A split in three because it brings in the shared combat systems and the terrain. Each step is published for a short iPad check before the next starts.
 
 1. **4A1, combat core (Civil and Mechanical, Tier 1):** weapons, damage table, infantry, Hardhat, Demolition Crew, Compactor, Rivetman, Exo Trooper, Strider, Bulwark; barracks train infantry instead of builders (builders were removed in v0.8.0); defenses fire; buildings are destroyed; victory and defeat; the scripted opponent; the Battle lab; the test tank leaves the build menu.
 2. **4A2, battle systems:** fog of war, veterancy, crushing, the Pillbox garrison, the Ability button with dig in, Demolition charge and Overdrive, and Field Maintenance. (Vehicle repair was built ahead of this step, in v0.8.6, as a repair building.)
-3. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; Maps 2 and 3 with water and bridges, including a crowd test of armies crossing bridges; the main menu picks any faction and map. Stress test rerun with gas and lightning.
-4. **4C, Tier 2 for all four factions:** labs unlock artillery, support vehicles, aircraft and heavy defenses; air movement and Flak; Machine Shop upgrades, Thick Wall, Capacitor Bank, EMP Van, Recovery Rig wreck salvage, Concrete Pumper, Sky Crane (with the prefab Pillbox drop), brace, Crop Duster gas lines, Catalyzed Bruiser.
-5. **4D, Tier 3 and Capstones:** Tunnel Boring Machine, Colossus Walker, Railgun Carriage, Apex Mutant, Catalyst Vats; the four Capstones with a 6-minute charge and a countdown every player sees, and a match setting to switch Capstones off. Final stress test with every effect.
+3. **4A3, terrain and maps:** 4A3a (levels, ramps, mountains, the new Map 1), then 4A3b (water, bridges, Maps 2 and 3). See "Step 4A3 plan" below.
+4. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; the main menu picks any faction. Stress test rerun with gas and lightning.
+5. **Four-player matches:** Maps 4 and 5, 2 against 2 or free-for-all (see "Step 4A3 plan"). Its own plan and approval.
+6. **4C, Tier 2 for all four factions:** labs unlock artillery, support vehicles, aircraft and heavy defenses; air movement and Flak; Machine Shop upgrades, Thick Wall, Capacitor Bank, EMP Van, Recovery Rig wreck salvage, Concrete Pumper, Sky Crane (with the prefab Pillbox drop), brace, Crop Duster gas lines, Catalyzed Bruiser.
+7. **4D, Tier 3 and Capstones:** Tunnel Boring Machine, Colossus Walker, Railgun Carriage, Apex Mutant, Catalyst Vats; the four Capstones with a 6-minute charge and a countdown every player sees, and a match setting to switch Capstones off. Final stress test with every effect.
 
 ### Checks
 
@@ -577,11 +583,62 @@ The four build stages already agreed (A to D), with stage A split in two because
 
 ### Decisions (approved 2026-12-21 with the proposed answers in brackets)
 
-1. **Winning:** destroy the enemy HQ. (Changed by you on 2026-12-22; it was every building except walls.) With allies, in a later version: a player is out when their HQ falls, and the last team standing wins.
+1. **Winning:** destroy the enemy HQ. (Changed by you on 2026-12-22; it was every building except walls.) In four-player matches: a player is out when their HQ falls, and the last team standing wins.
 2. **Unit limit:** the match holds 512 units. Split it as 250 per side, builders and harvesters included? (Yes; it keeps a full battle inside the 500 tested in Phase 1.)
 3. **Splash on your own units:** should splash from your own weapons hurt your units? (No, except Force fire and Capstones, so crowded armies stay usable on a small screen.)
 4. **Scripted opponent:** first attack after 4 minutes, then every 3 minutes, each wave larger? (Yes; tune after your first test.)
 5. **The Phase 1 test tank:** remove it from matches once real units arrive in 4A1, keeping it for the stress test and tank battle? (Yes.)
+
+## Step 4A3 plan: terrain and maps (your answers, 2026-12-22)
+
+**Goal:** every map has real terrain (plateaus with cliffs and ramps, mountains, water, bridges) and is bigger than 128 × 128. Built before 4B. Map designs start from the owner's map brief; its reference pictures and PDF stay out of the repository.
+
+### Your decisions
+
+1. **High ground:** units on high ground fire 1 tile farther at targets on low ground.
+2. **Plateaus hide nothing.** Sight works as in v0.9: a circle round each unit and building, whatever the level.
+3. **Match length:** 12 to 20 minutes with two players, 15 to 30 with four. These are targets: no clock ends a match.
+4. **Rock stops shots:** mountains and city blocks. (Until v0.9.1, shots pass over everything.)
+5. **Map 3 is 180 × 180**, with shorter and wider bridges.
+
+### Terrain rules
+
+- **Levels:** each tile is low or high. Cliffs form where levels meet without a ramp, and block ground units. Shots pass over cliffs.
+- **Ramps:** entered only from the two ends. No building on ramps or bridges; a building stands on one level.
+- **Mountains and water** block ground units and building; aircraft fly over. Water doesn't stop shots. Bridges can't be destroyed in Version 1.
+- **Rough ground** stops harvesters except the Scrap Crawler, and is never the only way to a field.
+- **Shots and rock:** a unit or defense fires only with a clear line to its target. Without one, a unit with an attack order moves until it has one, and a unit or defense choosing for itself picks a target it can hit. Force fire at a point behind rock moves the unit too. Buildings and walls don't stop shots, as now. Proposed for 4C: artillery and aircraft fire over rock.
+
+### Build steps
+
+| Step | Content | Test on the iPad |
+| --- | --- | --- |
+| 4A3a (v0.10.0) | Maps with width and height; levels, ramps, mountains, rough ground; rock stops shots; the +1 range; large groups narrow at ramps and spread out again; raised ground on screen, with taps, rings, bars, range circles and shells at the ground's height; camera and minimap for rectangles; the new Map 1; choosing a map in the menu and the Battle lab (which keeps its flat ground) | Tap and build on a plateau, send 100 units up a ramp, shoot round a mountain, play a match, 200 against 200 |
+| 4A3b (v0.11.0) | Water, lakes, bridges; armies crossing bridges both ways; Maps 2 and 3; field amounts and attack times tuned to 12 to 20 minutes on all three | Cross a bridge with 100 units, meet an army on one, a match on each new map |
+
+New code doesn't assume two sides, so the four-player step can build on it.
+
+### Measured on the draft maps (build computer, 2026-12-22)
+
+| | v0.9.1 | Map 1 | Map 2 | Map 3 (192) | Map 4 |
+| --- | --- | --- | --- | --- | --- |
+| One route | 1.1 ms | 2.3 ms | 1.9 ms | 1.7 ms | 2.4 ms |
+| 200 against 200, average / slowest update (66 ms available) | 2.9 / 24 ms | 6.7 / 35 ms | 5.6 / 34 ms | 5.7 / 26 ms | 7.1 / 29 ms |
+| One soldier, base to base | 68 s | 109 s | 101 s | 97 s | 139 s |
+| Half of 200 units, base to base | 99 s | 212 s | 161 s | 325 s (270 s at 180 × 180) | 289 s |
+
+These don't include the clear-line check for shots, which has to be measured in 4A3a. No size has to shrink for speed; the iPad decides. Crowds at ramps and bridges are the weak point.
+
+### Checks
+
+- Map tests: every HQ and field reachable by a wide vehicle, no single ramp or bridge as the only way, room for a base, equal starts, no field on a road.
+- Half of 100 units arrive within 1.4 times one soldier's time on every map (v0.9.1: 93 s against 68 s).
+- 200 against 200 on every map. The stress test's flat map and its checksum stay as they are: the new rules apply to matches only.
+- **Saves:** matches saved before 4A3a stop loading, because Map 1 is replaced. Saves are stored more compactly.
+
+### Four-player matches (after 4B; its own plan and approval)
+
+Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in the menu. 250 units a player; a player whose HQ falls loses all units and buildings. Single-player only. It starts with a 1,000-unit test on the iPad; if that isn't 60 fps, the owner sees the numbers and chooses. 15 to 30 minutes is a target, with no clock. Still open: does a 2 against 2 go on when your HQ falls but your ally's stands? (Proposed: yes, with the choice to leave.)
 
 ## Next steps
 
@@ -626,8 +683,13 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] Claude: publish v0.9.0 (2026-12-22)
 - [x] You: check v0.9.0 and the v0.8.6 repair buildings on the iPad (2026-12-22)
 - [x] Claude: build v0.9.1 with your changes: patrols, pausing, garrisons, Overdrive, repair speeds
-- [ ] You: say yes to publishing v0.9.1, then check it on the iPad
+- [x] You: say yes to publishing v0.9.1 (2026-12-22)
+- [ ] You: check v0.9.1 on the iPad
+- [x] You: answer the 4A3 plan's questions (2026-12-22)
+- [ ] Claude: step 4A3a, levels, ramps, mountains, rock that stops shots, the new Map 1
+- [ ] Claude: step 4A3b, water, bridges, Maps 2 and 3
 - [ ] Claude: step 4B, Electrical and Chemical Tier 1
+- [ ] Claude: plan the four-player step for your approval
 
 ## Appendix A: faction design (approved)
 

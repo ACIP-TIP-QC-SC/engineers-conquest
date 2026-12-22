@@ -8,11 +8,11 @@ Hand-off 6 · Last updated: 2026-12-22, at v0.9.1. Read this file first. Then `S
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
 | Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs |
-| Next task | The owner's check on the iPad (below), then step 4B |
+| Next task | The owner's check of v0.9.1 on the iPad (below), then step 4A3a (terrain and the new Map 1), 4A3b, 4B, four-player matches |
 | Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.9.0) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The yes to publish v0.9.1, then its check on the iPad |
+| Waiting on the owner | The check of v0.9.1 on the iPad |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -29,7 +29,7 @@ Hand-off 6 · Last updated: 2026-12-22, at v0.9.1. Read this file first. Then `S
 
 **Engineer's Conquest** is an original real-time strategy game in the spirit of Red Alert 2, with three ideas from Red Alert 3 (separate factory queues, fog of war, unit abilities): gather Scrap, power a base, build an army and destroy the enemy base. It mixes a 3D world with 2D panels, minimap and icons.
 
-There are four factions, each built on an engineering discipline: **Civil, Mechanical, Electrical and Chemical Engineering**. Version 1 is single-player against a computer opponent at four levels (Easy, Moderate, Hard, Expert) on three maps (city and snow, desert lake, island city with bridges).
+There are four factions, each built on an engineering discipline: **Civil, Mechanical, Electrical and Chemical Engineering**. Version 1 is single-player against a computer opponent at four levels (Easy, Moderate, Hard, Expert) on three maps, plus two maps for four-player matches against three computers.
 
 It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10th gen and plays fully offline. It costs nothing to build, host or install. It is made for the owner, and anyone with the link can install it and play.
 
@@ -54,11 +54,15 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 | Four factions (Civil, Mechanical, Electrical, Chemical) with the approved design, never mixed | Confirmed | Owner's design |
 | Build stages: Civil and Mechanical first, then Electrical and Chemical; Tier 1, 2, then 3 and Capstones | Confirmed | Each stage is playable |
 | Capstone superweapons in Version 1, built last | Confirmed | Owner's choice |
-| Three maps, 128 × 128 tiles: city and snow, desert lake, island city with bridges | Confirmed | Owner's choice |
-| Bridges cannot be destroyed in Version 1; Map 1 first, Maps 2 and 3 with water in Phase 4 | Proposed | Keeps the scope finishable |
+| Five maps with real terrain, 180 to 240 tiles on the long side: Maps 1 to 3 for two players, 4 and 5 for four | Confirmed | Owner's choice, 2026-12-22. Replaces three flat maps of 128 × 128 |
+| Order: 4A3 terrain and maps, 4B, four-player matches, 4C, 4D | Confirmed | Owner's choice, 2026-12-22 |
+| High ground gives +1 tile of range; plateaus hide nothing | Confirmed | Owner's choice, 2026-12-22 |
+| Rock (mountains, city blocks) stops shots | Confirmed | Owner's choice, 2026-12-22. Built in 4A3a |
+| Four-player matches: 2 against 2 or free-for-all, 250 units a player, still single-player only | Confirmed | Owner's choice, 2026-12-22 |
+| Bridges cannot be destroyed in Version 1; Map 1 first, then Maps 2 and 3 with water | Proposed | Keeps the scope finishable |
 | Four difficulty levels: Easy, Moderate, Hard, Expert | Confirmed | Owner's choice |
 | No hidden bonuses at any difficulty | Proposed | Harder levels win by playing better |
-| Matches last 15 to 25 minutes | Confirmed | Owner's choice |
+| Matches last 12 to 20 minutes with two players, 15 to 30 with four | Confirmed | Owner's choice, 2026-12-22 (was 15 to 25). Targets: no clock ends a match |
 | Largest battle: 500 tanks, rechecked in Phases 4 and 6; 300 is the fallback | Confirmed | 500 held 60 fps in Phase 1 |
 | Art: detailed models in the style of the owner's reference pictures; our own designs only | Confirmed | Owner's choice |
 | Models built in code by Claude (Three.js parts saved as glTF), since no Blender connection is available | Confirmed | Owner's note |
@@ -151,11 +155,15 @@ Menu > Stress panel shows 0.9.1. A match saved by 0.9.0 still loads.
 5. **Field Maintenance:** a damaged Mechanical vehicle starts to mend after 10 seconds without firing or being hit, and stops when it does either.
 6. **Repair buildings:** half as fast as before; the Repair Gantry somewhat faster than the Motor Pool.
 
-### 2. Step 4B
+### 2. Step 4A3a, then 4A3b
 
-Electrical and Chemical, Tier 1, with Maps 2 and 3. Details in the plan. Answer the open question on the decon shower first. New unit types change type numbers in saves: see the working notes.
+Terrain and maps: see "Step 4A3 plan" in the plan for the rules, build steps, checks and measurements. Matches saved before 4A3a will stop loading. Update `SPEC.md` as each part is built.
 
-### 3. After that
+### 3. Step 4B, then four-player matches
+
+Electrical and Chemical, Tier 1. The four-player step (Maps 4 and 5) needs its own plan and approval. Details in the plan. Answer the open question on the decon shower first. New unit types change type numbers in saves: see the working notes.
+
+### 4. After that
 
 4C (Tier 2 and aircraft), 4D (Tier 3 and Capstones), Phase 5 (the real opponent, four difficulty levels), Phase 6 (art, sound, polish). Details in the plan.
 

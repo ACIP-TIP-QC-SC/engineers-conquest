@@ -6,7 +6,7 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 
 - One player against one computer opponent on Map 1, Snowline City: 128 × 128 tiles, the same turned half a turn, with 8 salvage fields. The player picks Civil or Mechanical; the opponent plays the other.
 - Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
-- **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. (With allies, in a later version: a player is out when their HQ falls, and the last team standing wins.)
+- **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. (In four-player matches, a later step: a player is out when their HQ falls, and the last team standing wins.)
 - The match holds 512 units, at most 250 a side, harvesters included. There is no selection limit.
 - The rules run 15 updates a second. Distances are sub-tiles, 1,024 to a tile.
 
@@ -128,4 +128,4 @@ A match saves itself every minute and when you leave the app. One save, on the i
 
 ## Not built yet
 
-Electrical and Chemical, Maps 2 and 3 (4B); Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+Terrain, Maps 1 to 3 (4A3); Electrical and Chemical (4B); four-player matches on Maps 4 and 5; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
