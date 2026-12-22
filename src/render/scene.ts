@@ -15,7 +15,7 @@ import {
   EV_BUILDING_LOST,
   FIELD_STRIDE,
 } from '../sim/base';
-import { B_DONE, B_PLANNED, B_RISING } from '../sim/placement';
+import { B_DONE, B_RISING } from '../sim/placement';
 import {
   EV_DESTROYED,
   EV_FIRED,
@@ -97,6 +97,9 @@ export interface BuildingMark {
   rallyZ?: number;
 }
 
+/** Red of a building or unit the player's selection is attacking. */
+const TARGET_RED = new THREE.Color(0xff3b30);
+const MAX_TARGET_OUTLINES = 8;
 const GHOST_MAX = 32;
 const GHOST_OK = new THREE.Color(0x6fe07a);
 const GHOST_BAD = new THREE.Color(0xff5a4a);
@@ -210,17 +213,19 @@ export class BattleScene {
   private factions: [number, number] | null = null;
   /** The last building snapshot, for blasts where a building fell. */
   private lastBuildings: Int32Array = new Int32Array(0);
-  private readonly builders: THREE.InstancedMesh;
-  private readonly hats: THREE.InstancedMesh;
   private readonly carriers: THREE.InstancedMesh;
   private readonly bins: THREE.InstancedMesh;
   private readonly bodies: THREE.InstancedMesh;
   private readonly roofs: THREE.InstancedMesh;
   private readonly stacks: THREE.InstancedMesh;
-  private readonly plans: THREE.InstancedMesh;
   private readonly piles: THREE.InstancedMesh;
   private readonly ghostMesh: THREE.InstancedMesh;
   private readonly outline: THREE.LineSegments;
+  /** Red outlines and rings on what the selected units were told to attack. */
+  private readonly targetOutlines: THREE.LineSegments[] = [];
+  private readonly targetRings: THREE.InstancedMesh;
+  private aimedBuildings: ReadonlySet<number> = new Set();
+  private aimedUnits: readonly number[] = [];
   private readonly rallyPole: THREE.Mesh;
   private readonly rallyLine: THREE.Line;
   /** Salvage field discs, built with the map. */
@@ -290,9 +295,7 @@ export class BattleScene {
     const markerGeo = new THREE.RingGeometry(0.55, 0.85, 24).rotateX(-Math.PI / 2).translate(0, 0.06, 0);
     this.markers = this.instanced(markerGeo, overlay(0xffffff), MAX_MARKERS, false, true);
 
-    // Builders: a small figure with a hard hat. Harvesters: a long chassis with a bin.
-    this.builders = this.instanced(new THREE.BoxGeometry(0.5, 0.9, 0.5).translate(0, 0.45, 0), lambert(0xffffff), 512, true);
-    this.hats = this.instanced(new THREE.CylinderGeometry(0.3, 0.34, 0.18, 10).translate(0, 1.0, 0), lambert(0xffffff), 512, true);
+    // Harvesters: a long chassis with a bin.
     this.carriers = this.instanced(new THREE.BoxGeometry(2.0, 0.55, 1.3).translate(0, 0.42, 0), lambert(0xffffff), 512, true);
     this.bins = this.instanced(new THREE.BoxGeometry(1.1, 0.55, 1.1).translate(-0.3, 0.95, 0), lambert(0xffffff), 512, true);
     // Soldiers: a slim figure, a helmet in the faction's trim and a rifle pointing where they aim.
@@ -322,7 +325,6 @@ export class BattleScene {
     this.bodies = this.instanced(box, lambert(0xffffff), MAX_BUILDINGS, true);
     this.roofs = this.instanced(box.clone(), lambert(0xffffff), MAX_BUILDINGS, true);
     this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), MAX_BUILDINGS * 2, true);
-    this.plans = this.instanced(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.04, 0), overlay(0xffffff, 0.35), MAX_BUILDINGS, false, true);
     this.piles = this.instanced(new THREE.BoxGeometry(0.7, 0.45, 0.7).translate(0, 0.22, 0), lambert(0x6f6a62), 8 * PILES_PER_FIELD, true, false);
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
     this.ghostMesh = new THREE.InstancedMesh(box.clone(), ghostMat, GHOST_MAX);
@@ -337,6 +339,15 @@ export class BattleScene {
     this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(box.clone()), lineMat);
     this.outline.renderOrder = 5;
     this.outline.visible = false;
+    const redLine = new THREE.LineBasicMaterial({ color: 0xff3b30, depthTest: false, transparent: true });
+    for (let k = 0; k < MAX_TARGET_OUTLINES; k++) {
+      const m = new THREE.LineSegments(this.outline.geometry, redLine);
+      m.renderOrder = 5;
+      m.visible = false;
+      this.targetOutlines.push(m);
+      this.scene.add(m);
+    }
+    this.targetRings = this.instanced(ringGeo, overlay(0xff3b30), MAX_UNITS, false);
     this.rallyPole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6).translate(0, 1.1, 0),
       new THREE.MeshBasicMaterial({ color: 0x7dff8a }),
@@ -397,7 +408,6 @@ export class BattleScene {
     this.bodies.count = 0;
     this.roofs.count = 0;
     this.stacks.count = 0;
-    this.plans.count = 0;
     this.piles.count = 0;
     this.guns.count = 0;
     this.bBarBacks.count = 0;
@@ -424,16 +434,15 @@ export class BattleScene {
     const body = this.bodies.instanceMatrix.array as Float32Array;
     const roof = this.roofs.instanceMatrix.array as Float32Array;
     const stack = this.stacks.instanceMatrix.array as Float32Array;
-    const plan = this.plans.instanceMatrix.array as Float32Array;
     const bc = this.bodies.instanceColor!.array as Float32Array;
     const rc = this.roofs.instanceColor!.array as Float32Array;
     const sc = this.stacks.instanceColor!.array as Float32Array;
-    const pc = this.plans.instanceColor!.array as Float32Array;
     let nb = 0;
     let ns = 0;
-    let np = 0;
     let ng = 0;
     let nh = 0;
+    let aims = 0;
+    for (const m of this.targetOutlines) m.visible = false;
     const gun = this.guns.instanceMatrix.array as Float32Array;
     const gc = this.guns.instanceColor!.array as Float32Array;
     const hb = this.bBarBacks.instanceMatrix.array as Float32Array;
@@ -444,7 +453,7 @@ export class BattleScene {
     for (let id = 0; id < n; id++) {
       const o = id * BUILDING_STRIDE;
       const state = buf[o + BS_STATE]!;
-      if (state !== B_DONE && state !== B_RISING && state !== B_PLANNED) continue;
+      if (state !== B_DONE && state !== B_RISING) continue;
       const t = BUILDINGS[buf[o + BS_TYPE]!]!;
       const tx = buf[o + BS_TX]!;
       const ty = buf[o + BS_TY]!;
@@ -452,12 +461,6 @@ export class BattleScene {
       const cz = ty + t.h / 2;
       const colour = FACTION_COLOURS[t.faction]!;
       const trim = FACTION_TRIMS[t.faction]!;
-      if (state === B_PLANNED) {
-        this.tmp.makeScale(t.w, 1, t.h).setPosition(cx, 0, cz).toArray(plan, np * 16);
-        writeColour(pc, np, colour);
-        np++;
-        continue;
-      }
       const rising = state === B_RISING;
       const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
       const height = BUILDING_HEIGHT[t.role] * p;
@@ -466,13 +469,24 @@ export class BattleScene {
       const w = t.w - inset;
       const h = t.h - inset;
       this.tmp.makeScale(w, height, h).setPosition(cx, 0, cz).toArray(body, nb * 16);
-      // Going up: pale scaffold colour, flickering while builders work.
+      // Going up: pale scaffold colour, brighter while it moves on (it waits when Scrap runs out).
       this.col.copy(colour);
-      if (rising) this.col.lerp(SCAFFOLD, buf[o + BS_WORKING] ? 0.55 : 0.7);
+      if (rising) this.col.lerp(SCAFFOLD, buf[o + BS_WORKING]! & 4 ? 0.55 : 0.7);
       else this.col.multiplyScalar(0.8);
+      // A building your selected units were told to attack glows red.
+      const aimed = this.aimedBuildings.has(id);
+      if (aimed) {
+        this.col.lerp(TARGET_RED, 0.65);
+        const mark = this.targetOutlines[aims++];
+        if (mark) {
+          mark.visible = true;
+          mark.scale.set(t.w + 0.2, height + 0.1, t.h + 0.2);
+          mark.position.set(cx, 0, cz);
+        }
+      }
       writeColour(bc, nb, this.col);
       this.tmp.makeScale(w * 0.7, 0.25, h * 0.7).setPosition(cx, height, cz).toArray(roof, nb * 16);
-      writeColour(rc, nb, rising ? SCAFFOLD : trim);
+      writeColour(rc, nb, aimed ? TARGET_RED : rising ? SCAFFOLD : trim);
       nb++;
       if (!rising && t.weapon >= 0) {
         const a = buf[o + BS_AIM]! * ANGLE_TO_RAD;
@@ -512,7 +526,6 @@ export class BattleScene {
       [this.bodies, nb],
       [this.roofs, nb],
       [this.stacks, ns],
-      [this.plans, np],
       [this.guns, ng],
     ];
     for (const [m, c] of [
@@ -574,6 +587,19 @@ export class BattleScene {
     this.ghostMesh.instanceMatrix.needsUpdate = true;
     this.ghostMesh.instanceColor!.needsUpdate = true;
     this.ghostMesh.visible = true;
+  }
+
+  /** What is marked in red now: building numbers, then unit numbers. */
+  get targets(): [number[], number[]] {
+    return [[...this.aimedBuildings], [...this.aimedUnits]];
+  }
+
+  /** Marks in red what the selected units were told to attack. */
+  setTargets(buildings: ReadonlySet<number>, units: readonly number[]): void {
+    this.aimedUnits = units;
+    if (buildings.size === this.aimedBuildings.size && [...buildings].every((b) => this.aimedBuildings.has(b))) return;
+    this.aimedBuildings = buildings;
+    this.updateBuildings(this.lastBuildings);
   }
 
   /** Outlines the selected building and shows its rally point, or hides both with null. */
@@ -666,12 +692,8 @@ export class BattleScene {
     const hc = this.hulls.instanceColor!.array as Float32Array;
     const tc = this.turrets.instanceColor!.array as Float32Array;
     const bc = this.barrels.instanceColor!.array as Float32Array;
-    const bm = this.builders.instanceMatrix.array as Float32Array;
-    const hm = this.hats.instanceMatrix.array as Float32Array;
     const cm = this.carriers.instanceMatrix.array as Float32Array;
     const nm = this.bins.instanceMatrix.array as Float32Array;
-    const bmc = this.builders.instanceColor!.array as Float32Array;
-    const hmc = this.hats.instanceColor!.array as Float32Array;
     const cmc = this.carriers.instanceColor!.array as Float32Array;
     const nmc = this.bins.instanceColor!.array as Float32Array;
     const sm = this.soldiers.instanceMatrix.array as Float32Array;
@@ -680,7 +702,6 @@ export class BattleScene {
     const emc = this.helmets.instanceColor!.array as Float32Array;
     const rm = this.rifles.instanceMatrix.array as Float32Array;
     const lm = this.legs.instanceMatrix.array as Float32Array;
-    let nb = 0;
     let nc = 0;
     let ns = 0;
     let nl = 0;
@@ -710,16 +731,6 @@ export class BattleScene {
       const faction = type?.faction ?? -1;
       this.unitColour(faction, team, body);
       const trim = FACTION_TRIMS[faction] ?? TEAM_COLOURS[team]!;
-      if (type && type.role === 'builder') {
-        if (nb < 512) {
-          writeYaw(bm, nb, Math.cos(ha), Math.sin(ha), x, 0, y);
-          writeYaw(hm, nb, Math.cos(ha), Math.sin(ha), x, 0, y);
-          writeColour(bmc, nb, body);
-          writeColour(hmc, nb, HAT);
-          nb++;
-        }
-        continue;
-      }
       if (type && type.role === 'harvester') {
         if (nc < 512) {
           writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
@@ -770,8 +781,6 @@ export class BattleScene {
       m.instanceColor!.needsUpdate = true;
     }
     for (const [m, c] of [
-      [this.builders, nb],
-      [this.hats, nb],
       [this.carriers, nc],
       [this.bins, nc],
       [this.soldiers, ns],
@@ -838,6 +847,14 @@ export class BattleScene {
       m.instanceMatrix.needsUpdate = true;
     }
     this.barFills.instanceColor!.needsUpdate = true;
+    const red = this.targetRings.instanceMatrix.array as Float32Array;
+    let n = 0;
+    for (const u of this.aimedUnits) {
+      if (this.drawFlags[u]! & FLAG_ALIVE) writeYaw(red, n++, 1, 0, this.drawX[u]!, 0, this.drawZ[u]!);
+    }
+    this.targetRings.count = n;
+    this.targetRings.visible = n > 0;
+    this.targetRings.instanceMatrix.needsUpdate = true;
   }
 
   render(): void {
@@ -870,6 +887,7 @@ export class BattleScene {
     this.queueSpots = [];
     this.ghostMesh.visible = false;
     this.setBuildingMark(null);
+    this.setTargets(new Set(), []);
     this.selected.fill(0);
     this.drawFlags.fill(0);
   }
@@ -1044,7 +1062,6 @@ export class BattleScene {
 }
 
 const SCAFFOLD = new THREE.Color(0xd8d2c0);
-const HAT = new THREE.Color(0xffd23a);
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** One geometry from several boxes, so a shape with parts is still one draw call. */

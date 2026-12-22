@@ -14,8 +14,8 @@ function script(w: World, until: number, from = w.tick): void {
   const mech = w.base!.players[0]!.faction === FACTION_MECHANICAL;
   const at = (s: string) => w.base!.buildings.findIndex((b) => b.owner === 0 && b.type === id(s) && b.state === B_DONE);
   const names = mech
-    ? { power: 'combustionPlant', camp: 'fittersBarracks', ref: 'salvageMill', depot: 'fabricationBay', wall: 'steelPlateWall', builder: 'fitter', infantry: 'rivetman' }
-    : { power: 'generatorYard', camp: 'workerCamp', ref: 'batchingPlant', depot: 'heavyEquipmentDepot', wall: 'concreteWall', builder: 'surveyor', infantry: 'hardhat' };
+    ? { power: 'combustionPlant', camp: 'fittersBarracks', ref: 'salvageMill', depot: 'fabricationBay', wall: 'steelPlateWall', infantry: 'rivetman' }
+    : { power: 'generatorYard', camp: 'workerCamp', ref: 'batchingPlant', depot: 'heavyEquipmentDepot', wall: 'concreteWall', infantry: 'hardhat' };
   const plan: Record<number, () => Command | null> = {
     1: () => ({ kind: CMD_BUILD, units: [], building: id(names.power), x: hx + 6, y: hy }),
     200: () => ({ kind: CMD_BUILD, units: [], building: id(names.camp), x: hx + 6, y: hy + 3 }),

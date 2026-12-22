@@ -379,16 +379,15 @@ describe('groups', () => {
 });
 
 describe('placing buildings (match mode)', () => {
-  /** setup() with the match-only host hooks: unit 3 is a builder, unit 4 a harvester. */
+  /** setup() with the match-only host hooks: unit 4 is a harvester. */
   function matchSetup() {
     const s = setup();
     const ghosts: (Placement | null)[] = [];
     let allowed = true;
     const host = (s.c as unknown as { host: ControlsHost }).host;
-    host.roleOf = (u) => (u === 3 ? 'builder' : u === 4 ? 'harvester' : 'tank');
+    host.roleOf = (u) => (u === 4 ? 'harvester' : 'tank');
     host.canPlace = () => (allowed ? PLACE_OK : PLACE_TOO_FAR);
     host.showGhost = (g) => ghosts.push(g);
-    host.siteAt = (spot) => (spot.x >= 9000 && spot.x <= 9200 ? 7 : -1);
     host.fieldAt = (spot) => (spot.x >= 9500 && spot.x <= 9700 ? 2 : -1);
     return { ...s, ghosts, block: () => (allowed = false), allow: () => (allowed = true) };
   }
@@ -409,18 +408,15 @@ describe('placing buildings (match mode)', () => {
     expect(s.ghosts.at(-1)).toMatchObject({ type: power, ok: true });
   });
 
-  it('Place sends the selected builders, or none so the nearest goes; then placing ends', () => {
+  it('Place needs no units, keeps the selection, and ends placing', () => {
     const s = matchSetup();
     s.c.select([1, 3]);
     s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
     expect(s.c.confirmPlacement()).toBe(true);
-    expect(s.sent.at(-1)).toEqual({ kind: CMD_BUILD, units: [3], building: power, x: 19, y: 29 });
+    expect(s.sent.at(-1)).toEqual({ kind: CMD_BUILD, units: [], building: power, x: 19, y: 29 });
     expect(s.c.placement).toBeNull();
     expect(s.ghosts.at(-1)).toBeNull();
-    s.c.select([]);
-    s.c.startPlacing(power, { x: 20 * 1024, y: 30 * 1024 });
-    s.c.confirmPlacement();
-    expect(s.sent.at(-1)).toMatchObject({ kind: CMD_BUILD, units: [] });
+    expect(s.c.selection).toEqual([1, 3]);
   });
 
   it('a spot that does not fit turns red and Place explains why instead of sending', () => {
@@ -447,11 +443,8 @@ describe('placing buildings (match mode)', () => {
     expect(s.sent).toEqual([]);
   });
 
-  it('builders tapped onto an unfinished site join it; harvesters tapped onto a field work it', () => {
+  it('harvesters tapped onto a field work it', () => {
     const s = matchSetup();
-    s.c.select([1, 3]);
-    s.tap(910, 400); // ground x 9100: site 7
-    expect(s.sent.at(-1)).toEqual({ kind: CMD_BUILD, units: [3], target: 7 });
     s.c.select([1, 4]);
     s.tap(960, 400); // ground x 9600: field 2
     expect(s.sent.at(-2)).toEqual({ kind: CMD_HARVEST, units: [4], target: 2 });
@@ -476,11 +469,10 @@ describe('buildings, rally points and walls (match mode)', () => {
   function baseSetup() {
     const s = setup();
     const host = (s.c as unknown as { host: ControlsHost }).host;
-    host.roleOf = (u) => (u === 3 ? 'builder' : 'tank');
+    host.roleOf = () => 'tank';
     host.canPlace = (_t, tx) => (tx <= 12 ? PLACE_OK : PLACE_TOO_FAR);
     host.buildingAt = (spot) => (spot.x >= 2000 && spot.x <= 2400 ? 5 : spot.x >= 3000 && spot.x <= 3400 ? 6 : -1);
     host.trains = (id) => id === 5;
-    host.siteAt = () => -1;
     return s;
   }
   const wall = BUILDINGS.findIndex((b) => b.id === 'concreteWall');
@@ -529,7 +521,7 @@ describe('buildings, rally points and walls (match mode)', () => {
     expect(p.fits).toEqual([true, true, true, true, true, true, true, false, false, false, false]);
     expect(p.ok).toBe(true);
     expect(s.c.confirmPlacement()).toBe(true);
-    expect(s.sent.at(-1)).toEqual({ kind: CMD_BUILD_WALL, units: [3], building: wall, x: 6, y: 4, x2: 16, y2: 4 });
+    expect(s.sent.at(-1)).toEqual({ kind: CMD_BUILD_WALL, units: [], building: wall, x: 6, y: 4, x2: 16, y2: 4 });
   });
 
   it('a wall with no segment that fits is not sent', () => {

@@ -20,11 +20,7 @@ export const CMD_FORCE_FIRE = 6;
 /** Visit a list of spots in order, optionally looping (patrol). */
 export const CMD_WAYPOINTS = 7;
 
-/**
- * Match mode: place a building (`building` type, top-left tile `x`, `y`) and
- * send builders to raise it, or with `target`, send builders to a site already placed.
- * With no builders given, the nearest one goes.
- */
+/** Match mode: place a building (`building` type, top-left tile `x`, `y`). It starts going up at once. */
 export const CMD_BUILD = 8;
 /** Match mode: send harvesters to salvage field `target`. */
 export const CMD_HARVEST = 9;
@@ -41,6 +37,8 @@ export const CMD_SELL = 13;
  * towards tile (`x2`, `y2`), straight along the longer direction.
  */
 export const CMD_BUILD_WALL = 14;
+/** Match mode: start repairing building `target`, or stop when it is being repaired. */
+export const CMD_REPAIR = 15;
 
 /** Fire at targets of opportunity while driving. */
 export const MOVE_NORMAL = 0;
@@ -60,9 +58,8 @@ export interface Command {
   /** For CMD_MOVE: 1 to guard the spot on arrival (move and guard). */
   thenGuard?: number;
   /**
-   * For CMD_ATTACK: the unit to attack or escort. For CMD_BUILD: a site to join
-   * or a damaged building to repair. For CMD_HARVEST: a field. For CMD_QUEUE,
-   * CMD_DEQUEUE, CMD_RALLY and CMD_SELL: a building.
+   * For CMD_ATTACK: the unit to attack or escort. For CMD_HARVEST: a field. For
+   * CMD_QUEUE, CMD_DEQUEUE, CMD_RALLY, CMD_SELL and CMD_REPAIR: a building.
    */
   target?: number;
   /** For CMD_WAYPOINTS: x, y pairs. */
@@ -96,7 +93,6 @@ export const ORDER_ATTACK = 5;
 export const ORDER_FORCE_FIRE = 6;
 /** Units that follow the computer's squads rather than the player's orders. */
 export const ORDER_AI = 7;
-/** Walking to a building site, or working on it. */
-export const ORDER_BUILD = 8;
+// 8 was building work, until buildings went up by themselves (0.8.0).
 /** Working a salvage field and taking Scrap to a refinery. */
 export const ORDER_HARVEST = 9;

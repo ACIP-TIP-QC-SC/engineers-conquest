@@ -5,20 +5,9 @@
   "colour": "#e0a43a",
   "trim": "#9a9a94",
   "buildRatePercent": 125,
+  "repairPercent": 150,
   "formwork": 1,
   "units": [
-    {
-      "id": "surveyor",
-      "name": "Surveyor",
-      "role": "builder",
-      "cost": 330,
-      "hp": 120,
-      "speed": 150,
-      "repairPercent": 150,
-      "armor": "infantry",
-      "look": "infantry",
-      "radius": 240
-    },
     {
       "id": "dumpHauler",
       "name": "Dump Hauler",
@@ -105,10 +94,7 @@
       "power": 0,
       "hp": 3900,
       "tier": 1,
-      "requires": [],
-      "trains": [
-        "surveyor"
-      ]
+      "requires": []
     },
     {
       "id": "generatorYard",

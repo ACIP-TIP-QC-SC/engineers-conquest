@@ -23,7 +23,7 @@ export type BuildingRole =
   | 'lab'
   | 'wall';
 /** 'tank' is any fighting unit; its look says how it is drawn. */
-export type UnitRole = 'tank' | 'builder' | 'harvester';
+export type UnitRole = 'tank' | 'harvester';
 export type UnitLook = 'tank' | 'mech' | 'infantry' | 'harvester';
 
 /** Damage types and armor classes, in the order of data/combat.json. */
@@ -97,8 +97,6 @@ export interface UnitType {
   speed: number;
   /** Scrap a harvester carries. */
   load: number;
-  /** Builders: repair speed in percent (100 is normal). */
-  repairPercent: number;
   look: UnitLook;
   /** Armor class (ARMOR_ values). */
   armor: number;
@@ -119,10 +117,11 @@ export interface Faction {
   colour: string;
   trim: string;
   buildRatePercent: number;
+  /** How fast its buildings are repaired, in percent (100 is normal). */
+  repairPercent: number;
   /** 1 when defenses may go up near any of the faction's buildings (Rapid Formwork). */
   formwork: number;
   hq: number;
-  builder: number;
   harvester: number;
 }
 
@@ -143,7 +142,6 @@ export interface Economy {
   testTankCost: number;
   queueLength: number;
   repairBasis: number;
-  nextSiteRadius: number;
   wallMaxSegments: number;
 }
 
@@ -185,6 +183,7 @@ interface RawFaction {
   colour: string;
   trim: string;
   buildRatePercent: number;
+  repairPercent: number;
   formwork: number;
   units: {
     id: string;
@@ -194,7 +193,6 @@ interface RawFaction {
     hp: number;
     speed: number;
     load?: number;
-    repairPercent?: number;
     look?: string;
     armor?: string;
     radius?: number;
@@ -239,6 +237,10 @@ export interface Combat {
   hitRadius: number;
   aimTolerance: number;
   targetScanTicks: number;
+  /** On an attack move, units go after enemies this near, even out of range. */
+  engageRadius: number;
+  /** An idle unit joins a fight a friend this near is in. */
+  helpRadius: number;
   playerUnitCap: number;
   opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };
@@ -288,7 +290,6 @@ export const UNITS: UnitType[] = [
     hp: 100,
     speed: 220,
     load: 0,
-    repairPercent: 0,
     look: 'tank',
     armor: ARMOR_HEAVY,
     // The Phase 1 tank's own gun, used only by the stress test and tank battle.
@@ -328,7 +329,6 @@ for (const raw of [civilRaw, mechanicalRaw] as unknown as RawFaction[]) {
       weapon: addWeapon(b.weapon, `${raw.id}.${b.id}`),
     });
   }
-  let builder = -1;
   let harvester = -1;
   for (const u of raw.units) {
     const index = UNITS.length;
@@ -342,7 +342,6 @@ for (const raw of [civilRaw, mechanicalRaw] as unknown as RawFaction[]) {
       hp: u.hp,
       speed: u.speed,
       load: u.load ?? 0,
-      repairPercent: u.repairPercent ?? 100,
       look: (u.look ?? 'tank') as UnitLook,
       armor: armorOf(u.armor, `${raw.id}.${u.id}`),
       weapon: addWeapon(u.weapon, `${raw.id}.${u.id}`),
@@ -350,7 +349,6 @@ for (const raw of [civilRaw, mechanicalRaw] as unknown as RawFaction[]) {
       turn: u.turn ?? 128,
       ballisticTaken: u.ballisticTaken ?? 100,
     });
-    if (u.role === 'builder') builder = index;
     if (u.role === 'harvester') harvester = index;
   }
   // What each building trains, by unit id (the faction's own units, or the test tank).
@@ -369,9 +367,9 @@ for (const raw of [civilRaw, mechanicalRaw] as unknown as RawFaction[]) {
     colour: raw.colour,
     trim: raw.trim,
     buildRatePercent: raw.buildRatePercent,
+    repairPercent: raw.repairPercent,
     formwork: raw.formwork,
     hq,
-    builder,
     harvester,
   });
 }

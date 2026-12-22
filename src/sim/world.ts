@@ -3,9 +3,9 @@ import * as F from './fixed';
 import type { Fixed } from './fixed';
 import { CONFIG } from './config';
 import type { Rect, StressConfig } from './config';
-import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache } from './flowfield';
-import type { FlowField } from './flowfield';
-import { TileMap } from './map';
+import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache, NONE_PARKED } from './flowfield';
+import type { FlowField, SavedRoute } from './flowfield';
+import { SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
 import { Base, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
@@ -14,10 +14,10 @@ import { BucketGrid } from './spatial';
 import {
   CMD_ATTACK,
   CMD_BUILD,
-  CMD_BUILD_WALL,
   CMD_FORCE_FIRE,
   CMD_GUARD,
   CMD_MOVE,
+  CMD_REPAIR,
   CMD_SCATTER,
   CMD_STOP,
   CMD_WAYPOINTS,
@@ -27,7 +27,6 @@ import {
   ORDER_AI,
   ORDER_ATTACK,
   ORDER_ATTACK_MOVE,
-  ORDER_BUILD,
   ORDER_FORCE_FIRE,
   ORDER_FORCE_MOVE,
   ORDER_GUARD,
@@ -52,7 +51,7 @@ import type { Command, LoggedCommand } from './commands';
 export const MAP_TILES = CONFIG.map.tiles;
 
 /** Values per unit in a snapshot written by writeUnits(). */
-export const UNIT_STRIDE = 7;
+export const UNIT_STRIDE = 8;
 /** Unit snapshot fields. */
 export const U_X = 0;
 export const U_Y = 1;
@@ -62,6 +61,8 @@ export const U_FLAGS = 4;
 export const U_HP = 5;
 /** What the unit is doing: one of the ORDER_ values in commands.ts. */
 export const U_ORDER = 6;
+/** What the unit was told to attack or fire at: a unit, or the unit count plus a building's number; -1 for nothing. */
+export const U_AIMS_AT = 7;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
 export const FLAG_TEAM = 2;
@@ -85,7 +86,7 @@ export type WorldMode = 'stress' | 'play' | 'match';
 
 /** How a match starts (match mode). */
 export interface MatchSetup {
-  /** 'base': bases, builders and economy; 'lab': a Battle lab fight between two armies. */
+  /** 'base': bases and economy; 'lab': a Battle lab fight between two armies. */
   kind: 'base' | 'lab';
   /** Index in the catalog's MAPS. */
   map: number;
@@ -103,6 +104,11 @@ export function defaultSetup(): MatchSetup {
 export function matchConfig(base: StressConfig = CONFIG, map: MapDef = MAP1): StressConfig {
   return {
     ...base,
+    pathfinding: {
+      ...base.pathfinding,
+      cacheSize: base.pathfinding.matchCacheSize,
+      buildsPerTick: base.pathfinding.matchBuildsPerTick,
+    },
     map: {
       tiles: map.tiles,
       spawns: map.starts,
@@ -125,7 +131,11 @@ interface Squad {
 /** Units moving together in formation behind a leader point (see startGroup). */
 interface MoveGroup {
   members: number[];
-  /** Stops as x, y pairs, on open ground. */
+  /** Size class of the group's route: WIDE when any member is. */
+  cls: number;
+  /** The stops as ordered, before they were moved onto ground the group can reach. */
+  want: number[];
+  /** Stops as x, y pairs, on ground the group can reach. */
   stops: number[];
   /** The stop the leader point is heading for. */
   index: number;
@@ -156,8 +166,8 @@ export interface WorldSave {
   world: Packed;
   map: Packed;
   rng: number;
-  /** Cached routes, goal and last-used pairs. */
-  routes: number[];
+  /** Cached routes, and the parked tiles they avoid (the first list is the latest one). */
+  routes: { routes: SavedRoute[]; parked: number[][] };
   routeBuilds: number;
   squads: { team: number; goal: number; field: number; pendingGoal: number; retargetAt: number }[];
   moveGroups: (MoveGroup | null)[];
@@ -166,7 +176,7 @@ export interface WorldSave {
   setup: MatchSetup;
 }
 
-export const SAVE_FORMAT = 2;
+export const SAVE_FORMAT = 3;
 
 /** World fields that saveState handles itself, or that never change or are rebuilt each update. */
 const WORLD_SKIP = new Set([
@@ -187,6 +197,8 @@ const WORLD_SKIP = new Set([
   'moveGroups',
   'commandEvents',
   'setup',
+  'parked',
+  'parkedMap',
 ]);
 
 export class World {
@@ -249,6 +261,15 @@ export class World {
   private readonly blocked: Int32Array;
   /** Updates left of sidestepping to the right after being blocked. */
   private readonly dodge: Int32Array;
+  /** How often in a row a unit has had to sidestep: at 2 or more it routes round units standing in its way. */
+  private readonly jam: Uint8Array;
+  /** 1 for units that stood still at their last update (parked, or in a firing line). */
+  private readonly standing: Uint8Array;
+  /** Which way round a firing line a unit is going to reach its target: 1 right, 2 left, 0 straight. */
+  private readonly flank: Uint8Array;
+  /** Tiles where units stand still, refreshed every parkedTicks, and the same as a map. */
+  private parked: readonly number[] = NONE_PARKED;
+  private readonly parkedMap: Uint8Array;
   /** The moving group each unit belongs to (index into moveGroups), or -1. */
   private readonly groupOf: Int32Array;
   /** Each unit's place in its group's formation, relative to the group's leader point. */
@@ -348,6 +369,10 @@ export class World {
     this.seenY = new Int32Array(n);
     this.blocked = new Int32Array(n);
     this.dodge = new Int32Array(n);
+    this.jam = new Uint8Array(n);
+    this.standing = new Uint8Array(n);
+    this.flank = new Uint8Array(n);
+    this.parkedMap = new Uint8Array(config.map.tiles * config.map.tiles);
     this.groupOf = new Int32Array(n).fill(-1);
     this.offX = new Int32Array(n);
     this.offY = new Int32Array(n);
@@ -411,6 +436,7 @@ export class World {
     if (this.base) this.base.update();
     else this.updateRespawns();
     this.grid.rebuild(this.x, this.y, this.alive, this.count);
+    if (this.mode !== 'stress' && this.tick % this.config.orders.parkedTicks === 0) this.findParked();
     if (this.base) {
       this.updateCombatMatch();
       this.updateMovement();
@@ -508,7 +534,7 @@ export class World {
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
       if (this.squadOf[i]! < 0) {
-        if (this.utype[i] !== 0) continue; // builders and harvesters carry no gun
+        if (this.utype[i] !== 0) continue; // harvesters carry no gun
         this.combatPlayer(i);
         continue;
       }
@@ -713,7 +739,7 @@ export class World {
     const o = this.order[i]!;
     let tgt = this.target[i]!;
     let ground = false;
-    if (o === ORDER_FORCE_MOVE || o === ORDER_BUILD || o === ORDER_HARVEST) {
+    if (o === ORDER_FORCE_MOVE || o === ORDER_HARVEST) {
       tgt = -1;
     } else if (o === ORDER_ATTACK) {
       const t = this.orderTarget[i]!;
@@ -725,7 +751,10 @@ export class World {
       }
     } else if (o === ORDER_FORCE_FIRE) {
       tgt = -1;
-      ground = true;
+      // Told to fire at a unit or a building: stop once it is gone.
+      const t = this.orderTarget[i]!;
+      if (t >= 0 && !(t < this.count ? this.alive[t] : this.base!.standing(t - this.count))) this.resetOrder(i);
+      else ground = true;
     } else {
       // Fire back: an idle unit hit by an enemy it can't reach guards its spot, which lets it chase.
       const by = this.hitBy[i]!;
@@ -736,7 +765,13 @@ export class World {
       this.hitBy[i] = -1;
       // Fire at what comes near. Guards chase enemy units further, but only around the spot they guard.
       const guard = this.order[i] === ORDER_GUARD;
-      const radius = guard ? Math.max(this.config.orders.guardRadius, w.range) : w.range;
+      // On an attack move, units look further than they can fire and close in, so the rows behind join the fight.
+      const hunting = o === ORDER_ATTACK_MOVE;
+      const radius = guard
+        ? Math.max(this.config.orders.guardRadius, w.range)
+        : hunting
+          ? Math.max(COMBAT.engageRadius, w.range)
+          : w.range;
       if (guard && this.anchorUnit[i]! >= 0 && this.alive[this.anchorUnit[i]!]) {
         this.anchorX[i] = this.x[this.anchorUnit[i]!]!;
         this.anchorY[i] = this.y[this.anchorUnit[i]!]!;
@@ -746,17 +781,23 @@ export class World {
       if (tgt >= 0) {
         const keep =
           this.validTarget(i, tgt, w) &&
-          (tgt < this.count ? this.targetDistance(cx, cy, tgt) <= radius : this.targetDistance(xi, yi, tgt) <= w.range);
+          (tgt < this.count || hunting ? this.targetDistance(cx, cy, tgt) <= radius : this.targetDistance(xi, yi, tgt) <= w.range);
         if (!keep) tgt = -1;
       }
-      if (tgt < 0 && (i + this.tick) % COMBAT.targetScanTicks === 0) {
-        tgt = this.nearestEnemyAt(this.team[i]!, cx, cy, radius, w);
-        if (tgt < 0 && World.hitPercent(w, ARMOR_STRUCTURE) > 0) {
-          // No unit to fire at: buildings in range. On an attack move (or with charges), any
-          // building; otherwise only defenses, which would fire back.
-          const any = o === ORDER_ATTACK_MOVE || w.buildingsOnly === 1;
-          const id = this.base!.buildingInRange(this.team[i]!, xi, yi, w.range, any);
-          if (id >= 0) tgt = this.count + id;
+      if ((i + this.tick) % COMBAT.targetScanTicks === 0) {
+        // Still closing in: something nearer may have come into range.
+        const closing = tgt >= 0 && (hunting || guard) && this.targetDistance(xi, yi, tgt) > w.range;
+        if (tgt < 0 || closing) {
+          const found = this.findTarget(i, w, cx, cy, radius, hunting);
+          if (found >= 0) tgt = found;
+        }
+        // An idle unit joins in when a friend close by is fighting.
+        if (tgt < 0 && this.order[i] === ORDER_IDLE) {
+          const t = this.friendsTarget(i, w);
+          if (t >= 0) {
+            this.guardSpot(i, xi, yi);
+            tgt = t;
+          }
         }
       }
     }
@@ -767,8 +808,7 @@ export class World {
     let ex = 0;
     let ey = 0;
     if (ground) {
-      ex = this.fireX[i]!;
-      ey = this.fireY[i]!;
+      [ex, ey] = this.fireSpot(i);
       inRange = F.distance(xi, yi, ex, ey) <= w.range;
       ax = A.atan2(ey - yi, ex - xi);
     } else if (tgt >= 0) {
@@ -790,6 +830,66 @@ export class World {
         this.reload[i] = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
       }
     }
+  }
+
+  /** What unit i should fire at: what it can hit from here first, then (within `radius` of (cx, cy)) what it can reach. */
+  private findTarget(i: number, w: Weapon, cx: Fixed, cy: Fixed, radius: number, hunting: boolean): number {
+    const team = this.team[i]!;
+    const xi = this.x[i]!;
+    const yi = this.y[i]!;
+    const near = this.nearestEnemyAt(team, xi, yi, w.range, w);
+    if (near >= 0 && this.targetDistance(cx, cy, near) <= radius) return near;
+    const breaks = World.hitPercent(w, ARMOR_STRUCTURE) > 0;
+    if (breaks) {
+      // No unit to fire at: buildings in range. On an attack move (or with charges), any
+      // building; otherwise only defenses, which would fire back.
+      const id = this.base!.buildingInRange(team, xi, yi, w.range, hunting || w.buildingsOnly === 1);
+      if (id >= 0) return this.count + id;
+    }
+    if (radius <= w.range) return -1;
+    const far = this.nearestEnemyAt(team, cx, cy, radius, w);
+    if (far >= 0) return far;
+    if (breaks && hunting) {
+      const id = this.base!.buildingInRange(team, xi, yi, radius, true);
+      if (id >= 0 && !this.base!.isWall(id)) return this.count + id;
+    }
+    return -1;
+  }
+
+  /** The enemy unit a friend close to unit i is fighting, when unit i could go and fight it too; or -1. */
+  private friendsTarget(i: number, w: Weapon): number {
+    const xi = this.x[i]!;
+    const yi = this.y[i]!;
+    const { start, items, side } = this.grid;
+    const reach = Math.ceil(COMBAT.helpRadius / (this.grid.bucketTiles * F.ONE));
+    const bx = this.grid.bucketCoord(xi);
+    const by = this.grid.bucketCoord(yi);
+    let best = -1;
+    let bestD = 0;
+    for (let gy = Math.max(0, by - reach); gy <= Math.min(side - 1, by + reach); gy++) {
+      for (let gx = Math.max(0, bx - reach); gx <= Math.min(side - 1, bx + reach); gx++) {
+        const b = gy * side + gx;
+        for (let k = start[b]!; k < start[b + 1]!; k++) {
+          const j = items[k]!;
+          if (j === i || !this.alive[j] || this.team[j] !== this.team[i]) continue;
+          const t = this.target[j]!;
+          if (t < 0 || t >= this.count || !this.canHitUnit(t, this.team[i]!, w)) continue;
+          if (F.distance(xi, yi, this.x[j]!, this.y[j]!) > COMBAT.helpRadius) continue;
+          const d = F.distance(xi, yi, this.x[t]!, this.y[t]!);
+          if (d > this.config.orders.guardRadius || (best >= 0 && (d > bestD || (d === bestD && t >= best)))) continue;
+          best = t;
+          bestD = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Where a force-firing unit aims: the spot, or the nearest point of the building it was told to fire at. */
+  private fireSpot(i: number): [Fixed, Fixed] {
+    const t = this.orderTarget[i]!;
+    if (this.base && t >= this.count && this.base.standing(t - this.count)) return this.aimPoint(i, t);
+    return [this.fireX[i]!, this.fireY[i]!];
   }
 
   /**
@@ -912,8 +1012,7 @@ export class World {
   /** Sends units on an attack move to a spot (the computer's side). Not a player command, so not logged. */
   attackMove(units: number[], x: Fixed, y: Fixed): void {
     if (units.length === 0) return;
-    const c = this.snapToReachable(this.clampCoord(x), this.clampCoord(y));
-    if (c) this.startGroup([...units].sort((a, b) => a - b), c, MOVE_ATTACK, 0, 0);
+    this.startGroup([...units].sort((a, b) => a - b), [this.clampCoord(x), this.clampCoord(y)], MOVE_ATTACK, 0, 0);
   }
 
   /** Unit u guards the spot (x, y). */
@@ -945,6 +1044,7 @@ export class World {
       const squad = this.squads[this.squadOf[i]!];
       if (!squad) {
         speed = this.steerPlayer(i);
+        this.standing[i] = speed === 0 ? 1 : 0;
       } else if (squad.field) {
         const gx = (squad.goal % size) * F.ONE + half;
         const gy = Math.floor(squad.goal / size) * F.ONE + half;
@@ -1093,7 +1193,7 @@ export class World {
       if (this.base && this.team[u] !== PLAYER_TEAM) continue;
       units.push(u);
     }
-    if (cmd.kind >= CMD_BUILD && cmd.kind <= CMD_BUILD_WALL) {
+    if (cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) {
       units.sort((a, b) => a - b);
       this.base?.command(cmd, units);
       return;
@@ -1179,11 +1279,13 @@ export class World {
       case CMD_FORCE_FIRE: {
         const fx = this.clampCoord(cmd.x ?? 0);
         const fy = this.clampCoord(cmd.y ?? 0);
+        const at = this.base ? this.whatStandsAt(fx, fy) : -1;
         for (const u of units) {
           this.resetOrder(u);
           this.order[u] = ORDER_FORCE_FIRE;
           this.fireX[u] = fx;
           this.fireY[u] = fy;
+          this.orderTarget[u] = at;
         }
         break;
       }
@@ -1192,8 +1294,7 @@ export class World {
         const raw = cmd.kind === CMD_MOVE ? [cmd.x ?? 0, cmd.y ?? 0] : (cmd.points ?? []);
         const spots: number[] = [];
         for (let k = 0; k + 1 < raw.length && spots.length < 64; k += 2) {
-          const c = this.snapToReachable(this.clampCoord(raw[k]!), this.clampCoord(raw[k + 1]!));
-          if (c) spots.push(c[0], c[1]);
+          spots.push(this.clampCoord(raw[k]!), this.clampCoord(raw[k + 1]!));
         }
         if (spots.length === 0) return;
         const mode = cmd.mode === MOVE_ATTACK || cmd.mode === MOVE_FORCE ? cmd.mode : 0;
@@ -1230,6 +1331,9 @@ export class World {
       this.seenY[i] = cy;
       this.blocked[i] = 0;
       this.dodge[i] = 0;
+      this.jam[i] = 0;
+      this.standing[i] = 0;
+      this.flank[i] = 0;
       this.resetOrder(i);
       this.base?.resetUnit(i);
       return i;
@@ -1239,8 +1343,7 @@ export class World {
 
   /** Sends one unit to a spot (a new unit heading for its rally point). Not a player command, so not logged. */
   moveUnit(u: number, x: Fixed, y: Fixed): void {
-    const c = this.snapToReachable(this.clampCoord(x), this.clampCoord(y));
-    if (c) this.startGroup([u], c, MOVE_NORMAL, 0, 0);
+    this.startGroup([u], [this.clampCoord(x), this.clampCoord(y)], MOVE_NORMAL, 0, 0);
   }
 
   // ---- saving ------------------------------------------------------------------
@@ -1256,9 +1359,9 @@ export class World {
       tick: this.tick,
       checksum: this.checksum(),
       world: pack(this, WORLD_SKIP),
-      map: pack(this.map, new Set(['size'])),
+      map: pack(this.map, new Set(['size'])), // steps and areas are worked out again on loading
       rng: this.rng.seed,
-      routes: this.fields.saveEntries(),
+      routes: this.fields.saveEntries(this.parked),
       routeBuilds: this.fields.builds,
       squads: this.squads.map((s) => ({
         team: s.team,
@@ -1267,7 +1370,7 @@ export class World {
         pendingGoal: s.pendingGoal,
         retargetAt: s.retargetAt,
       })),
-      moveGroups: this.moveGroups.map((g) => (g ? { ...g, members: [...g.members], stops: [...g.stops] } : null)),
+      moveGroups: this.moveGroups.map((g) => (g ? { ...g, members: [...g.members], want: [...g.want], stops: [...g.stops] } : null)),
       commandEvents: [...this.commandEvents],
       base: this.base ? this.base.saveState() : null,
       setup: { ...this.setup, armies: [[...this.setup.armies[0]], [...this.setup.armies[1]]] },
@@ -1287,24 +1390,126 @@ export class World {
   private loadState(save: WorldSave): void {
     unpack(this, save.world);
     unpack(this.map, save.map);
+    this.map.relabel();
     this.rng.restore(save.rng);
     // Routes are rebuilt from the map as it was saved, with the same use history.
-    this.fields.restoreEntries(save.routes, save.routeBuilds);
+    this.parked = this.fields.restoreEntries(save.routes, save.routeBuilds);
+    this.markParked();
     this.squads.length = 0;
     for (const s of save.squads) {
       const field = s.field < 0 ? null : (this.fields.get(s.field, -1) ?? this.fields.buildLoose(s.field));
       this.squads.push({ team: s.team, goal: s.goal, field, pendingGoal: s.pendingGoal, retargetAt: s.retargetAt });
     }
     this.moveGroups.length = 0;
-    for (const g of save.moveGroups) this.moveGroups.push(g ? { ...g, members: [...g.members], stops: [...g.stops] } : null);
+    for (const g of save.moveGroups) this.moveGroups.push(g ? { ...g, members: [...g.members], want: [...g.want], stops: [...g.stops] } : null);
     this.commandEvents = [...save.commandEvents];
     if (this.base && save.base) this.base.loadState(save.base);
     this.eventCount = 0;
   }
 
-  /** Forgets every route: buildings went up or came down. */
-  resetRoutes(): void {
+  /**
+   * Buildings went up or came down: every route is planned again, units standing
+   * where a building rose step out, and groups whose way or destination changed
+   * head for the nearest ground they can still reach.
+   */
+  mapChanged(): void {
     this.fields.reset();
+    for (let i = 0; i < this.count; i++) if (this.alive[i]) this.stepOut(i);
+    for (let g = 0, n = this.moveGroups.length; g < n; g++) this.replan(g);
+  }
+
+  /** Moves a unit that a building rose on, or that no longer fits where it stands, to the nearest ground that fits it. */
+  private stepOut(i: number): void {
+    const cls = this.classOf(i);
+    if (this.map.region[cls]![this.map.cellAt(this.x[i]!, this.y[i]!)]! >= 0) return;
+    let c = this.map.nearestIn(cls, this.map.mainRegion[cls]!, this.x[i]!, this.y[i]!, 4);
+    if (c < 0) c = this.map.nearestIn(cls, -1, this.x[i]!, this.y[i]!);
+    if (c < 0) return;
+    const [x, y] = this.centreOf(c);
+    this.resolveRocks(x, y, this.radius[i]!);
+    this.x[i] = this.outX;
+    this.y[i] = this.outY;
+  }
+
+  /** Starts group g again from where it stands if the map changed under its route. */
+  private replan(g: number): void {
+    const grp = this.moveGroups[g];
+    if (!grp) return;
+    const members = grp.members.filter((u) => this.alive[u] && this.groupOf[u] === g);
+    if (members.length === 0) return;
+    const lead = this.map.cellAt(grp.ax, grp.ay);
+    const area = this.map.region[grp.cls]![lead]!;
+    let same = area >= 0 && members.every((u) => this.areaOf(u) === this.map.region[this.classOf(u)]![lead]);
+    if (same) {
+      const stops = this.stopsFor(grp.want, grp.cls, area);
+      same = stops.every((v, k) => v === grp.stops[k]);
+    }
+    if (same) return;
+    const at = grp.index * 2;
+    const want = grp.loop ? [...grp.want.slice(at), ...grp.want.slice(0, at)] : grp.want.slice(at);
+    const o = this.order[members[0]!]!;
+    const mode = o === ORDER_ATTACK_MOVE ? MOVE_ATTACK : o === ORDER_FORCE_MOVE ? MOVE_FORCE : MOVE_NORMAL;
+    this.startGroup(members, want, mode, grp.loop, this.thenGuard[members[0]!]!);
+  }
+
+  /** Size class of unit i for routes: whether it needs a gap of two tiles. */
+  private classOf(i: number): number {
+    return this.radius[i]! > F.HALF ? WIDE : SMALL;
+  }
+
+  /** The connected area unit i stands in (or the nearest one), or -1. */
+  areaOf(i: number): number {
+    const cls = this.classOf(i);
+    const c = this.map.nearestIn(cls, -1, this.x[i]!, this.y[i]!);
+    return c < 0 ? -1 : this.map.region[cls]![c]!;
+  }
+
+  private centreOf(c: number): [Fixed, Fixed] {
+    const cx = c % this.map.size;
+    return [F.fromInt(cx) + F.HALF, F.fromInt((c - cx) / this.map.size) + F.HALF];
+  }
+
+  /** The unit or building at a spot, as a target number, or -1. */
+  private whatStandsAt(x: Fixed, y: Fixed): number {
+    const id = this.map.building[this.map.cellAt(x, y)]!;
+    if (id >= 0) return this.count + id;
+    let best = -1;
+    let bestD = COMBAT.hitRadius + 1;
+    for (let j = 0; j < this.count; j++) {
+      if (!this.alive[j]) continue;
+      const d = F.distance(x, y, this.x[j]!, this.y[j]!);
+      if (d < bestD) {
+        best = j;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /** Notes the tiles where units stand still, so routes can lead round a crowd that blocks the way. */
+  private findParked(): void {
+    const seen = new Set<number>();
+    for (let i = 0; i < this.count; i++) {
+      if (!this.alive[i] || !this.standing[i]) continue;
+      const half = this.radius[i]! >> 1;
+      const c0 = this.map.cellAt(this.x[i]! - half, this.y[i]! - half);
+      const c1 = this.map.cellAt(this.x[i]! + half, this.y[i]! + half);
+      const size = this.map.size;
+      for (let c = c0; c <= c1; c += size) for (let k = c; k % size <= c1 % size; k++) {
+        seen.add(k);
+        if (k % size === size - 1) break;
+      }
+    }
+    const now = [...seen].sort((a, b) => a - b);
+    // The same tiles as before: keep the list, so routes built with it stay good.
+    if (now.length === this.parked.length && now.every((c, k) => c === this.parked[k])) return;
+    this.parked = now.length === 0 ? NONE_PARKED : now;
+    this.markParked();
+  }
+
+  private markParked(): void {
+    this.parkedMap.fill(0);
+    for (const c of this.parked) this.parkedMap[c] = 1;
   }
 
   /** Sub-tiles per update for unit i. */
@@ -1336,12 +1541,69 @@ export class World {
    * crosses itself. Places follow how the units already stand, so nobody has to
    * cut across the group to reach theirs.
    */
-  private startGroup(units: number[], stops: number[], mode: number, loop: number, thenGuard: number): void {
+  private startGroup(units: number[], want: number[], mode: number, loop: number, thenGuard: number): void {
+    // Units walled off from each other can't share a route: one group for each area they stand in.
+    const parts = new Map<number, number[]>();
+    const add = (key: number, u: number): void => {
+      const list = parts.get(key);
+      if (list) list.push(u);
+      else parts.set(key, [u]);
+    };
+    for (const u of units) if (this.classOf(u) === WIDE) add(this.areaOf(u), u);
+    const wide = [...parts.entries()];
+    const cells = this.map.size * this.map.size;
+    for (const u of units) {
+      if (this.classOf(u) === WIDE) continue;
+      const area = this.areaOf(u);
+      if (area < 0) continue;
+      // Soldiers join the largest group of vehicles on the same ground.
+      let host = -1;
+      let most = 0;
+      for (const [a, list] of wide) {
+        if (a < 0 || this.map.region[SMALL][a] !== area) continue;
+        const tanks = list.reduce((k, v) => k + (this.classOf(v) === WIDE ? 1 : 0), 0);
+        if (tanks > most) {
+          most = tanks;
+          host = a;
+        }
+      }
+      add(host >= 0 ? host : cells + area, u);
+    }
+    for (const [key, list] of parts) {
+      const cls = key >= cells || key < 0 ? this.classOf(list[0]!) : WIDE;
+      const area = key >= cells ? key - cells : key;
+      if (area < 0) continue;
+      this.startPart(list.sort((a, b) => a - b), want, mode, loop, thenGuard, cls, area);
+    }
+  }
+
+  /** Ordered stops moved to the nearest ground in an area, a unit's width from rock. */
+  private stopsFor(want: readonly number[], cls: number, area: number): number[] {
+    const stops: number[] = [];
+    for (let k = 0; k + 1 < want.length; k += 2) stops.push(...this.spotIn(cls, area, want[k]!, want[k + 1]!));
+    return stops;
+  }
+
+  /** (x, y) if it is in the area, else the middle of the area's nearest tile; a unit's width from rock. */
+  private spotIn(cls: number, area: number, x: Fixed, y: Fixed): [Fixed, Fixed] {
+    const c = this.map.nearestIn(cls, area, x, y);
+    if (c !== this.map.cellAt(x, y)) [x, y] = this.centreOf(c);
+    return this.roomy(x, y, cls);
+  }
+
+  private startPart(
+    units: number[],
+    want: readonly number[],
+    mode: number,
+    loop: number,
+    thenGuard: number,
+    cls: number,
+    area: number,
+  ): void {
     const n = units.length;
     const gap = this.config.orders.formationSpacing;
-    // Stops keep a tank's width from rock, the same as the leader point, so it can reach them.
-    stops = [...stops];
-    for (let k = 0; k + 1 < stops.length; k += 2) [stops[k], stops[k + 1]] = this.roomy(stops[k]!, stops[k + 1]!);
+    // Stops keep a unit's width from rock, the same as the leader point, so it can reach them.
+    const stops = this.stopsFor(want, cls, area);
     let cols = 1;
     while (cols * cols < n) cols++;
     // Rows from the front (top of the map) back, then left to right in each row.
@@ -1362,14 +1624,13 @@ export class World {
       cx += this.x[u]!;
       cy += this.y[u]!;
     }
-    const start = this.snapToReachable(this.clampCoord(Math.trunc(cx / n)), this.clampCoord(Math.trunc(cy / n))) ?? [
-      stops[0]!,
-      stops[1]!,
-    ];
+    const start = this.spotIn(cls, area, this.clampCoord(Math.trunc(cx / n)), this.clampCoord(Math.trunc(cy / n)));
     let g = this.moveGroups.indexOf(null);
     if (g < 0) g = this.moveGroups.length;
     this.moveGroups[g] = {
       members: [...units],
+      cls,
+      want: [...want],
       stops,
       index: 0,
       loop,
@@ -1444,8 +1705,8 @@ export class World {
       }
       let tx = sx;
       let ty = sy;
-      if (!this.clearLine(grp.ax, grp.ay, sx, sy)) {
-        const field = this.fieldFor(this.map.cellAt(sx, sy));
+      if (!this.clearLine(grp.ax, grp.ay, sx, sy, grp.cls)) {
+        const field = this.fieldFor(this.map.cellAt(sx, sy), grp.cls);
         if (!field) continue; // wait a moment for the route
         const cell = this.map.cellAt(grp.ax, grp.ay);
         const dir = field.dir[cell]!;
@@ -1463,7 +1724,7 @@ export class World {
       if (len > 0) {
         const step = Math.min(speed, len);
         // The leader point keeps a tank's width from rock, so places beside it fit tanks.
-        [grp.ax, grp.ay] = this.roomy(grp.ax + Math.trunc((dx * step) / len), grp.ay + Math.trunc((dy * step) / len));
+        [grp.ax, grp.ay] = this.roomy(grp.ax + Math.trunc((dx * step) / len), grp.ay + Math.trunc((dy * step) / len), grp.cls);
       }
       grp.speed = speed;
     }
@@ -1480,18 +1741,22 @@ export class World {
     const oy = this.offY[u]!;
     const len = Math.abs(ox) + Math.abs(oy);
     const steps = Math.max(1, Math.ceil(len / F.HALF));
+    const cls = this.classOf(u);
+    const region = this.map.region[cls]!;
+    const area = region[this.map.cellAt(grp.ax, grp.ay)]!;
     for (let k = steps; k > 0; k--) {
       const x = this.clampCoord(grp.ax + Math.trunc((ox * k) / steps));
       const y = this.clampCoord(grp.ay + Math.trunc((oy * k) / steps));
-      if (this.map.reachable[this.map.cellAt(x, y)]) return this.roomy(x, y);
+      if (region[this.map.cellAt(x, y)] === area) return this.roomy(x, y, cls);
     }
     return [grp.ax, grp.ay];
   }
 
-  /** The spot moved away from rock faces so a tank fits there (unchanged if that lands in rock). */
-  private roomy(x: Fixed, y: Fixed): [Fixed, Fixed] {
-    this.resolveRocks(x, y, this.config.tank.radius + (F.ONE >> 3));
-    return this.map.reachable[this.map.cellAt(this.outX, this.outY)] ? [this.outX, this.outY] : [x, y];
+  /** The spot moved away from rock faces so a unit of size class `cls` fits there (unchanged if that leaves its area). */
+  private roomy(x: Fixed, y: Fixed, cls: number): [Fixed, Fixed] {
+    this.resolveRocks(x, y, (cls === WIDE ? this.config.tank.radius : this.config.orders.soldierRadius) + (F.ONE >> 3));
+    const region = this.map.region[cls]!;
+    return region[this.map.cellAt(this.outX, this.outY)] === region[this.map.cellAt(x, y)] ? [this.outX, this.outY] : [x, y];
   }
 
   /** Drives a group member toward its place; returns its speed. */
@@ -1519,6 +1784,8 @@ export class World {
         this.stuck[i] = 0;
       }
       this.lastDist[i] = d;
+    } else if (grp.speed === 0 && d <= orders.arriveRadius) {
+      return 0; // in its place while the group waits
     }
     // Straight to its place when no rock is in the way; otherwise along the group's
     // route, or, once the group has stopped, along a route to its own place.
@@ -1596,11 +1863,20 @@ export class World {
     return null;
   }
 
-  private fieldFor(cell: number): FlowField | undefined {
-    let field = this.fields.get(cell, this.tick);
+  private fieldFor(cell: number, cls: number): FlowField | undefined {
+    let field = this.fields.get(cell, this.tick, cls);
     if (!field && this.buildBudget > 0) {
       this.buildBudget--;
-      field = this.fields.build(cell, this.tick);
+      field = this.fields.build(cell, this.tick, cls, this.parked);
+    } else if (
+      field &&
+      this.buildBudget > 1 &&
+      field.parked !== this.parked &&
+      this.tick - field.builtAt >= this.config.orders.rerouteTicks
+    ) {
+      // Units have parked elsewhere since: look for a better way.
+      this.buildBudget--;
+      field = this.fields.rebuild(cell, this.tick, cls, this.parked);
     }
     return field;
   }
@@ -1730,7 +2006,7 @@ export class World {
       case ORDER_MOVE:
       case ORDER_ATTACK_MOVE:
       case ORDER_FORCE_MOVE: {
-        if (o === ORDER_ATTACK_MOVE && this.target[i]! >= 0) return 0; // stop and fight
+        if (o === ORDER_ATTACK_MOVE && this.target[i]! >= 0) return this.closeIn(i, this.target[i]!, near); // fight
         const grp = this.groupOf[i]! >= 0 ? this.moveGroups[this.groupOf[i]!] : null;
         if (grp) return this.steerMember(i, grp);
         const d = F.distance(x, y, this.destX[i]!, this.destY[i]!);
@@ -1755,82 +2031,142 @@ export class World {
       case ORDER_GUARD: {
         const tgt = this.target[i]!;
         if (tgt >= this.count) return 0; // firing at a building in range
-        if (tgt >= 0) {
-          if (F.distance(x, y, this.x[tgt]!, this.y[tgt]!) <= near) return 0;
-          return this.driveToward(i, this.x[tgt]!, this.y[tgt]!, -1);
-        }
+        if (tgt >= 0) return this.closeIn(i, tgt, near);
         const back = this.anchorUnit[i]! >= 0 ? orders.guardReturnRadius * 2 : orders.guardReturnRadius;
         if (F.distance(x, y, this.anchorX[i]!, this.anchorY[i]!) <= back) return 0;
-        return this.driveToward(i, this.anchorX[i]!, this.anchorY[i]!, -1);
+        return this.driveToward(i, this.anchorX[i]!, this.anchorY[i]!, this.map.cellAt(this.anchorX[i]!, this.anchorY[i]!), true);
       }
       case ORDER_ATTACK: {
         const t = this.orderTarget[i]!;
-        if (t >= this.count && this.base) {
-          const id = t - this.count;
-          const [px, py] = this.base.nearestPoint(id, x, y);
-          if (F.distance(x, y, px, py) <= near) return 0;
-          const [bx, by, cell] = this.base.besideCell(id, x, y);
-          return this.driveToward(i, bx, by, cell);
-        }
-        if (t < 0 || !this.alive[t]) return 0;
-        if (F.distance(x, y, this.x[t]!, this.y[t]!) <= near) return 0;
-        return this.driveToward(i, this.x[t]!, this.y[t]!, this.map.cellAt(this.x[t]!, this.y[t]!));
+        if (t < 0 || (t < this.count && !this.alive[t])) return 0;
+        return this.closeIn(i, t, near);
       }
-      case ORDER_BUILD:
-        return this.base ? this.base.steerBuilder(i) : 0;
       case ORDER_HARVEST:
         return this.base ? this.base.steerHarvester(i) : 0;
-      case ORDER_FORCE_FIRE:
-        if (F.distance(x, y, this.fireX[i]!, this.fireY[i]!) <= near) return 0;
-        return this.driveToward(i, this.fireX[i]!, this.fireY[i]!, this.map.cellAt(this.fireX[i]!, this.fireY[i]!));
+      case ORDER_FORCE_FIRE: {
+        const [fx, fy] = this.fireSpot(i);
+        if (F.distance(x, y, fx, fy) <= near) return 0;
+        return this.driveToward(i, fx, fy, this.map.cellAt(fx, fy));
+      }
       default:
         return 0;
     }
   }
 
+  /** Drives unit i to within `near` of target t, going round friends who already stand and fire. */
+  private closeIn(i: number, t: number, near: number): number {
+    const x = this.x[i]!;
+    const y = this.y[i]!;
+    if (this.targetDistance(x, y, t) <= near) {
+      this.flank[i] = 0;
+      return 0;
+    }
+    if (t >= this.count) {
+      const [bx, by, cell] = this.base!.besideCell(t - this.count, x, y, this.classOf(i), this.areaOf(i));
+      return this.driveToward(i, bx, by, cell, true, true);
+    }
+    return this.driveToward(i, this.x[t]!, this.y[t]!, this.map.cellAt(this.x[t]!, this.y[t]!), true, true);
+  }
+
+  /** Turns `want` along a firing line when a friend stands and fires right ahead of unit i. */
+  private goRound(i: number, want: number): number {
+    const xi = this.x[i]!;
+    const yi = this.y[i]!;
+    const { start, items, side } = this.grid;
+    const bx = this.grid.bucketCoord(xi);
+    const by = this.grid.bucketCoord(yi);
+    let turn = 0;
+    let bestD = 0;
+    for (let gy = Math.max(0, by - 1); gy <= Math.min(side - 1, by + 1); gy++) {
+      for (let gx = Math.max(0, bx - 1); gx <= Math.min(side - 1, bx + 1); gx++) {
+        const b = gy * side + gx;
+        for (let k = start[b]!; k < start[b + 1]!; k++) {
+          const j = items[k]!;
+          if (j === i || !this.alive[j] || !this.standing[j] || this.team[j] !== this.team[i]) continue;
+          const dx = this.x[j]! - xi;
+          const dy = this.y[j]! - yi;
+          const d = F.distance(0, 0, dx, dy);
+          if (d > this.radius[i]! + this.radius[j]! + F.HALF || (turn !== 0 && d >= bestD)) continue;
+          const off = A.diff(want, A.atan2(dy, dx));
+          if (off > 640 || off < -640) continue;
+          // The friend is to the right of the way: go left, and the other way round.
+          turn = off > 0 || (off === 0 && i & 1) ? 2 : 1;
+          bestD = d;
+        }
+      }
+    }
+    if (turn === 0) {
+      if ((this.tick + i) % 16 === 0) this.flank[i] = 0;
+      return want;
+    }
+    // Keep going round the same way once started.
+    if (this.flank[i] === 0) this.flank[i] = turn;
+    return A.wrap(this.flank[i] === 1 ? want + A.TURN / 4 : want - A.TURN / 4);
+  }
+
   /**
    * Turns the hull toward (px, py) and returns the speed. Far away, the route
-   * follows the flow field for `goalCell` (-1 for none); close by, or while the
-   * field is not built yet within budget, it drives straight.
+   * follows the flow field for `goalCell` (-1 for none); close by it drives
+   * straight. When the goal can't be reached (walled in, or built over), the
+   * unit goes to the nearest spot it can reach. With `flanking`, it goes round
+   * friends in a firing line.
    */
-  driveToward(i: number, px: Fixed, py: Fixed, goalCell: number, straightWhenClear = false): number {
+  driveToward(i: number, px: Fixed, py: Fixed, goalCell: number, straightWhenClear = false, flanking = false): number {
     const tank = this.config.tank;
     const size = this.map.size;
     const x = this.x[i]!;
     const y = this.y[i]!;
+    const cls = this.classOf(i);
+    const jammed = this.jam[i]! >= 2;
     let tx = px;
     let ty = py;
-    // Straight at the spot only when it is near and no rock is in the way.
+    // Straight at the spot only when it is near and nothing is in the way.
     const far = F.distance(x, y, px, py) > this.config.orders.directSteerDistance;
-    const clear = goalCell >= 0 ? this.clearLine(x, y, px, py) : true;
+    let clear = goalCell >= 0 ? this.clearLine(x, y, px, py, cls, jammed) : true;
     if (goalCell >= 0 && (!clear || (far && !straightWhenClear))) {
-      let field = this.fieldFor(goalCell);
-      if (!field) return 0; // wait a moment for the route
-      const cell = this.map.cellAt(x, y);
-      let d = field.dir[cell]!;
-      // At the group's spot but with rock between it and its own slot: route to the slot.
-      const slotCell = this.map.cellAt(px, py);
-      // At the group's spot, the group's route has done its job: from here on, drive
-      // straight to the unit's own slot, or route to it if rock is in the way.
-      // (Switching back would make the unit circle the group's spot.)
-      // (Not for group members: their place moves with the group and has its own rule.)
-      if ((d === DIR_GOAL || d === DIR_NONE) && slotCell !== goalCell && !straightWhenClear) {
-        const own = this.goal[i] === goalCell;
-        if (clear) {
-          if (own) this.goal[i] = -1;
-          d = DIR_GOAL;
-        } else {
-          field = this.fieldFor(slotCell);
-          if (!field) return 0;
-          d = field.dir[cell]!;
-          if (own) this.goal[i] = slotCell;
-        }
+      const region = this.map.region[cls]!;
+      const area = this.areaOf(i);
+      let goal = goalCell;
+      if (region[goal] !== area) {
+        goal = this.map.nearestIn(cls, area, px, py);
+        if (goal < 0) return 0;
+        [px, py] = this.centreOf(goal);
+        clear = this.clearLine(x, y, px, py, cls, jammed);
+        if (F.distance(x, y, px, py) <= F.ONE) return 0; // as near as it can get
+        tx = px;
+        ty = py;
       }
-      if (d !== DIR_GOAL && d !== DIR_NONE) {
-        const cx = cell % size;
-        const cy = (cell - cx) / size;
-        tx = (cx + DIR_X[d]!) * F.ONE + F.HALF;
-        ty = (cy + DIR_Y[d]!) * F.ONE + F.HALF;
+      const cell = this.map.cellAt(x, y);
+      if (region[cell] !== area) {
+        // Squeezed out of its area: back to the nearest ground that fits.
+        [tx, ty] = this.centreOf(this.map.nearestIn(cls, area, x, y));
+      } else {
+        let field = this.fieldFor(goal, cls);
+        if (!field) return 0; // wait a moment for the route
+        let d = field.dir[cell]!;
+        // At the group's spot but with rock between it and its own slot: route to the slot.
+        const slotCell = this.map.cellAt(px, py);
+        // At the group's spot, the group's route has done its job: from here on, drive
+        // straight to the unit's own slot, or route to it if rock is in the way.
+        // (Switching back would make the unit circle the group's spot.)
+        // (Not for group members: their place moves with the group and has its own rule.)
+        if (d === DIR_GOAL && slotCell !== goal && !straightWhenClear && region[slotCell] === area) {
+          const own = this.goal[i] === goalCell;
+          if (clear) {
+            if (own) this.goal[i] = -1;
+          } else {
+            field = this.fieldFor(slotCell, cls);
+            if (!field) return 0;
+            d = field.dir[cell]!;
+            if (own) this.goal[i] = slotCell;
+          }
+        }
+        if (d !== DIR_GOAL && d !== DIR_NONE) {
+          const cx = cell % size;
+          const cy = (cell - cx) / size;
+          tx = (cx + DIR_X[d]!) * F.ONE + F.HALF;
+          ty = (cy + DIR_Y[d]!) * F.ONE + F.HALF;
+        }
       }
     }
     // Traffic rule: a unit that has hardly moved for a while sidesteps to its right
@@ -1846,28 +2182,53 @@ export class World {
       if (this.blocked[i]! > orders.blockedTicks) {
         this.blocked[i] = 0;
         this.dodge[i] = orders.dodgeTicks;
+        if (this.jam[i]! < 6) this.jam[i]!++;
       }
     } else {
       this.blocked[i] = 0;
+      if (this.jam[i]! > 0 && (this.tick + i) % 32 === 0) this.jam[i]!--;
     }
     let want = A.atan2(ty - y, tx - x);
-    // Map y points down the screen, so adding to the angle turns right.
-    if (this.dodge[i]! > 0) want = A.wrap(want + orders.dodgeAngle);
+    // Map y points down the screen, so adding to the angle turns right. Still stuck
+    // after a turn to the right, it tries the left.
+    if (this.dodge[i]! > 0) want = A.wrap(want + (this.jam[i]! > 1 && this.jam[i]! % 2 === 0 ? -orders.dodgeAngle : orders.dodgeAngle));
+    else if (flanking) want = this.goRound(i, want);
     this.hull[i] = A.turnToward(this.hull[i]!, want, tank.hullTurnRate);
     const off = A.diff(this.hull[i]!, want);
     const speed = this.speedOf(i);
     return off > 512 || off < -512 ? speed >> 2 : speed;
   }
 
-  /** True when the straight line between two spots crosses no rock (checked every half tile). */
-  private clearLine(x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed): boolean {
+  /**
+   * True when a unit of size class `cls` can drive the straight line between two
+   * spots without touching rock (checked every half tile). With `around`, tiles
+   * where units stand still count as blocked too, except close to either end.
+   */
+  private clearLine(x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed, cls: number, around = false): boolean {
+    const r = cls === WIDE ? this.config.orders.wideClearance : this.config.orders.soldierClearance;
+    const r2 = r * r;
+    const size = this.map.size;
     const dx = x1 - x0;
     const dy = y1 - y0;
     const steps = Math.ceil((Math.abs(dx) + Math.abs(dy)) / F.HALF);
     for (let k = 1; k <= steps; k++) {
       const sx = x0 + Math.trunc((dx * k) / steps);
       const sy = y0 + Math.trunc((dy * k) / steps);
-      if (this.map.blocked[this.map.cellAt(sx, sy)]) return false;
+      if (around && k > 2 && k < steps - 4 && this.parkedMap[this.map.cellAt(sx, sy)]) return false;
+      const tx0 = Math.max(0, (sx - r) >> F.FRACTION_BITS);
+      const tx1 = Math.min(size - 1, (sx + r) >> F.FRACTION_BITS);
+      const ty0 = Math.max(0, (sy - r) >> F.FRACTION_BITS);
+      const ty1 = Math.min(size - 1, (sy + r) >> F.FRACTION_BITS);
+      for (let ty = ty0; ty <= ty1; ty++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          if (!this.map.blocked[ty * size + tx]) continue;
+          const left = tx << F.FRACTION_BITS;
+          const top = ty << F.FRACTION_BITS;
+          const ox = sx < left ? left - sx : sx > left + F.ONE ? sx - left - F.ONE : 0;
+          const oy = sy < top ? top - sy : sy > top + F.ONE ? sy - top - F.ONE : 0;
+          if (ox * ox + oy * oy < r2) return false;
+        }
+      }
     }
     return true;
   }
@@ -1904,6 +2265,8 @@ export class World {
         (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0) | (this.utype[i]! << FLAG_TYPE_SHIFT);
       out[o + U_HP] = this.hp[i]!;
       out[o + U_ORDER] = this.order[i]!;
+      const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE;
+      out[o + U_AIMS_AT] = this.alive[i] && attacks ? this.orderTarget[i]! : -1;
     }
   }
 
@@ -1968,6 +2331,9 @@ export class World {
         mix(this.slack[i]!);
         mix(this.blocked[i]!);
         mix(this.dodge[i]!);
+        mix(this.jam[i]!);
+        mix(this.standing[i]!);
+        mix(this.flank[i]!);
         mix(this.seenX[i]!);
         mix(this.seenY[i]!);
         mix(this.groupOf[i]!);
@@ -1982,6 +2348,8 @@ export class World {
         }
         mix(grp.members.length);
         for (const u of grp.members) mix(u);
+        mix(grp.cls);
+        for (const v of grp.want) mix(v);
         mix(grp.stops.length);
         for (const v of grp.stops) mix(v);
         mix(grp.index);

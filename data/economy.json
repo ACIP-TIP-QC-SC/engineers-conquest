@@ -16,6 +16,5 @@
   "testTankCost": 600,
   "queueLength": 5,
   "repairBasis": 2000,
-  "nextSiteRadius": 8,
   "wallMaxSegments": 24
 }

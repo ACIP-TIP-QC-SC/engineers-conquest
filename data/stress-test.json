@@ -146,7 +146,9 @@
   },
   "pathfinding": {
     "cacheSize": 32,
-    "buildsPerTick": 2
+    "buildsPerTick": 2,
+    "matchCacheSize": 64,
+    "matchBuildsPerTick": 4
   },
   "orders": {
     "guardRadius": 13312,
@@ -162,6 +164,11 @@
     "dodgeAngle": 1024,
     "groupSpeed": 176,
     "groupLagDistance": 2048,
-    "groupWaitTicks": 45
+    "groupWaitTicks": 45,
+    "soldierRadius": 300,
+    "soldierClearance": 220,
+    "wideClearance": 760,
+    "parkedTicks": 30,
+    "rerouteTicks": 60
   }
 }

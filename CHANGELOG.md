@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.0: fixes from the Phase 3 and 4A1 iPad test
+
+- No more builders, for any faction: a building starts going up the moment you tap
+  Place, several at once, each in the same time as before. Units standing there step
+  aside. The Surveyor and the Fitter are gone; the HQ trains nothing.
+- Repair works by itself: tap a damaged building, then Repair (Stop repair stops it).
+  Same price as before; Civil buildings still mend 50% faster.
+- Losing the HQ loses the match, whatever else still stands.
+- Routes: vehicles no longer pick gaps too narrow for them. When a way or a
+  destination is blocked while units are moving, they take the next shortest way, or
+  go to the nearest spot they can reach. Units told to attack also go round walls.
+  Units stuck behind a standing crowd look for a way round it.
+- Back rows fight: on an attack move, units close in on enemies within 13 tiles and
+  go round friends who are already firing. Idle units join a fight close by.
+- Force fire stops once the unit or building it was aimed at is destroyed.
+- What your selected units were told to attack is marked in red.
+- No selection box while a building or wall is dragged into place.
+- Matches saved by 0.7.0 can't be loaded (the save format changed).
+
 ## 0.7.0: Phase 4 step 4A1, combat core
 
 - Fighting: every unit and defense has a weapon (damage, damage type, range,

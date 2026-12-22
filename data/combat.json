@@ -13,6 +13,8 @@
   "hitRadius": 700,
   "aimTolerance": 64,
   "targetScanTicks": 4,
+  "engageRadius": 13312,
+  "helpRadius": 5120,
   "playerUnitCap": 250,
   "opponent": {
     "firstWaveTicks": 3600,

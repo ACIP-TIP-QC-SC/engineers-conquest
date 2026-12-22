@@ -91,7 +91,7 @@ The approved faction design has 53 buildings and 40 units across four factions. 
 | Factions | Civil, Mechanical, Electrical and Chemical Engineering, never mixed | More engineering disciplines |
 | Units | Infantry, vehicles, mechs and one or two aircraft per faction (Appendix A) | Navy, heroes |
 | Economy | Scrap from salvage fields, harvesters and refineries; Civil Quarry Pits; Mechanical wreck salvage | Capturable neutral buildings |
-| Base | Builders, build radius, power, three tech tiers, each faction's walls and defenses | Linked defenses beyond the Electrical fence |
+| Base | Build radius, power, three tech tiers, each faction's walls and defenses | Linked defenses beyond the Electrical fence |
 | Powers | One Capstone superweapon per faction, Tier 3 (confirmed for Version 1) | Support powers |
 | Controls | Touch gestures, pinch zoom, side buttons, unit groups, 14-button command bar, mouse | Custom button layout, keyboard shortcuts |
 | Combat | Five damage types and five armor classes, crushing, veterancy, fog of war, Pillbox garrisons, transports | Garrisoning any building, disguise, sabotage |
@@ -102,17 +102,17 @@ A new idea goes to the later column by default. It enters Version 1 only if some
 
 ## Game design
 
-Gather Scrap, power a base, build an army, and destroy every enemy building. The rules follow the genre, while names, art, maps and story are our own. The full design, with every building and unit, is in Appendix A. This section is the summary that the code is built around.
+Gather Scrap, power a base, build an army, and destroy the enemy HQ. The rules follow the genre, while names, art, maps and story are our own. The full design, with every building and unit, is in Appendix A. This section is the summary that the code is built around.
 
 ### Shared rules
 
 All four factions share one economy, power grid and set of tech tiers, and each faction bends one rule in its favour. That keeps them easy to balance and easy to learn on a tablet.
 
-- **Start:** 5,000 Scrap, an HQ and one builder. There is no mobile base vehicle.
+- **Start:** 5,000 Scrap and an HQ. There is no mobile base vehicle.
 - **Scrap** is the only currency. Harvesters haul it from salvage fields to a refinery: 500 Scrap a load, about a 40-second round trip.
 - **Power** comes from power plants (+100 each; Electrical +150). Below 100% power, production runs 50% slower, powered defenses fire at half rate and the minimap goes dark. At 0 power, powered defenses shut off.
 - **Build time** is 1 second per 60 Scrap before bonuses.
-- **Builders** place and repair every structure. Each faction has its own.
+- **No builders** (your decision, 2026-12-22): a building starts going up as soon as it is placed, and repairs itself when told to, for every faction. Older text in this plan that mentions builders is replaced by this.
 - **Tech tiers:**
   - Tier 1: HQ, power, refinery, barracks, vehicle factory, minimap tower, basic defenses, walls.
   - Tier 2 (needs the faction's Tier 2 lab): support vehicles, artillery, aircraft, heavy defenses.
@@ -307,7 +307,7 @@ A connected mouse works alongside touch: left button to select and order, right 
 | Keyboard button | Left out | Version 1 only needs typing for save names, where the iPad keyboard opens by itself |
 | Game library button | Main menu button | There is only one game |
 | View size by button only | Button plus two-finger pinch | Pinch is faster; the 10% start threshold keeps it from disturbing two-finger scrolling |
-| Deploy button for the base vehicle | Ability button | We start with an HQ and a builder, and many units have abilities |
+| Deploy button for the base vehicle | Ability button | We start with an HQ, and many units have abilities |
 | Multiplayer with people nearby | Left out | Single-player only, your choice (question 7) |
 | Guide step 1 | Left out | Your choice; the guide starts at its step 2 |
 
@@ -539,7 +539,7 @@ Start a match as each faction, build to Tier 3, let harvesters run, build too fe
 | --- | --- |
 | Weapons and armor | Each unit and defense gets one or two weapons in `data/` (damage, damage type, range, reload, shot speed, splash radius, targets ground and/or air). Damage lands by the damage-and-armor table above, in whole numbers. Shells fly as now; splash hurts enemies only (your own units are safe except from Force fire and Capstones) |
 | Buildings in the fight | Buildings and walls take damage and are destroyed (wrecks block for a moment, then clear). Defenses aim and fire. Below 100% power, powered defenses fire at half rate; at 0 they shut off. Your units fire back at defenses automatically |
-| Winning and losing | Destroy every enemy building except walls to win. A victory or defeat screen shows match time, units lost and built, and buttons for a new match or the main menu. Losing all your buildings loses, even with units left |
+| Winning and losing | Destroy the enemy HQ to win (changed 2026-12-22). A victory or defeat screen shows match time, units lost and built, and buttons for a new match or the main menu. Losing your HQ loses, even with units left |
 | Infantry | Smaller units that stand closer together, five per tile at most. They can't be crushed by other infantry; tanks with the crush rule (Compactor, Colossus Walker) drive over them |
 | Veterancy | Units earn rank from the value of what they destroy: Veteran (+10% damage, +10% HP), Elite (+20%, +20%, slow self-heal). A chevron shows over the health bar |
 | Fog of war | Each side sees only around its own units and buildings. Unseen ground shows as last seen, without enemy units; enemy buildings show as last seen. Minimap towers reveal a wide area. Fog lives in the rules, so the Phase 5 opponent can't cheat. The Battle lab can switch it off |
@@ -557,8 +557,8 @@ Start a match as each faction, build to Tier 3, let harvesters run, build too fe
 
 The four build stages already agreed (A to D), with stage A split in two because it brings in the shared combat systems. Each step is published for a short iPad check before the next starts.
 
-1. **4A1, combat core (Civil and Mechanical, Tier 1):** weapons, damage table, infantry, Hardhat, Demolition Crew, Compactor, Rivetman, Exo Trooper, Strider, Bulwark; barracks train infantry instead of builders (the HQ keeps training builders); defenses fire; buildings are destroyed; victory and defeat; the scripted opponent; the Battle lab; the test tank leaves the build menu.
-2. **4A2, battle systems:** fog of war, veterancy, crushing, the Pillbox garrison, the Ability button with dig in, Demolition charge and Overdrive, Field Maintenance, Fitters repairing vehicles in the field.
+1. **4A1, combat core (Civil and Mechanical, Tier 1):** weapons, damage table, infantry, Hardhat, Demolition Crew, Compactor, Rivetman, Exo Trooper, Strider, Bulwark; barracks train infantry instead of builders (builders were removed in v0.8.0); defenses fire; buildings are destroyed; victory and defeat; the scripted opponent; the Battle lab; the test tank leaves the build menu.
+2. **4A2, battle systems:** fog of war, veterancy, crushing, the Pillbox garrison, the Ability button with dig in, Demolition charge and Overdrive, Field Maintenance, and repairing vehicles in the field (how, without the Fitter, is an open question for you).
 3. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; Maps 2 and 3 with water and bridges, including a crowd test of armies crossing bridges; the main menu picks any faction and map. Stress test rerun with gas and lightning.
 4. **4C, Tier 2 for all four factions:** labs unlock artillery, support vehicles, aircraft and heavy defenses; air movement and Flak; Machine Shop upgrades, Thick Wall, Capacitor Bank, EMP Van, Recovery Rig wreck salvage, Concrete Pumper, Sky Crane (with the prefab Pillbox drop), brace, Crop Duster gas lines, Catalyzed Bruiser.
 5. **4D, Tier 3 and Capstones:** Tunnel Boring Machine, Colossus Walker, Railgun Carriage, Apex Mutant, Catalyst Vats; the four Capstones with a 6-minute charge and a countdown every player sees, and a match setting to switch Capstones off. Final stress test with every effect.
@@ -577,7 +577,7 @@ The four build stages already agreed (A to D), with stage A split in two because
 
 ### Decisions (approved 2026-12-21 with the proposed answers in brackets)
 
-1. **Winning:** destroy every enemy building except walls? (Yes. Units left over don't count, so a match can't drag on hunting one hidden unit.)
+1. **Winning:** destroy the enemy HQ. (Changed by you on 2026-12-22; it was every building except walls.) With allies, in a later version: a player is out when their HQ falls, and the last team standing wins.
 2. **Unit limit:** the match holds 512 units. Split it as 250 per side, builders and harvesters included? (Yes; it keeps a full battle inside the 500 tested in Phase 1.)
 3. **Splash on your own units:** should splash from your own weapons hurt your units? (No, except Force fire and Capstones, so crowded armies stay usable on a small screen.)
 4. **Scripted opponent:** first attack after 4 minutes, then every 3 minutes, each wave larger? (Yes; tune after your first test.)
@@ -595,7 +595,7 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] You: run the 500-tank test (passed 2026-12-21: 60 fps)
 - [x] You: confirm the battle size: 500 tanks (2026-12-21)
 - [x] Claude: publish the fix for the dark strip under the Home indicator (v0.2.1)
-- [ ] You: confirm the dark strip is gone (the panel should show a view height of 820)
+- [x] You: confirm the dark strip is gone (confirmed 2026-12-22, view 1180x820)
 - [x] You: approve Phase 1 (2026-12-21)
 - [x] Claude: plan Phase 2 (camera and controls) for your approval (approved 2026-12-21)
 - [x] Claude: build and publish Phase 2 (v0.3.0); fixes from your iPad tests in v0.3.1 to v0.3.4 (formation moves, deeper top strip, 60-unit selection limit, messages clear the strip)
@@ -604,14 +604,17 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] Claude: plan Phase 3 (base and economy) for your approval (see "Phase 3 plan" above)
 - [x] You: approve the Phase 3 plan (2026-12-21)
 - [x] Claude: build and publish step 3a, the economy core (v0.4.0)
-- [ ] You: check 3a on the iPad (steps in the hand-off)
+- [x] You: check 3a on the iPad (with the full Phase 3 test)
 - [x] Claude: build and publish step 3b: production, rally points, repair, sell, walls, minimap (v0.5.0)
 - [x] Claude: build and publish step 3c: autosave, Continue and the reload check (v0.6.0)
-- [ ] You: run the full Phase 3 test on the iPad (steps in the hand-off), and send feedback
+- [x] You: run the full Phase 3 test on the iPad and send feedback (2026-12-22)
 - [x] Claude: plan Phase 4 (combat) for your approval (see "Phase 4 plan" above)
 - [x] You: approve Phase 4 plan, with the proposed answers (2026-12-21)
 - [x] Claude: build and publish step 4A1, the combat core (v0.7.0)
-- [ ] You: check 4A1 on the iPad (steps in the hand-off)
+- [x] You: check 4A1 on the iPad (2026-12-22, with feedback)
+- [x] Claude: publish the fixes from that feedback (v0.8.0): no builders, losing the HQ loses, routes, back rows, Force fire, red targets, no box while placing
+- [ ] You: check v0.8.0 on the iPad (steps in the hand-off) and approve Phase 3 and 4A1
+- [ ] You: decide who repairs vehicles in the field without the Fitter
 - [ ] Claude: build and publish step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities
 
 ## Appendix A: faction design (approved)
@@ -622,10 +625,10 @@ Approved by the owner on 2026-12-21, including the Civil buff. This is a copy of
 
 All four factions run on the same economy, power grid and tech tiers, and each one bends one rule in its favour. That keeps them easy to balance against each other and easy to learn on a tablet.
 
-- **Scrap** is the only currency. Every faction’s harvester hauls it from salvage fields to a refinery: one load is 500 Scrap, about a 40 s round trip. Players start with 5,000 Scrap, an HQ and one builder.
+- **Scrap** is the only currency. Every faction’s harvester hauls it from salvage fields to a refinery: one load is 500 Scrap, about a 40 s round trip. Players start with 5,000 Scrap, an HQ.
 - **Power** comes from power plants (+100 each; Electrical +150). Most buildings use some. Below 100% power, production runs 50% slower, powered defenses fire at half rate and the minimap goes dark. At 0 power, powered defenses shut off.
 - **Build time** is 1 s per 60 Scrap before bonuses (a 600-Scrap building takes 10 s).
-- **Builders** place and repair every structure, like the prototype’s Surveyor. Each faction has its own.
+- **No builders:** every structure goes up by itself once placed, and mends itself when told to (changed 2026-12-22). The unit entries for builders below are dropped; their special jobs (the Fitter's vehicle repair, the Process Tech's decon shower) need a new home when their step is built.
 - **Tech tiers**:
   - Tier 1: HQ, power, refinery, barracks, vehicle factory, minimap tower, basic defenses, walls.
   - Tier 2 (needs the faction’s Tier 2 lab): support vehicles, artillery, aircraft, heavy defenses.
@@ -663,14 +666,14 @@ Civil Engineering wins by out-building everyone: the richest economy, the toughe
 
 - **Cheap, fast, tough buildings:** structures cost 20% less, build 25% faster and have 30% more HP.
 - **Quarry Pits:** a passive Scrap trickle that no other faction has.
-- **Rapid Formwork:** Surveyors can build defenses and walls anywhere within 12 tiles of any Civil building, not just near the HQ.
+- **Rapid Formwork:** defenses and walls can go up anywhere within 12 tiles of any Civil building, not just near the HQ.
 - **Weakness:** units cost 10% more, and there is no mobile anti-air unit.
 
 **Buildings** (costs include the faction bonus)
 
 | Building | Tier | Scrap | Power | What it does |
 | --- | --- | --- | --- | --- |
-| Site Office | 1 | Start | 0 | HQ. Trains Surveyors; everything else needs it. |
+| Site Office | 1 | Start | 0 | HQ. Everything else needs it. |
 | Generator Yard | 1 | 480 | +100 | Standard power plant. |
 | Batching Plant | 1 | 1,440 | -20 | Refinery; comes with one Dump Hauler. |
 | Quarry Pit | 1 | 800 | -10 | +150 Scrap a minute with no harvesting. Max 3. Pays for itself in about 5 minutes. |
@@ -690,7 +693,7 @@ Civil Engineering wins by out-building everyone: the richest economy, the toughe
 
 | Unit | Tier | Scrap | Armor | Weapon | Role |
 | --- | --- | --- | --- | --- | --- |
-| Surveyor | 1 | 330 | Infantry | None | Builder. Repairs 50% faster than other factions’ builders. |
+| ~~Surveyor~~ | | | | | Dropped with the builders. Civil buildings still mend 50% faster. |
 | Hardhat | 1 | 130 | Infantry | Rifle (Ballistic) | Basic infantry. Can dig in: +50% armor, can’t move. |
 | Demolition Crew | 1 | 440 | Infantry | Charges (Explosive) | Plants a charge on a building that blows 5 s later. Base raider. |
 | Dump Hauler | 1 | 1,550 | Heavy | None | Harvester. Carries 600 Scrap instead of 500. |
@@ -717,7 +720,7 @@ The prototype’s Rivetman and Bulwark move to this faction.
 
 | Building | Tier | Scrap | Power | What it does |
 | --- | --- | --- | --- | --- |
-| Assembly Hall | 1 | Start | 0 | HQ. Trains Fitters. |
+| Assembly Hall | 1 | Start | 0 | HQ. |
 | Combustion Plant | 1 | 600 | +100 | Standard power plant. |
 | Salvage Mill | 1 | 1,800 | -20 | Refinery; comes with one Scrap Crawler. |
 | Fitters’ Barracks | 1 | 400 | -10 | Barracks. |
@@ -735,7 +738,7 @@ The prototype’s Rivetman and Bulwark move to this faction.
 
 | Unit | Tier | Scrap | Armor | Weapon | Role |
 | --- | --- | --- | --- | --- | --- |
-| Fitter | 1 | 300 | Infantry | None | Builder. Can also repair vehicles in the field. |
+| ~~Fitter~~ | | | | | Dropped as a builder. Vehicle repair in the field: open question for 4A2. |
 | Rivetman | 1 | 120 | Infantry | Rivet gun (Ballistic) | Basic infantry, best in groups. |
 | Exo Trooper | 1 | 350 | Infantry | Launcher (Explosive) | Anti-vehicle soldier in a hydraulic exosuit. Takes 25% less Ballistic damage; slow. |
 | Scrap Crawler | 1 | 1,400 | Heavy | None | Harvester on spider legs; crosses rough ground other harvesters can’t. |
@@ -763,7 +766,7 @@ The Arc Tower, Stormcoil Tank and Volt Rifleman fill the tesla tower, tesla tank
 
 | Building | Tier | Scrap | Power | What it does |
 | --- | --- | --- | --- | --- |
-| Main Substation | 1 | Start | 0 | HQ. Trains Lineworkers. |
+| Main Substation | 1 | Start | 0 | HQ. |
 | Turbine Plant | 1 | 600 | +150 | High-output power plant. |
 | Smelter | 1 | 1,800 | -20 | Refinery; comes with one Induction Hauler. |
 | Lineworker Depot | 1 | 400 | -10 | Barracks. |
@@ -781,7 +784,7 @@ The Arc Tower, Stormcoil Tank and Volt Rifleman fill the tesla tower, tesla tank
 
 | Unit | Tier | Scrap | Armor | Weapon | Role |
 | --- | --- | --- | --- | --- | --- |
-| Lineworker | 1 | 300 | Infantry | None | Builder. Immune to Electric damage. |
+| ~~Lineworker~~ | | | | | Dropped with the builders. |
 | Volt Rifleman | 1 | 150 | Infantry | Lightning rifle (Electric) | Basic infantry. Short range; each hit jumps to one more target. |
 | Coilgunner | 1 | 400 | Infantry | Magnetic rifle (Electric) | Long-range anti-vehicle soldier. |
 | Induction Hauler | 1 | 1,400 | Heavy | None | Harvester with a magnetic lifter; unloads twice as fast. |
@@ -806,7 +809,7 @@ Chemical Engineering wins with numbers: cheap, fast-training masked infantry and
 
 | Building | Tier | Scrap | Power | What it does |
 | --- | --- | --- | --- | --- |
-| Process Control Center | 1 | Start | 0 | HQ. Trains Process Techs. |
+| Process Control Center | 1 | Start | 0 | HQ. |
 | Biogas Digester | 1 | 500 | +100 | Cheaper standard power plant. |
 | Leach Refinery | 1 | 1,800 | -20 | Refinery; comes with one Slurry Tanker. |
 | Muster Hall | 1 | 300 | -10 | Barracks. |
@@ -823,7 +826,7 @@ Chemical Engineering wins with numbers: cheap, fast-training masked infantry and
 
 | Unit | Tier | Scrap | Armor | Weapon | Role |
 | --- | --- | --- | --- | --- | --- |
-| Process Tech | 1 | 250 | Infantry | None | Builder. Can set up a decon shower that heals nearby infantry. |
+| ~~Process Tech~~ | | | | | Dropped as a builder. Decon shower: to be placed in 4B. |
 | Masked Trooper | 1 | 100 | Infantry | Carbine (Ballistic) | Basic infantry; fires at aircraft at half damage. |
 | Sprayer | 1 | 200 | Infantry | Gas sprayer (Chemical) | Short-range cone. Deals triple damage to infantry hiding in garrisons and bunkers. |
 | Acid Grenadier | 1 | 300 | Infantry | Acid grenades (Chemical) | Applies Corrode. The faction’s early answer to tanks. |

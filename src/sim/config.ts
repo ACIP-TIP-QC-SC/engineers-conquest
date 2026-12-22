@@ -24,7 +24,8 @@ export interface StressConfig {
     respawnTicks: number;
   };
   squad: { size: number; arriveRadius: number; retargetMinTicks: number; retargetMaxTicks: number };
-  pathfinding: { cacheSize: number; buildsPerTick: number };
+  /** The match values replace the other two in a match. */
+  pathfinding: { cacheSize: number; buildsPerTick: number; matchCacheSize: number; matchBuildsPerTick: number };
   orders: {
     /** How far a guarding unit chases from the spot it guards. */
     guardRadius: number;
@@ -52,6 +53,15 @@ export interface StressConfig {
     groupLagDistance: number;
     /** After waiting this long for stragglers, a group goes on slowly. */
     groupWaitTicks: number;
+    /** Room a group of soldiers keeps from rock (vehicles keep the tank's radius). */
+    soldierRadius: number;
+    /** A straight line counts as clear when rock is at least this far from it. */
+    soldierClearance: number;
+    wideClearance: number;
+    /** How often the tiles where units stand still are noted. */
+    parkedTicks: number;
+    /** A route is planned again after this long if units have parked elsewhere since. */
+    rerouteTicks: number;
   };
 }
 

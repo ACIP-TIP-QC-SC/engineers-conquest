@@ -58,6 +58,6 @@ test('a base match: the opponent starts built up and its buildings show', async 
   expect(await page.evaluate('window.__ec.isLab()')).toBe(false);
   await expect(page.locator('#main-menu-title')).toBeHidden();
   await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#main-menu .note')).toContainText('destroy every enemy building');
+  await expect(page.locator('#main-menu .note')).toContainText('destroy the enemy HQ');
   await expect(page.locator('#mm-lab')).toBeVisible();
 });

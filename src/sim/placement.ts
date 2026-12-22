@@ -14,8 +14,6 @@ export const PLACE_TOO_FAR = 4;
 export const PLACE_LOCKED = 5;
 export const PLACE_LIMIT = 6;
 export const PLACE_NOT_BUILDABLE = 7;
-/** Not a placement rule: the rules refused a site because no builder could take it. */
-export const PLACE_NO_BUILDER = 8;
 /** Not a placement rule: the footprint is cut off from the rest of the map. */
 export const PLACE_UNREACHABLE = 9;
 
@@ -27,13 +25,11 @@ export const PLACE_MESSAGES: Record<number, string> = {
   [PLACE_LOCKED]: 'Needs another building first',
   [PLACE_LIMIT]: 'You have the most allowed',
   [PLACE_NOT_BUILDABLE]: 'Cannot be built',
-  [PLACE_NO_BUILDER]: 'You need a builder',
-  [PLACE_UNREACHABLE]: 'Builders cannot reach that spot',
+  [PLACE_UNREACHABLE]: 'That spot is walled off',
 };
 
-/** Building state: removed, placed but not started, going up, finished. */
+/** Building state: removed, going up, finished. */
 export const B_GONE = 0;
-export const B_PLANNED = 1;
 export const B_RISING = 2;
 export const B_DONE = 3;
 

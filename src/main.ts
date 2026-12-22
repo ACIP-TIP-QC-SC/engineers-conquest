@@ -2,12 +2,13 @@ import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
 import { BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS } from './sim/catalog';
-import { CMD_BUILD, CMD_DEQUEUE, CMD_QUEUE, CMD_SELL, type Command } from './sim/commands';
+import { CMD_DEQUEUE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import {
   BS_HP,
   BS_OWNER,
   BS_PROGRESS,
+  BS_WORKING,
   BS_QUEUE,
   BS_QUEUE_LEN,
   BS_QUEUE_PROGRESS,
@@ -38,7 +39,6 @@ import {
 import {
   B_DONE,
   B_GONE,
-  B_PLANNED,
   B_RISING,
   PLACE_LOCKED,
   PLACE_MESSAGES,
@@ -58,6 +58,7 @@ import {
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
   U_FLAGS,
+  U_AIMS_AT,
   U_ORDER,
   U_X,
   U_Y,
@@ -589,14 +590,6 @@ const host: ControlsHost = {
   roleOf: (u) => UNITS[typeOf(u)]?.role ?? 'tank',
   canPlace: (type, tx, ty) => canPlace(placeWorld, 0, matchFaction, type, tx, ty),
   showGhost: (g) => scene.setGhost(g),
-  siteAt(spot) {
-    // An unfinished site, or a damaged building builders can repair.
-    const id = ownBuildingAt(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB));
-    if (id < 0) return -1;
-    const b = placed[id]!;
-    const damaged = b.state === B_DONE && bval(id, BS_HP) < BUILDINGS[b.type]!.hp;
-    return b.state === B_PLANNED || b.state === B_RISING || damaged ? id : -1;
-  },
   buildingAt: (spot) => ownBuildingAt(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB)),
   enemyBuildingAt: (spot) => buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), 1),
   trains,
@@ -631,6 +624,7 @@ function loop(now: number): void {
   handleGestures(recognizer.update(now));
   controls.prune();
   syncSelection();
+  syncTargets();
   scene.rig.update(now - lastFrame);
   lastFrame = now;
   const t = paused ? 1 : Math.min((now - lastSnapshotAt) / TICK_MS, 1);
@@ -881,7 +875,8 @@ function handleGestures(events: GestureEvent[]): void {
     switch (e.kind) {
       case 'boxStart':
       case 'boxMove':
-        boxEl.hidden = false;
+        // Dragging a building or a wall into place selects nothing: no selection box.
+        boxEl.hidden = controls.placement !== null;
         boxEl.style.left = `${viewLeft + Math.min(e.x0, e.x1)}px`;
         boxEl.style.top = `${viewTop + Math.min(e.y0, e.y1)}px`;
         boxEl.style.width = `${Math.abs(e.x1 - e.x0)}px`;
@@ -929,6 +924,18 @@ function syncSelection(): void {
   for (const u of shownSelection) scene.selected[u] = 0;
   for (const u of sel) scene.selected[u] = 1;
   shownSelection = sel;
+}
+
+/** Marks in red the units and buildings the selection was told to attack. */
+function syncTargets(): void {
+  const buildings = new Set<number>();
+  const units = new Set<number>();
+  for (const u of controls.selection) {
+    const t = next[u * UNIT_STRIDE + U_AIMS_AT] ?? -1;
+    if (t >= unitCount) buildings.add(t - unitCount);
+    else if (t >= 0) units.add(t);
+  }
+  scene.setTargets(buildings, [...units]);
 }
 
 // ---- side buttons, command bar, groups and menus ------------------------------
@@ -1109,9 +1116,7 @@ function refreshBuildingPanel(): void {
   $('#bp-status').textContent =
     b.state === B_DONE
       ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}`
-      : b.state === B_RISING
-        ? `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%`
-        : 'Waiting for a builder';
+      : `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%${bval(id, BS_WORKING) & 4 ? '' : ' · waiting for Scrap'}`;
   $('#bpanel .hp i').style.width = `${Math.max(0, Math.min(100, (hp / t.hp) * 100))}%`;
   const training = b.state === B_DONE && t.trains.length > 0;
   $('#bp-train').hidden = !training;
@@ -1162,6 +1167,7 @@ function refreshBuildingPanel(): void {
   }
   repairBtn.hidden = b.state !== B_DONE;
   repairBtn.disabled = hp >= t.hp;
+  repairBtn.textContent = bval(id, BS_WORKING) & 2 ? 'Stop repair' : 'Repair';
   sellBtn.hidden = t.role === 'hq';
   const back = b.state === B_DONE ? Math.floor(t.cost / 2) : Math.floor((t.cost * bval(id, BS_PROGRESS)) / 1000);
   sellBtn.textContent = sellArmedFor === id ? `Tap again to sell (+${back})` : b.state === B_DONE ? 'Sell' : 'Cancel site';
@@ -1197,10 +1203,9 @@ sellBtn.addEventListener('click', () => {
 repairBtn.addEventListener('click', () => {
   const id = controls.selectedBuilding;
   if (id < 0) return;
-  // The nearest builder goes (or the selected ones, but a building is selected now).
-  sendCommand({ kind: CMD_BUILD, units: [], target: id });
+  // Starts the repair, or stops it when it is running.
+  sendCommand({ kind: CMD_REPAIR, units: [], target: id });
   sound.play('order');
-  toast('A builder is on the way');
 });
 $('#bp-close').addEventListener('click', () => controls.selectBuilding(-1));
 
@@ -1627,9 +1632,9 @@ for (let side = 0; side < 2; side++) {
   }
 }
 
-/** The fighting units a side can field in the lab (no builders or harvesters). */
+/** The fighting units a side can field in the lab (no harvesters). */
 function labUnits(faction: number): number[] {
-  return UNITS.filter((u) => u.faction === faction && u.weapon >= 0 && u.role !== 'builder' && u.role !== 'harvester').map((u) => u.index);
+  return UNITS.filter((u) => u.faction === faction && u.weapon >= 0 && u.role !== 'harvester').map((u) => u.index);
 }
 
 function labTotal(side: number): number {
@@ -1770,6 +1775,7 @@ hudEl.hidden = !settings.hud;
     return [proj[0]! + viewLeft, proj[1]! + viewTop];
   },
   scrap: () => (playerBuf.length ? playerBuf[1]! : -1),
+  unitType: (id: string) => UNITS.findIndex((u) => u.id === id),
   factions: () => FACTIONS.map((f) => f.id),
   fields: () => Array.from({ length: fieldBuf.length / FIELD_STRIDE }, (_, f) => fieldBuf[f * FIELD_STRIDE + 3]!),
   /** The player's buildings: [id, catalog id, state, HP, queue length, centre tile x, centre tile y]. */
@@ -1797,6 +1803,8 @@ hudEl.hidden = !settings.hud;
       const t = BUILDINGS[b.type]!;
       return [[id, t.id, b.state, bval(id, BS_HP), b.tx + (t.w >> 1), b.ty + (t.h >> 1)]];
     }),
+  /** What the selection was told to attack, as marked in red: [building numbers, unit numbers]. */
+  targets: () => scene.targets,
   isLab: () => isLab(),
   overShown: () => overShown,
   /** Saves the match now, as the autosave does. */

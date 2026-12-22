@@ -9,16 +9,15 @@ import {
   CMD_MOVE,
   CMD_QUEUE,
   CMD_RALLY,
+  CMD_REPAIR,
   CMD_SELL,
-  ORDER_BUILD,
   ORDER_HARVEST,
   ORDER_IDLE,
 } from '../../src/sim/commands';
-import { BUILDINGS, ECONOMY, FACTION_CIVIL, FACTION_MECHANICAL, MAP1, UNITS } from '../../src/sim/catalog';
+import { BUILDINGS, ECONOMY, FACTIONS, FACTION_CIVIL, FACTION_MECHANICAL, MAP1, UNITS } from '../../src/sim/catalog';
 import {
   B_DONE,
   B_GONE,
-  B_PLANNED,
   B_RISING,
   PLACE_BLOCKED,
   PLACE_LIMIT,
@@ -81,13 +80,10 @@ function spotFor(w: World, type: number): [number, number] {
 function addFake(w: World, type: number, tx: number, ty: number): void {
   const b = w.base!;
   const t = BUILDINGS[type]!;
-  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0 });
-  const priv = b as unknown as { crew: number[]; crewRepair: number[] };
-  priv.crew.push(0);
-  priv.crewRepair.push(0);
+  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0 });
 }
 
-/** Places `type` near the HQ with the nearest builder; returns the building's number. */
+/** Places `type` near the HQ; returns the building's number. */
 function build(w: World, type: number): number {
   const [x, y] = spotFor(w, type);
   w.applyCommand({ kind: CMD_BUILD, units: [], building: type, x, y });
@@ -120,7 +116,7 @@ const units = (w: World, role: string): number[] => {
 };
 
 describe('match start', () => {
-  it('gives each side its HQ, the player one builder and 5,000 Scrap', () => {
+  it('gives each side its HQ, and the player 5,000 Scrap and no units', () => {
     for (const f of [FACTION_CIVIL, FACTION_MECHANICAL]) {
       const w = newMatch(f);
       const b = w.base!;
@@ -128,7 +124,7 @@ describe('match start', () => {
       const mine = b.buildings.filter((x) => x.owner === 0);
       expect(mine.map((x) => BUILDINGS[x.type]!.role)).toEqual(['hq']);
       expect(BUILDINGS[mine[0]!.type]!.faction).toBe(f);
-      expect(units(w, 'builder')).toHaveLength(1);
+      expect(w.base!.unitsOf(0)).toBe(0);
       // The opponent's base: HQ plus power, refinery, barracks, power, factory and a defense.
       const theirs = b.buildings.filter((x) => x.owner === 1).map((x) => BUILDINGS[x.type]!.role);
       expect(theirs).toEqual(['hq', 'power', 'refinery', 'barracks', 'power', 'factory', 'defense']);
@@ -215,28 +211,20 @@ describe('placing buildings', () => {
 });
 
 describe('construction', () => {
-  it('the builder walks over and raises the building, paying as it goes', () => {
+  it('goes up at once, with no builder, paying as it goes', () => {
     const w = newMatch();
     const b = build(w, id('generatorYard'));
     const site = w.base!.buildings[b]!;
-    expect(site.state).toBe(B_PLANNED);
-    const [builder] = units(w, 'builder');
-    expect(w.order[builder!]).toBe(ORDER_BUILD);
-    // No tiles blocked until work starts.
-    expect(w.map.building[site.ty * w.map.size + site.tx]).toBe(-1);
-    until(w, () => site.state === B_RISING);
+    expect(site.state).toBe(B_RISING);
     expect(w.map.building[site.ty * w.map.size + site.tx]).toBe(b);
     const before = scrap(w);
     w.step();
-    w.step();
-    expect(scrap(w)).toBeLessThan(before);
+    expect(scrap(w)).toBe(before - 5);
     const took = until(w, () => site.state === B_DONE);
     // 480 Scrap at 60 a second, Civil 25% faster: 6.4 seconds = 96 updates.
-    expect(took).toBeGreaterThanOrEqual(90);
-    expect(took).toBeLessThanOrEqual(100);
+    expect(took).toBe(95);
     expect(scrap(w)).toBe(5000 - 480);
     expect(w.base!.players[0]!.powerMade).toBe(100);
-    expect(w.order[builder!]).toBe(0);
   });
 
   it('Mechanical builds at the plain rate: 600 Scrap takes 10 seconds', () => {
@@ -249,21 +237,27 @@ describe('construction', () => {
     expect(took).toBeLessThanOrEqual(155);
   });
 
-  it('two builders on one site build twice as fast', () => {
+  it('several sites go up at the same time, each at the full rate', () => {
     const w = newMatch();
-    const fac = w.base!.players[0]!.faction;
-    const second = w.addUnit(0, UNITS.findIndex((u) => u.role === 'builder' && u.faction === fac), F.fromInt(16), F.fromInt(110));
-    const both = [...units(w, 'builder')];
-    expect(both).toContain(second);
+    const a = build(w, id('generatorYard'));
+    const b = build(w, id('generatorYard'));
+    for (let t = 0; t < 96; t++) w.step();
+    expect(w.base!.buildings[a]!.state).toBe(B_DONE);
+    expect(w.base!.buildings[b]!.state).toBe(B_DONE);
+    expect(scrap(w)).toBe(5000 - 960);
+  });
+
+  it('units standing where a building goes up step out of it, whatever their size', () => {
+    const w = newMatch();
     const [x, y] = spotFor(w, id('generatorYard'));
-    w.applyCommand({ kind: CMD_BUILD, units: both, building: id('generatorYard'), x, y });
-    const site = w.base!.buildings.at(-1)!;
-    // Wait until both are working, then time it.
-    until(w, () => site.state === B_RISING);
-    until(w, () => both.every((u) => w.base!.working[u] === 1) || site.state === B_DONE);
-    const left = BUILDINGS[site.type]!.cost * 100 - site.spent;
-    const took = until(w, () => site.state === B_DONE);
-    expect(took).toBeLessThanOrEqual(Math.ceil(left / 1000) + 2);
+    const kinds = ['hardhat', 'compactor', 'rivetman'].map((k) => UNITS.findIndex((u) => u.id === k));
+    const us = kinds.map((k) => w.addUnit(0, k, F.fromInt(x + 1), F.fromInt(y + 1)));
+    w.applyCommand({ kind: CMD_BUILD, units: [], building: id('generatorYard'), x, y });
+    for (let t = 0; t < 5; t++) w.step();
+    for (const u of us) {
+      expect(w.map.blocked[w.map.cellAt(w.x[u]!, w.y[u]!)]).toBe(0);
+      expect(Math.abs(w.x[u]! - F.fromInt(x + 1))).toBeLessThan(4 * F.ONE);
+    }
   });
 
   it('pauses at 0 Scrap and carries on when Scrap comes in', () => {
@@ -381,9 +375,9 @@ describe('replays', () => {
     for (let t = 0; t < 1500; t++) w.step();
     expect([w.tick, scrap(w), w.checksum()]).toMatchInlineSnapshot(`
       [
-        1644,
+        1596,
         4280,
-        2369656211,
+        2085195369,
       ]
     `);
   });
@@ -405,9 +399,9 @@ describe('replays', () => {
     for (let t = 0; t < 300; t++) w.step();
     expect([w.tick, scrap(w), w.checksum()]).toMatchInlineSnapshot(`
       [
-        1215,
+        1150,
         3780,
-        3570544603,
+        4035716214,
       ]
     `);
   });
@@ -424,7 +418,7 @@ describe('replays', () => {
   });
 });
 
-/** A finished base for `faction` with the given buildings (built by its builder) and plenty of Scrap. */
+/** A finished base for `faction` with the given buildings and plenty of Scrap. */
 function baseWith(faction: number, ids: string[]): { w: World; got: number[] } {
   const w = newMatch(faction);
   w.base!.players[0]!.cScrap = 1_000_000;
@@ -438,15 +432,14 @@ function baseWith(faction: number, ids: string[]): { w: World; got: number[] } {
 }
 
 describe('the catalog', () => {
-  it('barracks train infantry, factories harvesters and fighting vehicles, the HQ builders; each side has a wall', () => {
+  it('barracks train infantry, factories harvesters and fighting vehicles; no builders; each side has a wall', () => {
     const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);
-    for (const [camp, depot, wall, builder, infantry, vehicles] of [
-      ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', 'surveyor', ['hardhat', 'demolitionCrew'], ['dumpHauler', 'compactor']],
-      ['fittersBarracks', 'fabricationBay', 'steelPlateWall', 'fitter', ['rivetman', 'exoTrooper'], ['scrapCrawler', 'strider', 'bulwark']],
+    for (const [camp, depot, wall, infantry, vehicles] of [
+      ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', ['hardhat', 'demolitionCrew'], ['dumpHauler', 'compactor']],
+      ['fittersBarracks', 'fabricationBay', 'steelPlateWall', ['rivetman', 'exoTrooper'], ['scrapCrawler', 'strider', 'bulwark']],
     ] as const) {
       expect(BUILDINGS[id(camp)]!.trains).toEqual(infantry.map(unitId));
-      // Builders come from the HQ (the approved design).
-      expect(BUILDINGS.find((b) => b.role === 'hq' && b.faction === BUILDINGS[id(camp)]!.faction)!.trains).toEqual([unitId(builder)]);
+      expect(BUILDINGS.find((b) => b.role === 'hq' && b.faction === BUILDINGS[id(camp)]!.faction)!.trains).toEqual([]);
       expect(BUILDINGS[id(depot)]!.trains).toEqual(vehicles.map(unitId));
       // The Phase 1 test tank is no longer made in matches.
       expect(BUILDINGS.some((b) => b.trains.includes(0))).toBe(false);
@@ -454,8 +447,7 @@ describe('the catalog', () => {
       expect([w.role, w.w, w.h]).toEqual(['wall', 1, 1]);
     }
     expect(UNITS[0]!.cost).toBe(ECONOMY.testTankCost);
-    expect(UNITS.find((u) => u.id === 'surveyor')!.repairPercent).toBe(150);
-    expect(UNITS.find((u) => u.id === 'fitter')!.repairPercent).toBe(100);
+    expect(FACTIONS.map((f) => f.repairPercent)).toEqual([150, 100]);
   });
 });
 
@@ -586,8 +578,6 @@ describe('selling', () => {
     expect(site.spent).toBeGreaterThan(0);
     w.applyCommand({ kind: CMD_SELL, units: [], target: k });
     expect(scrap(w)).toBe(5000);
-    const [builder] = units(w, 'builder');
-    expect(w.order[builder!]).toBe(ORDER_IDLE);
     w.applyCommand({ kind: CMD_SELL, units: [], target: 0 });
     expect(w.base!.buildings[0]!.state).toBe(B_DONE);
     // The opponent's buildings are not yours to sell.
@@ -604,28 +594,32 @@ describe('repair', () => {
     const t = BUILDINGS[b.type]!;
     b.hp = t.hp >> 1;
     const before = scrap(w);
-    // No builder named: the nearest one goes.
-    w.applyCommand({ kind: CMD_BUILD, units: [], target: got[0]! });
-    const [builder] = units(w, 'builder');
-    expect(w.order[builder!]).toBe(ORDER_BUILD);
-    let started = -1;
-    const took = until(w, () => {
-      if (started < 0 && b.repairRem + (before - scrap(w)) > 0) started = w.tick;
-      return b.hp === t.hp;
-    });
+    w.applyCommand({ kind: CMD_REPAIR, units: [], target: got[0]! });
+    const took = until(w, () => b.hp === t.hp);
+    expect(b.repairing).toBe(0);
     // Half the HP back costs a quarter of the price.
     expect(before - scrap(w)).toBeGreaterThanOrEqual(Math.trunc(t.cost / 4));
     expect(before - scrap(w)).toBeLessThanOrEqual(Math.trunc(t.cost / 4) + 1);
-    expect(w.order[builder!]).toBe(ORDER_IDLE);
     return took;
   };
 
-  it('builders mend damaged buildings for half the price of a full repair; Surveyors 50% faster', () => {
+  it('a damaged building mends itself for half the price of a full repair, Civil ones 50% faster; tapping again stops it', () => {
     // Generator Yard 480: 120 Scrap at 6 a tick = 20 ticks. Combustion Plant 600: 150 at 4 = 38.
     const civil = repairTime(FACTION_CIVIL, 'generatorYard');
     const mech = repairTime(FACTION_MECHANICAL, 'combustionPlant');
     expect(mech - civil).toBeGreaterThanOrEqual(15);
     expect(mech - civil).toBeLessThanOrEqual(21);
+    const { w, got } = baseWith(FACTION_CIVIL, ['generatorYard']);
+    const b = w.base!.buildings[got[0]!]!;
+    b.hp = 10;
+    const repair = { kind: CMD_REPAIR, units: [], target: got[0]! };
+    w.applyCommand(repair);
+    for (let t = 0; t < 5; t++) w.step();
+    const hp = b.hp;
+    expect(hp).toBeGreaterThan(10);
+    w.applyCommand(repair);
+    for (let t = 0; t < 5; t++) w.step();
+    expect(b.hp).toBe(hp);
   });
 
   it('shells fired at the ground damage buildings, and a building with no HP left is lost', () => {
@@ -641,6 +635,9 @@ describe('repair', () => {
     until(w, () => (lost = lost || events(w, EV_BUILDING_LOST).length > 0), 300);
     expect(b.state).toBe(B_GONE);
     expect(w.base!.players[0]!.powerMade).toBe(0);
+    // The target is gone: the unit stops firing.
+    w.step();
+    expect(w.order[t]).toBe(ORDER_IDLE);
   });
 });
 
@@ -652,7 +649,7 @@ describe('walls', () => {
     expect(wallLine(0, 0, 100, 0)).toHaveLength(2 * ECONOMY.wallMaxSegments);
   });
 
-  it('builders put up every segment, moving on to the next free one by themselves', () => {
+  it('every segment goes up at once', () => {
     const { w } = baseWith(FACTION_CIVIL, ['generatorYard']);
     const wall = id('concreteWall');
     const [hx, hy] = MAP1.hq[0];
@@ -660,9 +657,7 @@ describe('walls', () => {
     w.applyCommand({ kind: CMD_BUILD_WALL, units: [], building: wall, x: hx - 1, y: hy - 3, x2: hx + 4, y2: hy - 3 });
     const segs = w.base!.buildings.filter((b) => b.type === wall);
     expect(segs).toHaveLength(6);
-    until(w, () => segs.every((s) => s.state === B_DONE), 2000);
-    const [builder] = units(w, 'builder');
-    expect(w.order[builder!]).toBe(ORDER_IDLE);
+    until(w, () => segs.every((s) => s.state === B_DONE), 10);
   });
 
   it('leaves out segments that may not go there, and refuses a line with none', () => {
@@ -680,23 +675,5 @@ describe('walls', () => {
     const n = w.base!.buildings.length;
     w.applyCommand({ kind: CMD_BUILD_WALL, units: [], building: id('pillbox'), x: hx, y: hy - 3, x2: hx + 3, y2: hy - 3 });
     expect(w.base!.buildings).toHaveLength(n);
-  });
-});
-
-describe('builders move on', () => {
-  it('a builder that finishes takes the nearest site with nobody on it, but not a far one', () => {
-    const w = newMatch(FACTION_MECHANICAL);
-    w.base!.players[0]!.cScrap = 1_000_000;
-    const first = build(w, id('combustionPlant'));
-    const [builder] = units(w, 'builder');
-    // A second site nearby, placed with the same builder busy: the builder is the only one, so it stays on the first.
-    const [x, y] = spotFor(w, id('combustionPlant'));
-    w.applyCommand({ kind: CMD_BUILD, units: [builder!], building: id('combustionPlant'), x, y });
-    const second = w.base!.buildings.length - 1;
-    w.applyCommand({ kind: CMD_BUILD, units: [builder!], target: first });
-    until(w, () => w.base!.buildings[first]!.state === B_DONE);
-    expect(w.orderTarget[builder!]).toBe(second);
-    until(w, () => w.base!.buildings[second]!.state === B_DONE);
-    expect(w.order[builder!]).toBe(ORDER_IDLE);
   });
 });

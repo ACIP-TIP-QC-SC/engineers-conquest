@@ -90,7 +90,7 @@ describe('damage and armor', () => {
     expect(World.hitPercent(flak, ARMOR_INFANTRY)).toBe(0);
   });
 
-  it('gives every fighting unit a weapon and every defense a gun; builders and harvesters have none', () => {
+  it('gives every fighting unit a weapon and every defense a gun; harvesters have none', () => {
     for (const u of UNITS) {
       if (u.index === 0) continue;
       expect(u.weapon >= 0, u.id).toBe(u.role === 'tank');
@@ -149,7 +149,7 @@ describe('counters at equal Scrap (Battle lab, either side attacking)', () => {
 });
 
 describe('buildings in the fight', () => {
-  it('units destroy enemy buildings; the side with no buildings left (walls aside) loses', () => {
+  it('units destroy enemy buildings; a side loses when its HQ falls, whatever else still stands', () => {
     const w = quietMatch();
     const b = w.base!;
     const enemy = b.buildings.map((x, id) => [x, id] as const).filter(([x]) => x.owner === 1);
@@ -162,7 +162,10 @@ describe('buildings in the fight', () => {
     for (let t = 0; t < 4000 && over < 0; t++) {
       // Keep attacking the nearest building left.
       if (t % 60 === 0) {
-        const left = enemy.find(([x]) => x.state === B_DONE);
+        // The HQ last but one: the match must end with a building still standing.
+        const hq = (x: (typeof enemy)[number][0]) => BUILDINGS[x.type]!.role === 'hq';
+        const others = enemy.filter(([x]) => x.state === B_DONE && !hq(x));
+        const left = others.length > 1 ? others[0] : enemy.find(([x]) => x.state === B_DONE && hq(x));
         if (left) w.applyCommand({ kind: CMD_ATTACK, units: tanks, building: left[1] });
       }
       w.step();
@@ -172,10 +175,11 @@ describe('buildings in the fight', () => {
     }
     expect(over).toBe(0);
     expect(b.winner).toBe(0);
-    expect(enemy.every(([x]) => x.state === B_GONE)).toBe(true);
-    expect(lost).toBe(enemy.length);
-    expect(b.players[0]!.bKilled).toBe(enemy.length);
-    expect(b.players[1]!.bLost).toBe(enemy.length);
+    expect(enemy.filter(([x]) => x.state === B_DONE)).toHaveLength(1);
+    expect(enemy.find(([x]) => BUILDINGS[x.type]!.role === 'hq')![0].state).toBe(B_GONE);
+    expect(lost).toBe(enemy.length - 1);
+    expect(b.players[0]!.bKilled).toBe(enemy.length - 1);
+    expect(b.players[1]!.bLost).toBe(enemy.length - 1);
   });
 
   it('defenses fire at enemies in range: half rate below full power, not at all with no power', () => {
@@ -301,7 +305,8 @@ describe('unit limit', () => {
     b.players[0]!.cScrap = 1_000_000;
     while (b.unitsOf(0) < COMBAT.playerUnitCap) w.addUnit(0, unit('rivetman'), F.fromInt(20), F.fromInt(110));
     const hq = b.buildings.findIndex((x) => x.owner === 0 && BUILDINGS[x.type]!.role === 'hq');
-    w.applyCommand({ kind: CMD_QUEUE, units: [], target: hq, unit: unit('fitter') });
+    // Stand in for a barracks: give one to the player.
+    b.buildings[hq]!.queue.push(unit('rivetman'));
     for (let t = 0; t < 200; t++) w.step();
     expect(b.buildings[hq]!.queue).toHaveLength(1);
     expect(b.unitsOf(0)).toBe(COMBAT.playerUnitCap);

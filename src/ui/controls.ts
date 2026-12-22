@@ -61,14 +61,12 @@ export interface ControlsHost {
   sound(kind: 'select' | 'order' | 'cancel' | 'group'): void;
 
   // Match mode only (base building). Leave out for the tank tests.
-  /** 'tank', 'builder' or 'harvester'. */
+  /** 'tank' or 'harvester'. */
   roleOf?(unit: number): string;
   /** PLACE_OK, or why the player's building `type` can't go at tile (tx, ty). */
   canPlace?(type: number, tx: number, ty: number): number;
   /** Shows the see-through building while placing, or hides it with null. */
   showGhost?(ghost: Placement | null): void;
-  /** The player's unfinished building site, or damaged building, at a ground spot, or -1. */
-  siteAt?(spot: Spot): number;
   /** Any of the player's buildings at a ground spot (finished or not), or -1. */
   buildingAt?(spot: Spot): number;
   /** An enemy building standing at a ground spot, or -1. */
@@ -267,18 +265,17 @@ export class Controls {
     }
   }
 
-  /** Place: sends the builders, or says why it can't go there. Returns true when sent. */
+  /** Place: the building starts going up there, or says why it can't go there. Returns true when sent. */
   confirmPlacement(): boolean {
     const p = this.placing;
     if (!p) return false;
-    const builders = this.sel.filter((u) => this.host.roleOf?.(u) === 'builder');
     if (p.wall) {
       if (!p.ok) {
         this.host.say(PLACE_MESSAGES[this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK] ?? 'The wall cannot go there');
         this.host.sound('cancel');
         return false;
       }
-      this.host.send({ kind: CMD_BUILD_WALL, units: builders, building: p.type, x: p.tx, y: p.ty, x2: p.tx2 ?? p.tx, y2: p.ty2 ?? p.ty });
+      this.host.send({ kind: CMD_BUILD_WALL, units: [], building: p.type, x: p.tx, y: p.ty, x2: p.tx2 ?? p.tx, y2: p.ty2 ?? p.ty });
       this.host.marker({ x: p.tx * 1024 + 512, y: p.ty * 1024 + 512 }, 'move');
       this.host.sound('order');
       this.cancelPlacement(true);
@@ -290,7 +287,7 @@ export class Controls {
       this.host.sound('cancel');
       return false;
     }
-    this.host.send({ kind: CMD_BUILD, units: builders, building: p.type, x: p.tx, y: p.ty });
+    this.host.send({ kind: CMD_BUILD, units: [], building: p.type, x: p.tx, y: p.ty });
     const t = BUILDINGS[p.type]!;
     this.host.marker({ x: (p.tx + t.w / 2) * 1024, y: (p.ty + t.h / 2) * 1024 }, 'move');
     this.host.sound('order');
@@ -483,13 +480,6 @@ export class Controls {
       return;
     }
     if (spot && have && !enemy) {
-      // Builders tapped onto their own unfinished site join the work.
-      const site = this.host.siteAt?.(spot) ?? -1;
-      const builders = this.sel.filter((u) => this.host.roleOf?.(u) === 'builder');
-      if (site >= 0 && builders.length) {
-        this.send({ kind: CMD_BUILD, units: builders, target: site }, spot, 'guard');
-        return;
-      }
       // Harvesters tapped onto a salvage field work that field.
       const field = this.host.fieldAt?.(spot) ?? -1;
       const harvesters = this.sel.filter((u) => this.host.roleOf?.(u) === 'harvester');

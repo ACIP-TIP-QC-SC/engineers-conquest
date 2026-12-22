@@ -139,6 +139,25 @@ async function dragAt(page: Page, sel: string, x0: number, y0: number, x1: numbe
   );
 }
 
+/** Starts a drag on the battlefield, says whether the selection box is hidden during it, and lets go. */
+async function dragHalf(page: Page, x0: number, y0: number, x1: number, y1: number): Promise<boolean> {
+  return page.evaluate(
+    ([x0, y0, x1, y1]) => {
+      const el = document.getElementById('game')!;
+      const send = (type: string, x: number, y: number) =>
+        el.dispatchEvent(
+          new PointerEvent(type, { pointerId: 3, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true }),
+        );
+      send('pointerdown', x0, y0);
+      for (let k = 1; k <= 4; k++) send('pointermove', x0 + ((x1 - x0) * k) / 8, y0 + ((y1 - y0) * k) / 8);
+      const hidden = document.getElementById('box')!.hidden === true;
+      send('pointerup', (x0 + x1) / 2, (y0 + y1) / 2);
+      return hidden;
+    },
+    [x0, y0, x1, y1] as const,
+  );
+}
+
 async function tapBuilding(page: Page, id: string): Promise<number> {
   const b = (await ec3(page, (e) => e.buildingList())).find((x) => x[1] === id)!;
   const [x, y] = await page.evaluate(([tx, ty]) => (window as unknown as { __ec: Ec }).__ec.tileScreen(tx, ty), [b[5], b[6]] as const);
@@ -177,7 +196,7 @@ test('tap a barracks: queue Demolition Crews, set the rally point, then sell it'
   await expect(page.locator('#toast')).toContainText('Worker Camp sold: +160 Scrap');
 });
 
-test('the Units tab says what each unit needs; the HQ trains builders from the start', async ({ page }) => {
+test('the Units tab says what each unit needs; there are no builders', async ({ page }) => {
   test.setTimeout(60_000);
   await ready(page);
   await page.locator('#production-btn').click();
@@ -185,13 +204,11 @@ test('the Units tab says what each unit needs; the HQ trains builders from the s
   await expect(page.locator('[data-unit="dumpHauler"]')).toContainText('Needs Heavy Equipment Depot');
   await expect(page.locator('[data-unit="testTank"]')).toHaveCount(0);
   await expect(page.locator('[data-unit="hardhat"]')).toContainText('Needs Worker Camp');
-  await expect(page.locator('[data-unit="surveyor"]')).not.toHaveClass(/locked/);
-  await page.locator('[data-unit="surveyor"]').click();
-  await expect(page.locator('[data-unit="surveyor"]')).toContainText('1 queued');
-  await expect.poll(() => ec3(page, (e) => e.unitRoles().builder ?? 0), { timeout: 20_000 }).toBe(2);
+  await expect(page.locator('[data-unit="surveyor"]')).toHaveCount(0);
+  expect(await ec3(page, (e) => e.unitRoles())).toEqual({});
 });
 
-test('draw a wall by dragging, and builders put it up', async ({ page }) => {
+test('draw a wall by dragging, with no selection box, and it goes up', async ({ page }) => {
   test.setTimeout(60_000);
   await ready(page);
   await placeAndWait(page, 'generatorYard');
@@ -201,6 +218,8 @@ test('draw a wall by dragging, and builders put it up', async ({ page }) => {
   await expect(page.locator('#place-bar')).toBeVisible();
   const [ax, ay] = await ec(page, (e) => e.tileScreen(8, 112));
   const [bx, by] = await ec(page, (e) => e.tileScreen(13, 112));
+  // Half-way through the drag, no selection box shows.
+  expect(await dragHalf(page, ax, ay, bx, by)).toBe(true);
   await dragAt(page, '#game', ax, ay, bx, by);
   await expect(page.locator('#place-text')).toContainText('6 segments, 144 Scrap');
   await page.locator('#place-ok').click();
@@ -253,4 +272,33 @@ test('a saved match comes back with Continue after the app is closed, and passes
   expect(Number(await page.locator('body').getAttribute('data-tick'))).toBeGreaterThanOrEqual(savedTick);
   // The match carries on: Scrap and power as they were.
   await expect(page.locator('#econ')).toContainText('Power 0 / 100');
+});
+
+test('repair a building from its panel, and an attacked enemy building is marked red', async ({ page }) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await placeAndWait(page, 'generatorYard');
+  await placeAndWait(page, 'workerCamp');
+  await page.evaluate(`(() => {
+    const e = window.__ec;
+    const camp = e.buildingList().find((b) => b[1] === 'workerCamp')[0];
+    const unit = Number(e.unitType('hardhat'));
+    e.command({ kind: 10, units: [], target: camp, unit });
+  })()`);
+  await expect.poll(() => page.evaluate('window.__ec.mine().length'), { timeout: 20_000 }).toBe(1);
+  // Force fire at the power plant: it is hurt, and marked red while the soldier is selected.
+  const yard = (await ec3(page, (e) => e.buildingList())).find((b) => b[1] === 'generatorYard')!;
+  await page.locator('[data-cmd="allOnScreen"]').first().click();
+  await page.evaluate(([tx, ty]) => {
+    const e = (window as unknown as { __ec: { mine(): number[]; command(c: object): void } }).__ec;
+    e.command({ kind: 6, units: e.mine(), x: tx * 1024, y: ty * 1024 });
+  }, [yard[5], yard[6]] as const);
+  await expect.poll(() => page.evaluate('window.__ec.targets()[0]')).toEqual([yard[0]]);
+  const hp = async () => (await ec3(page, (e) => e.buildingList())).find((b) => b[1] === 'generatorYard')![3];
+  await expect.poll(hp, { timeout: 20_000 }).toBeLessThan(yard[3]);
+  await page.evaluate('window.__ec.command({ kind: 2, units: window.__ec.mine() })');
+  await expect.poll(() => page.evaluate('window.__ec.targets()[0]')).toEqual([]);
+  await tapBuilding(page, 'generatorYard');
+  await page.locator('#bp-repair').click();
+  await expect.poll(hp, { timeout: 20_000 }).toBe(yard[3]);
 });
