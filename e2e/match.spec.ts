@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { shadowsOff } from './shadows-off';
+import { lightDrawing } from './light-drawing';
 
-test.use({ storageState: shadowsOff });
+test.use({ storageState: lightDrawing });
 
 /** Base building: a match starts by default. */
 

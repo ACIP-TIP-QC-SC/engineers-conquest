@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { shadowsOff } from './shadows-off';
+import { lightDrawing } from './light-drawing';
 
-test.use({ storageState: shadowsOff });
+test.use({ storageState: lightDrawing });
 
 /** Two levels on the screen: taps, placing and the map choice on Snowline City. */
 

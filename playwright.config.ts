@@ -9,7 +9,8 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: 'http://localhost:4173/',
-    trace: 'retain-on-failure',
+    // Recording every test slows the build computers; a failed test is recorded when it is tried again.
+    trace: 'on-first-retry',
   },
   projects: [
     {
