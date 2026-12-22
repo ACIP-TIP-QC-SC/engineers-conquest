@@ -29,8 +29,11 @@ import {
   FLAG_ALIVE,
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
+  GAS_STRIDE,
+  STATE_CORRODED,
   STATE_DUG,
   STATE_INSIDE,
+  STATE_LOAD_SHIFT,
   STATE_MENDING,
   STATE_OVERDRIVE,
   STATE_RANK,
@@ -152,6 +155,23 @@ const FOG_DARK = 205;
 /** The most the fog changes per drawn frame, so its edge glides. */
 const FOG_STEP = 14;
 const OVERDRIVE_GLOW = new THREE.Color(0xff6a1a);
+const STIM_GLOW = new THREE.Color(0xff4fd8);
+const GAS_TRAIL_GLOW = new THREE.Color(0xe8ff4a);
+/** Units and buildings eaten by acid. */
+const CORRODED = new THREE.Color(0xeaf02a);
+/** Gas lies between these two greens. */
+const GAS_LIGHT = new THREE.Color(0xc6e64a);
+const GAS_DARK = new THREE.Color(0x7fa82e);
+/** How wide a tile's puff of gas is, in tiles, and in how many updates it thins out at the end. */
+const GAS_SIZE = 2.1;
+const GAS_THIN_TICKS = 18;
+/** The share of the way a puff grows or shrinks to its size each drawn frame. */
+const GAS_GLIDE = 0.12;
+/** Puffs of a spray: how long they fly, how many a shot, and the most drawn. */
+const SPRAY_MS = 420;
+const SPRAY_PUFFS = 5;
+const SPLASH_MS = 500;
+const MAX_PUFFS = 800;
 const GARRISON_PIP = new THREE.Color(0x7dff8a);
 
 /** Colours of the ground marker left by an order. */
@@ -201,6 +221,19 @@ interface Burst {
   start: number;
   /** Scale of the burst (1 for a tank). */
   size?: number;
+}
+
+/** A puff of gas or acid flying from one spot to another (tiles; y is up), growing on the way. */
+interface Puff {
+  ax: number;
+  ay: number;
+  az: number;
+  bx: number;
+  by: number;
+  bz: number;
+  start: number;
+  life: number;
+  size: number;
 }
 
 export interface SceneStats {
@@ -264,6 +297,18 @@ export class BattleScene {
   /** Lightning, and the wires of live fences. */
   private readonly bolts: THREE.InstancedMesh;
   private readonly wires: THREE.InstancedMesh;
+  /** Gas lying on the ground, and the puffs of sprays and acid. */
+  private readonly gas: THREE.InstancedMesh;
+  private readonly puffs: THREE.InstancedMesh;
+  /** By tile: how much of a full puff to show (0..1), and how much is drawn now. */
+  private readonly gasTiles = new Map<number, { goal: number; now: number }>();
+  private puffList: Puff[] = [];
+  /** The two tanks on a Fume Carrier's back, and a green pip for each soldier in it. */
+  private readonly canisters: THREE.InstancedMesh;
+  private readonly pips: THREE.InstancedMesh;
+  /** Blue rings under the carriers selected soldiers are heading into. */
+  private readonly enterRings: THREE.InstancedMesh;
+  private enteredUnits: readonly number[] = [];
   private flashList: Burst[] = [];
   private blastList: Burst[] = [];
   private width = 1;
@@ -418,6 +463,15 @@ export class BattleScene {
     this.bolts = this.instanced(beam, new THREE.MeshBasicMaterial({ color: 0x4fc3ff }), MAX_BOLTS * BOLT_PARTS, false);
     this.wires = this.instanced(beam.clone(), new THREE.MeshBasicMaterial({ color: 0x8fe6ff }), 64, false);
 
+    const puff = puffTexture();
+    const cloud = (opacity: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ map: puff, transparent: true, opacity, depthWrite: false });
+    this.gas = this.instanced(new THREE.PlaneGeometry(1, 1), cloud(0.5), 512, false, true);
+    this.puffs = this.instanced(new THREE.PlaneGeometry(1, 1), cloud(0.6), MAX_PUFFS, false, true);
+    const canister = (side: number): THREE.BufferGeometry => new THREE.CylinderGeometry(0.27, 0.27, 1.25, 10).rotateZ(Math.PI / 2).translate(-0.3, 0.95, side * 0.31);
+    this.canisters = this.instanced(mergeBoxes([canister(-1), canister(1)]), lambert(0xffffff), 512, true);
+    this.pips = this.instanced(new THREE.PlaneGeometry(0.2, 0.2), overlay(0x7dff8a), 512, false);
+    this.pips.renderOrder = 3;
+
     // Buildings: a body, a roof in the faction's trim colour, and a chimney or mast for some.
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     this.bodies = this.instanced(box, lambert(0xffffff), FIRST_BUILDINGS, true);
@@ -455,6 +509,7 @@ export class BattleScene {
       this.scene.add(m);
     }
     this.targetRings = this.instanced(ringGeo, overlay(0xff3b30), MAX_UNITS, false);
+    this.enterRings = this.instanced(ringGeo, overlay(ENTER_BLUE.getHex()), 64, false);
     this.rallyPole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6).translate(0, 1.1, 0),
       new THREE.MeshBasicMaterial({ color: 0x7dff8a }),
@@ -668,6 +723,7 @@ export class BattleScene {
       this.col.copy(colour);
       if (rising) this.col.lerp(SCAFFOLD, buf[o + BS_WORKING]! & 4 ? 0.55 : 0.7);
       else this.col.multiplyScalar(0.8);
+      if (buf[o + BS_WORKING]! & 16) this.col.lerp(CORRODED, 0.55);
       // A building your selected units were told to attack glows red; one they are going into, blue.
       const aimed = this.aimedBuildings.has(id) ? TARGET_RED : this.enteredBuildings.has(id) ? ENTER_BLUE : null;
       if (aimed) {
@@ -819,10 +875,10 @@ export class BattleScene {
     this.showRange(t, g.tx, g.ty);
   }
 
-  /** The circle around a defense (how far it fires) or a repair building (how far it mends). */
+  /** The circle around a defense (how far it fires), a repair building (how far it mends) or a Scrubber Tower (how far it clears gas). */
   private showRange(t: BuildingType, tx: number, ty: number): void {
-    const mends = t.role === 'repair';
-    const reach = (mends ? ECONOMY.bayRadius : defenseReach(t)) / SUB;
+    const mends = helpsNear(t);
+    const reach = (t.role === 'repair' ? ECONOMY.bayRadius : mends ? t.scrubTiles * SUB : defenseReach(t)) / SUB;
     this.rangeMark.visible = reach > 0;
     if (reach > 0) {
       this.layRange(tx + t.w / 2, ty + t.h / 2, reach, !mends);
@@ -857,9 +913,10 @@ export class BattleScene {
     return [[...this.aimedBuildings], [...this.aimedUnits], [...this.enteredBuildings]];
   }
 
-  /** Marks in red what the selected units were told to attack, and in blue the buildings they are going into. */
-  setTargets(buildings: ReadonlySet<number>, units: readonly number[], entered: ReadonlySet<number>): void {
+  /** Marks in red what the selected units were told to attack, and in blue the buildings and carriers (`boarded`) they are going into. */
+  setTargets(buildings: ReadonlySet<number>, units: readonly number[], entered: ReadonlySet<number>, boarded: readonly number[] = []): void {
     this.aimedUnits = units;
+    this.enteredUnits = boarded;
     const same = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean => a.size === b.size && [...a].every((v) => b.has(v));
     if (same(buildings, this.aimedBuildings) && same(entered, this.enteredBuildings)) return;
     this.aimedBuildings = buildings;
@@ -870,10 +927,10 @@ export class BattleScene {
   /** Outlines the selected building and shows its rally point, or hides both with null. */
   setBuildingMark(m: BuildingMark | null): void {
     this.outline.visible = m !== null;
-    // A selected repair building shows its reach, unless a building being placed is showing its own.
+    // A selected repair building or Scrubber Tower shows its reach, unless a building being placed is showing its own.
     if (!this.ghostMesh.visible) {
       const t = m?.type === undefined ? undefined : BUILDINGS[m.type]!;
-      if (m && t?.role === 'repair') this.showRange(t, m.tx, m.ty);
+      if (m && t && helpsNear(t)) this.showRange(t, m.tx, m.ty);
       else this.rangeMark.visible = false;
     }
     const rally = m !== null && m.rallyX !== undefined && m.rallyZ !== undefined;
@@ -941,9 +998,13 @@ export class BattleScene {
         if (fired && fired.chain > 0) {
           const up = unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y;
           this.boltList.push({ ax: sx, ay: from + up, az: sy, bx: ex, by: to + 0.45, bz: ey, start: now });
+        } else if (fired && fired.cone > 0) {
+          this.spray(sx, from + (unit < 0 ? 1.4 : 0.55), sy, ex, to + 0.4, ey, fired.cone * ANGLE_TO_RAD, now);
         } else if (charge) this.shellList.push({ sx: ex, sy: ey, ex, ey, from: to, to, start: now, dur: events[e + 6]! * TICK_MS });
         else this.shellList.push({ sx, sy, ex, ey, from, to, start: now, dur: events[e + 6]! * TICK_MS });
-        this.flashList.push({ x: sx, y: sy, z: from + (unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03), start: now });
+        // Acid bursts into green drops where it lands.
+        if (fired && fired.corrode > 0) this.splash(ex, to, ey, now + events[e + 6]! * TICK_MS);
+        if (!fired || fired.cone === 0) this.flashList.push({ x: sx, y: sy, z: from + (unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03), start: now });
       } else if (type === EV_ARC) {
         const [ax, az, bx, bz] = [1, 2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         this.boltList.push({ ax, ay: this.heightAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + 0.45, bz, start: now });
@@ -962,6 +1023,41 @@ export class BattleScene {
         }
       }
     }
+  }
+
+  /** Puffs fanned over a spray's cone (`half` to each side, in radians). */
+  private spray(ax: number, ay: number, az: number, x: number, y: number, z: number, half: number, now: number): void {
+    const far = Math.hypot(x - ax, z - az);
+    const way = Math.atan2(z - az, x - ax);
+    for (let k = 0; k < SPRAY_PUFFS; k++) {
+      const a = way + ((2 * k) / (SPRAY_PUFFS - 1) - 1) * half * 0.8;
+      const d = far * (k % 2 ? 0.75 : 1);
+      this.puffList.push({ ax, ay, az, bx: ax + Math.cos(a) * d, by: y, bz: az + Math.sin(a) * d, start: now + k * 25, life: SPRAY_MS, size: 0.45 + far * 0.2 });
+    }
+  }
+
+  /** Drops of acid thrown up round a spot. */
+  private splash(x: number, y: number, z: number, start: number): void {
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.571 + x;
+      this.puffList.push({ ax: x, ay: y + 0.2, az: z, bx: x + Math.cos(a) * 0.55, by: y + 0.7, bz: z + Math.sin(a) * 0.55, start, life: SPLASH_MS, size: 0.8 });
+    }
+  }
+
+  /** The gas in sight (GAS_STRIDE values a tile), or null for none. */
+  setGas(buf: Int32Array | null): void {
+    for (const p of this.gasTiles.values()) p.goal = 0;
+    for (let o = 0; buf && o < buf.length; o += GAS_STRIDE) {
+      const goal = Math.min(1, buf[o + 1]! / GAS_THIN_TICKS);
+      const p = this.gasTiles.get(buf[o]!);
+      if (p) p.goal = goal;
+      else this.gasTiles.set(buf[o]!, { goal, now: 0 });
+    }
+  }
+
+  /** Tiles with gas drawn on them. */
+  get gasShown(): number {
+    return this.gasTiles.size;
   }
 
   /** The weapon behind a shot: of unit `by`'s type, or of building -1 - by. */
@@ -995,8 +1091,12 @@ export class BattleScene {
     const rm = this.rifles.instanceMatrix.array as Float32Array;
     const lm = this.legs.instanceMatrix.array as Float32Array;
     const dm = this.banks.instanceMatrix.array as Float32Array;
+    const km = this.canisters.instanceMatrix.array as Float32Array;
+    const kmc = this.canisters.instanceColor!.array as Float32Array;
+    let nk = 0;
     let nd = 0;
     let nc = 0;
+    let nb = 0;
     let ns = 0;
     let nl = 0;
     let k = 0;
@@ -1031,14 +1131,25 @@ export class BattleScene {
       this.drawFlags[i] = flags;
       const faction = type?.faction ?? -1;
       this.unitColour(faction, team, body);
-      if (state & STATE_OVERDRIVE) body.lerp(OVERDRIVE_GLOW, 0.55);
+      if (state & STATE_CORRODED) body.lerp(CORRODED, 0.55);
+      if (state & STATE_OVERDRIVE) body.lerp(type?.ability === 'stim' ? STIM_GLOW : type?.ability === 'gasTrail' ? GAS_TRAIL_GLOW : OVERDRIVE_GLOW, 0.55);
       const trim = FACTION_TRIMS[faction] ?? TEAM_COLOURS[team]!;
+      if (type && type.look === 'carrier') {
+        // A chassis like a harvester's, with two gas tanks on its back.
+        if (nc < 512) {
+          writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
+          writeYaw(km, nk, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
+          writeColour(cmc, nc++, body);
+          writeColour(kmc, nk++, trim);
+        }
+        continue;
+      }
       if (type && type.role === 'harvester') {
         if (nc < 512) {
           writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
-          writeYaw(nm, nc, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
+          writeYaw(nm, nb, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
           writeColour(cmc, nc, body);
-          writeColour(nmc, nc, trim);
+          writeColour(nmc, nb++, trim);
           nc++;
         }
         continue;
@@ -1085,7 +1196,8 @@ export class BattleScene {
     }
     for (const [m, c] of [
       [this.carriers, nc],
-      [this.bins, nc],
+      [this.bins, nb],
+      [this.canisters, nk],
       [this.soldiers, ns],
       [this.helmets, ns],
       [this.rifles, ns],
@@ -1138,12 +1250,23 @@ export class BattleScene {
     let k = 0;
     let picked = 0;
     let ranks = 0;
+    let aboard = 0;
+    const pip = this.pips.instanceMatrix.array as Float32Array;
     const chev = this.chevrons.instanceMatrix.array as Float32Array;
     for (let i = 0; i < count; i++) {
       const rank = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! & STATE_RANK : 0;
       for (let c = 0; c < rank; c++) {
         this.pos.set(this.drawX[i]!, this.drawY[i]! + BAR_Y + 0.35 + c * 0.24, this.drawZ[i]!);
         this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(chev, ranks++ * 16);
+      }
+      const load = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! >> STATE_LOAD_SHIFT : 0;
+      for (let c = 0; c < load && aboard < 512; c++) {
+        // A row of pips under the health bar.
+        this.pos.set((c - (load - 1) / 2) * 0.28, 0, 0).applyQuaternion(this.billboard);
+        this.pos.x += this.drawX[i]!;
+        this.pos.y += this.drawY[i]! + BAR_Y - 0.36;
+        this.pos.z += this.drawZ[i]!;
+        this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(pip, aboard++ * 16);
       }
       if (!(this.drawFlags[i]! & FLAG_ALIVE) || (!this.selected[i] && !this.underRepair(i, next))) continue;
       const x = this.drawX[i]!;
@@ -1167,6 +1290,9 @@ export class BattleScene {
       fillCol[k * 3 + 2] = this.col.b;
       k++;
     }
+    this.pips.count = aboard;
+    this.pips.visible = aboard > 0;
+    this.pips.instanceMatrix.needsUpdate = true;
     this.chevrons.count = ranks;
     this.chevrons.visible = ranks > 0;
     this.chevrons.instanceMatrix.needsUpdate = true;
@@ -1175,14 +1301,20 @@ export class BattleScene {
       m.instanceMatrix.needsUpdate = true;
     }
     this.barFills.instanceColor!.needsUpdate = true;
-    const red = this.targetRings.instanceMatrix.array as Float32Array;
+    this.ringUnits(this.targetRings, this.aimedUnits);
+    this.ringUnits(this.enterRings, this.enteredUnits);
+  }
+
+  /** Rings of `mesh` under the living units among `units`. */
+  private ringUnits(mesh: THREE.InstancedMesh, units: readonly number[]): void {
+    const arr = mesh.instanceMatrix.array as Float32Array;
     let n = 0;
-    for (const u of this.aimedUnits) {
-      if (this.drawFlags[u]! & FLAG_ALIVE) this.layRing(red, n++, this.drawX[u]!, this.drawY[u]!, this.drawZ[u]!);
+    for (const u of units) {
+      if (n < mesh.instanceMatrix.count && this.drawFlags[u]! & FLAG_ALIVE) this.layRing(arr, n++, this.drawX[u]!, this.drawY[u]!, this.drawZ[u]!);
     }
-    this.targetRings.count = n;
-    this.targetRings.visible = n > 0;
-    this.targetRings.instanceMatrix.needsUpdate = true;
+    mesh.count = n;
+    mesh.visible = n > 0;
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   /** A ring flat on the ground round a unit, along the slope on a ramp. */
@@ -1217,6 +1349,8 @@ export class BattleScene {
   reset(): void {
     this.shellList = [];
     this.boltList = [];
+    this.puffList = [];
+    this.gasTiles.clear();
     this.flashList = [];
     this.blastList = [];
     this.lastFire.fill(-1e9);
@@ -1269,6 +1403,8 @@ export class BattleScene {
     this.bolts.visible = k > 0;
     this.bolts.instanceMatrix.needsUpdate = true;
 
+    this.drawGas(now);
+
     this.flashList = this.flashList.filter((f) => now - f.start < FLASH_MS);
     this.drawBursts(this.flashes, this.flashList, now, FLASH_MS, (p) => 1.2 - p * 0.8);
     this.blastList = this.blastList.filter((f) => now - f.start < BLAST_MS);
@@ -1300,6 +1436,52 @@ export class BattleScene {
     this.markers.count = k;
     this.markers.instanceMatrix.needsUpdate = true;
     this.markers.instanceColor!.needsUpdate = true;
+  }
+
+  /** Gas on the ground as soft puffs that drift a little, and the puffs in the air. */
+  private drawGas(now: number): void {
+    makeRoom(this.gas, this.gasTiles.size);
+    const gm = this.gas.instanceMatrix.array as Float32Array;
+    const gc = this.gas.instanceColor!.array as Float32Array;
+    let k = 0;
+    for (const [c, p] of this.gasTiles) {
+      p.now += (p.goal - p.now) * GAS_GLIDE;
+      if (p.goal === 0 && p.now < 0.04) {
+        this.gasTiles.delete(c);
+        continue;
+      }
+      // Every tile's puff has its own place, size, shade and pace.
+      const own = (c * 7919) % 97;
+      const sway = now * 0.0007 + own;
+      const x = (c % this.mapWidth) + 0.5 + Math.sin(sway) * 0.3;
+      const z = Math.floor(c / this.mapWidth) + 0.5 + Math.cos(sway * 0.8) * 0.3;
+      const s = GAS_SIZE * p.now * (0.85 + (own % 7) * 0.05);
+      this.quat.setFromAxisAngle(FORWARD, own + now * 0.0002 * (own % 2 ? 1 : -1)).premultiply(this.billboard);
+      this.tmp.compose(this.pos.set(x, this.heightAt(x, z) + 0.75 + (own % 5) * 0.05, z), this.quat, this.scl.set(s, s, s)).toArray(gm, k * 16);
+      writeColour(gc, k++, this.col.copy(GAS_DARK).lerp(GAS_LIGHT, (own % 11) / 10));
+    }
+    this.puffList = this.puffList.filter((p) => now - p.start < p.life).slice(-MAX_PUFFS);
+    const pm = this.puffs.instanceMatrix.array as Float32Array;
+    const pc = this.puffs.instanceColor!.array as Float32Array;
+    let n = 0;
+    for (const p of this.puffList) {
+      const t = (now - p.start) / p.life;
+      if (t < 0) continue;
+      const out = 1 - (1 - t) * (1 - t);
+      const s = p.size * (0.3 + 0.7 * out) * (t > 0.7 ? (1 - t) / 0.3 : 1);
+      this.pos.set(lerp(p.ax, p.bx, out), lerp(p.ay, p.by, out), lerp(p.az, p.bz, out));
+      this.tmp.compose(this.pos, this.billboard, this.scl.set(s, s, s)).toArray(pm, n * 16);
+      writeColour(pc, n++, GAS_LIGHT);
+    }
+    for (const [m, count] of [
+      [this.gas, k],
+      [this.puffs, n],
+    ] as const) {
+      m.count = count;
+      m.visible = count > 0;
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor!.needsUpdate = true;
+    }
   }
 
   private drawBursts(mesh: THREE.InstancedMesh, list: Burst[], now: number, life: number, size: (p: number) => number): void {
@@ -1381,8 +1563,36 @@ export class BattleScene {
 
 const SCAFFOLD = new THREE.Color(0xd8d2c0);
 const UP = new THREE.Vector3(0, 1, 0);
+const FORWARD = new THREE.Vector3(0, 0, 1);
 /** The sun follows the view over a large map in steps of this many tiles. */
 const SUN_STEP = 8;
+
+/** Whether a building does something for what is near it: mends vehicles or clears gas. */
+function helpsNear(t: BuildingType): boolean {
+  return t.role === 'repair' || t.scrubTiles > 0;
+}
+
+/** A soft, uneven white puff, thinner toward its edge. */
+function puffTexture(): THREE.DataTexture {
+  const N = 64;
+  const px = new Uint8Array(N * N * 4).fill(255);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const dx = (x + 0.5) / N - 0.5;
+      const dy = (y + 0.5) / N - 0.5;
+      const lumps = 0.5 + 0.09 * Math.sin(dx * 17 + 1) * Math.sin(dy * 15) + 0.06 * Math.sin(dx * 29 - dy * 23);
+      const edge = Math.max(0, 1 - Math.hypot(dx, dy) / lumps);
+      const rim = Math.max(0, Math.min(1, (0.5 - Math.hypot(dx, dy)) * 8));
+      px[(y * N + x) * 4 + 3] = Math.round(255 * Math.min(1, edge * 1.6) * rim);
+    }
+  }
+  const t = new THREE.DataTexture(px, N, N);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
 
 /** A flat ring from `inner` to `outer` made of small pieces, so it can be laid over uneven ground. `share` holds each corner's angle and share of the radius. */
 function roundSheet(inner: number, outer: number, rings: number): THREE.BufferGeometry {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as F from '../../src/sim/fixed';
 import { CMD_MOVE, MOVE_ATTACK } from '../../src/sim/commands';
-import { COMBAT, ECONOMY, FACTION_ELECTRICAL, MAP_OPEN, OPEN_GROUND, UNITS } from '../../src/sim/catalog';
+import { COMBAT, ECONOMY, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAP_OPEN, OPEN_GROUND, UNITS } from '../../src/sim/catalog';
 import { CONFIG } from '../../src/sim/config';
 import { PLAYER_TEAM, World, matchConfig } from '../../src/sim/world';
 
@@ -59,6 +59,26 @@ describe('99 of 100 rules updates take under 8 ms', () => {
         map: MAP_OPEN,
         opponent: 1,
         armies: [side(), side()],
+        fog: 1,
+      });
+      // Until the armies meet.
+      for (let t = 0; t < 240; t++) w.step();
+      return w;
+    });
+    expect(p99).toBeLessThan(8);
+  }, 30_000);
+
+  it('with 250 against 250 units in clouds of gas', () => {
+    const army = (id: string, n: number): [number, number] => [UNITS.findIndex((u) => u.id === id), n];
+    const p99 = slowest(() => {
+      const w = new World(3, ECONOMY.unitCap, 'match', matchConfig(CONFIG, OPEN_GROUND), [FACTION_CHEMICAL, FACTION_ELECTRICAL], {
+        kind: 'lab',
+        map: MAP_OPEN,
+        opponent: 1,
+        armies: [
+          [army('sprayer', 150), army('acidGrenadier', 60), army('maskedTrooper', COMBAT.lab.maxPerSide - 210)],
+          [army('voltRifleman', 150), army('arcRover', 50), army('stormcoilTank', COMBAT.lab.maxPerSide - 200)],
+        ],
         fog: 1,
       });
       // Until the armies meet.

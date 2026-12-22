@@ -1,0 +1,33 @@
+# Published record
+
+Everything that went live, newest first. Claude adds a line after every publish, once the live page shows the new version.
+Times are Manila time, from GitHub's publishing runs. What changed in detail is in the change log of the game's repository.
+
+Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
+
+| Version | Live since | What was published |
+| --- | --- | --- |
+| 0.12.0 | 2026-12-23 01:33 | Electrical Engineering: chain lightning, Grid Surplus, Fence Pylons; any faction for both sides |
+| 0.11.0 | 2026-12-22 23:11 | Bridges, Desert Lake and Island City. Also put v0.10.1 live (every building is drawn, however many there are) |
+| 0.10.0 | 2026-12-22 21:25 | Plateaus, ramps, rock that stops shots, the new Snowline City |
+| 0.9.2 | 2026-12-22 20:10 | Units no longer go round walls their side has not seen |
+| 0.9.1 | 2026-12-22 19:30 | Patrols wait while they fight, Pause and Continue, Pillbox for 12, new Overdrive |
+| 0.9.0 | 2026-12-22 18:00 | Fog of war, ranks, crushing, the Ability button, garrisons, Field Maintenance |
+| 0.8.6 | 2026-12-22 16:43 | Repair buildings for vehicles |
+| 0.8.5 | 2026-12-22 16:09 | Walls are obstacles, not targets. Also put v0.8.4 live (range circles while placing a defense) |
+| 0.8.3 | 2026-12-22 15:53 | Repairs run to 100%; anti-air defenses say so |
+| 0.8.2 | 2026-12-22 15:12 | Whole armies fight; the opponent repairs; slower repairs |
+| 0.8.1 | 2026-12-22 14:28 | Queues of 20 for each unit, no selection limit |
+| 0.8.0 | 2026-12-22 14:04 | No builders, losing the HQ loses the match, better routes, red targets |
+| 0.7.0 | 2026-12-22 05:15 | Combat for Civil and Mechanical, defenses, victory and defeat, Battle lab |
+| 0.6.0 | 2026-12-22 03:18 | Autosave, Continue and the reload check |
+| 0.5.0 | 2026-12-22 02:59 | Training units, repair, sell, walls and the minimap |
+| 0.4.0 | 2026-12-22 02:26 | Base building, power, Scrap and harvesters |
+| 0.3.4 | 2026-12-22 01:57 | Messages no longer stay behind in the top strip |
+| 0.3.3 | 2026-12-22 01:46 | Selection limited to 60 units (removed again in 0.8.1) |
+| 0.3.2 | 2026-12-22 01:40 | Big groups move in formation; deeper top strip |
+| 0.3.1 | 2026-12-22 01:14 | Fixes from the first iPad test of the controls |
+| 0.3.0 | 2026-12-22 00:31 | Camera, touch controls, command bar and groups |
+| 0.2.1 | 2026-12-21 23:55 | Fills the whole iPad screen |
+| 0.2.0 | 2026-12-21 22:43 | Stress test with up to 500 tanks |
+| 0.1.0 | 2026-12-21 21:18 | The app installs on the iPad and opens offline |

@@ -850,3 +850,21 @@ body[data-mode='match'] #hud {
 body[data-mode='match'] #selection-info {
   left: calc(max(10px, env(safe-area-inset-left)) + 250px);
 }
+
+/* Over the selection line, while a selected carrier has soldiers in it. */
+#unload-btn {
+  position: fixed;
+  left: calc(max(10px, env(safe-area-inset-left)) + 84px);
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 88px);
+  min-height: 48px;
+  padding: 0 14px;
+  background: var(--panel);
+}
+
+#unload-btn[hidden] {
+  display: none;
+}
+
+body[data-mode='match'] #unload-btn {
+  left: calc(max(10px, env(safe-area-inset-left)) + 250px);
+}

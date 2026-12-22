@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Updated 2026-12-22 at v0.12.0, hand-off 9: Phases 0 to 3 are done, and Phase 4 up to step 4B1 (Electrical). Next is 4B2 (Chemical); see "Next steps". From now on Claude builds, pushes and publishes the approved steps without asking each time.
+Updated 2026-12-23 at v0.13.0: Phases 0 to 3 are done, and Phase 4 up to step 4B2 (Chemical). Next is the plan for four-player matches; see "Next steps". From now on Claude builds, pushes and publishes the approved steps without asking each time.
 
 Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
@@ -566,7 +566,7 @@ The four build stages already agreed (A to D), with stage A split in three becau
 1. **4A1, combat core (Civil and Mechanical, Tier 1):** weapons, damage table, infantry, Hardhat, Demolition Crew, Compactor, Rivetman, Exo Trooper, Strider, Bulwark; barracks train infantry instead of builders (builders were removed in v0.8.0); defenses fire; buildings are destroyed; victory and defeat; the scripted opponent; the Battle lab; the test tank leaves the build menu.
 2. **4A2, battle systems:** fog of war, veterancy, crushing, the Pillbox garrison, the Ability button with dig in, Demolition charge and Overdrive, and Field Maintenance. (Vehicle repair was built ahead of this step, in v0.8.6, as a repair building.)
 3. **4A3, terrain and maps:** 4A3a (levels, ramps, mountains, the new Map 1), then 4A3b (water, bridges, Maps 2 and 3). See "Step 4A3 plan" below.
-4. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; the main menu picks any faction. Stress test rerun with gas and lightning. Built in two parts: **4B1 Electrical** (v0.12.0), then **4B2 Chemical**. Your decisions, 2026-12-22: the decon shower goes on Chemical's repair building; neither faction has a garrison.
+4. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; the main menu picks any faction. Stress test rerun with gas and lightning. Built in two parts: **4B1 Electrical** (v0.12.0), then **4B2 Chemical** (v0.13.0). Your decisions, 2026-12-22: the decon shower goes on Chemical's repair building; neither faction has a garrison.
 5. **Four-player matches:** Maps 4 and 5, 2 against 2 or free-for-all (see "Step 4A3 plan"). Its own plan and approval.
 6. **4C, Tier 2 for all four factions:** labs unlock artillery, support vehicles, aircraft and heavy defenses; air movement and Flak; Machine Shop upgrades, Thick Wall, Capacitor Bank, EMP Van, Recovery Rig wreck salvage, Concrete Pumper, Sky Crane (with the prefab Pillbox drop), brace, Crop Duster gas lines, Catalyzed Bruiser.
 7. **4D, Tier 3 and Capstones:** Tunnel Boring Machine, Colossus Walker, Railgun Carriage, Apex Mutant, Catalyst Vats; the four Capstones with a 6-minute charge and a countdown every player sees, and a match setting to switch Capstones off. Final stress test with every effect.
@@ -701,8 +701,8 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] You: say yes to publishing v0.11.0 (2026-12-22)
 - [x] Claude: step 4B1, Electrical Tier 1 (v0.12.0)
 - [x] You: say yes to publishing v0.12.0 (2026-12-22)
-- [ ] You: check v0.11.0 and v0.12.0 on the iPad
-- [ ] Claude: step 4B2, Chemical Tier 1
+- [x] Claude: step 4B2, Chemical Tier 1 (v0.13.0)
+- [ ] You: check v0.11.0, v0.12.0 and v0.13.0 on the iPad
 - [ ] Claude: plan the four-player step for your approval
 - [ ] Claude: build the four-player step, once approved
 - [ ] Claude: step 4C, Tier 2 and aircraft
@@ -922,7 +922,7 @@ Chemical Engineering wins with numbers: cheap, fast-training masked infantry and
 
 | Unit | Tier | Scrap | Armor | Weapon | Role |
 | --- | --- | --- | --- | --- | --- |
-| ~~Process Tech~~ | | | | | Dropped as a builder. The decon shower goes on the repair building (4B2). |
+| ~~Process Tech~~ | | | | | Dropped as a builder. The decon shower is on the repair building, the Decon Bay (3 × 3, 1,000 Scrap, −30 power), built in 4B2. |
 | Masked Trooper | 1 | 100 | Infantry | Carbine (Ballistic) | Basic infantry; fires at aircraft at half damage. |
 | Sprayer | 1 | 200 | Infantry | Gas sprayer (Chemical) | Short-range cone. Deals triple damage to infantry hiding in garrisons and bunkers. |
 | Acid Grenadier | 1 | 300 | Infantry | Acid grenades (Chemical) | Applies Corrode. The faction’s early answer to tanks. |

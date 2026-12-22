@@ -95,3 +95,51 @@ test('the Battle lab has a fog switch, and mechs go into Overdrive with the Abil
   await expect(ability).toContainText(/Overdrive \d+ s/);
   expect(await page.evaluate('window.__ec.mine().every((u) => (window.__ec.state(u) & 8) !== 0)')).toBe(true);
 });
+
+test('Chemical: soldiers tapped onto a Fume Carrier climb in and Unload lets them out; sprays leave gas that clears', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('ec-lab', JSON.stringify({ factions: [3, 0], map: 3, attack: false, fog: false, counts: [{ maskedTrooper: 3, sprayer: 2, fumeCarrier: 1 }, { hardhat: 1 }] }));
+  });
+  await ready(page);
+  await page.locator('#main-menu-btn').click();
+  await page.locator('#mm-lab').click();
+  await page.locator('#lab-start').click();
+  await expect.poll(() => page.evaluate('window.__ec.mine().length')).toBe(6);
+  const ability = page.locator('[data-cmd="ability"]');
+  const unload = page.locator('#unload-btn');
+  // The troopers are units 0 to 2, the Sprayers 3 and 4, the carrier 5.
+  const tapUnit = async (u: number): Promise<void> => {
+    const [x, y] = (await page.evaluate(`window.__ec.unitScreen(${u})`)) as [number, number];
+    await page.touchscreen.tap(x, y);
+  };
+  await tapUnit(0);
+  await expect.poll(() => page.evaluate('window.__ec.selection()')).toEqual([0]);
+  await page.locator('[data-cmd="sameType"]').click();
+  await expect.poll(() => page.evaluate('window.__ec.selection()')).toEqual([0, 1, 2]);
+  await expect(unload).toBeHidden();
+  await tapUnit(5);
+  await expect.poll(() => page.evaluate('window.__ec.aboard(5)'), { timeout: 20_000 }).toBe(3);
+  // Those inside leave the selection and the screen.
+  await expect.poll(() => page.evaluate('window.__ec.selection()')).toEqual([]);
+  expect(await page.evaluate('window.__ec.onScreen()')).toEqual([3, 4, 5]);
+  await tapUnit(5);
+  await expect(ability).toHaveText('Gas trail');
+  await expect(unload).toHaveText('Unload 3 soldiers');
+  await unload.click();
+  await expect.poll(() => page.evaluate('window.__ec.mine().length')).toBe(6);
+  await expect(unload).toBeHidden();
+  // Gas from the carrier's trail, and its button counting down.
+  expect(await page.evaluate('window.__ec.gasTiles()')).toBe(0);
+  await ability.click();
+  await expect(ability).toContainText(/Gas trail \d+ s/);
+  await expect.poll(() => page.evaluate('window.__ec.gasTiles()')).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate('window.__ec.gasTiles()'), { timeout: 30_000 }).toBe(0);
+  // A Sprayer told to fire at the ground.
+  const at = (await page.evaluate('(() => { const e = window.__ec; const [x, y] = e.unitScreen(3); return e.ground(x, y); })()')) as { x: number; y: number };
+  await page.evaluate(`window.__ec.command({ kind: 6, units: [3], x: ${at.x + 2048}, y: ${at.y} })`);
+  await expect.poll(() => page.evaluate('window.__ec.gasTiles()'), { timeout: 10_000 }).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});

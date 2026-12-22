@@ -1,13 +1,15 @@
 import * as A from './angle';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
-import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, type FieldDef, type MapDef, type Weapon } from './catalog';
+import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, type BuildingRole, type FieldDef, type MapDef, type Weapon } from './catalog';
 import {
+  CMD_BOARD,
   CMD_BUILD,
   CMD_BUILD_WALL,
   CMD_CANCEL_REPAIR,
   CMD_DEQUEUE,
   CMD_GARRISON,
+  CMD_GET_OUT,
   CMD_HARVEST,
   CMD_QUEUE,
   CMD_RALLY,
@@ -34,7 +36,7 @@ import {
   canPlace,
   type PlaceWorld,
 } from './placement';
-import { World, type MatchSetup } from './world';
+import { ABOARD, World, type MatchSetup } from './world';
 import { SMALL, type TileMap } from './map';
 import { reveal } from './fog';
 import { pack, unpack, type Packed } from './save';
@@ -91,6 +93,8 @@ export interface Building {
   link: number;
   /** The same as the other side last saw it. */
   linkSeen: number;
+  /** The update until which it is corroded and takes more damage. */
+  corroded: number;
 }
 
 export interface Player {
@@ -164,7 +168,7 @@ export const BS_STATE = 4;
 /** Build progress, 0..1000. */
 export const BS_PROGRESS = 5;
 export const BS_HP = 6;
-/** 1 while it goes up, 2 while it is being repaired, plus 4 when it moved on in the last update, plus 8 while paused. */
+/** 1 while it goes up, 2 while it is being repaired, plus 4 when it moved on in the last update, plus 8 while paused, plus 16 while corroded. */
 export const BS_WORKING = 7;
 /**
  * Units in the queue, then up to QUEUE_GROUPS pairs of unit type (-1 when empty)
@@ -291,7 +295,10 @@ export class Base {
     // a factory and one defense that fires at ground units.
     const enemy = FACTIONS[factions[1]]!;
     const [ex, ey] = map.hq[1];
-    const roles = ['power', 'refinery', 'barracks', 'power', 'factory', 'defense'] as const;
+    const roles: BuildingRole[] = ['power', 'refinery', 'barracks', 'power', 'factory', 'defense'];
+    // A faction whose factory makes nothing that fights yet gets a second barracks.
+    const makesFighters = BUILDINGS.some((b) => b.faction === enemy.index && b.role === 'factory' && b.trains.some((u) => UNITS[u]!.weapon >= 0));
+    if (!makesFighters) roles.push('barracks');
     for (const role of roles) {
       const t = BUILDINGS.find(
         (b) => b.faction === enemy.index && b.role === role && (role !== 'defense' || (b.weapon >= 0 && WEAPONS[b.weapon]!.ground === 1)),
@@ -404,7 +411,7 @@ export class Base {
     unpack(this, s.arrays);
     s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
     this.buildings.length = 0;
-    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, queue: [...b.queue] });
+    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, corroded: b.corroded ?? 0, queue: [...b.queue] });
     s.fields.forEach(([amount, max], k) => {
       this.fields[k]!.amount = amount;
       this.fields[k]!.max = max;
@@ -455,6 +462,7 @@ export class Base {
       mAim: 0,
       link: 0,
       linkSeen: 0,
+      corroded: 0,
     });
     this.world.map.setFootprint(tx, ty, t.w, t.h, id);
     return id;
@@ -643,7 +651,10 @@ export class Base {
     }
     this.updateConstruction();
     this.updateProduction();
-    if (tick % 15 === 7) this.updateBays();
+    if (tick % 15 === 7) {
+      this.updateBays();
+      this.updateDecon();
+    }
     if (tick % 15 === 3) this.maintainTurrets();
     if (tick % 60 === 59) {
       const income = Math.trunc((ECONOMY.quarryIncomePerMinute * 100) / 15);
@@ -743,6 +754,30 @@ export class Base {
       p.cScrap -= pay;
       w.hp[i]! += gain;
     }
+  }
+
+  /** Once a second, powered Decon Bays wash Corrode off their side's units near them, and enemy gas off the ground. */
+  private updateDecon(): void {
+    const w = this.world;
+    this.buildings.forEach((b, id) => {
+      const t = BUILDINGS[b.type]!;
+      if (b.state !== B_DONE || t.role !== 'repair' || !FACTIONS[t.faction]!.decon || this.players[b.owner]!.powerMade === 0) return;
+      const [cx, cy] = this.middleOf(id);
+      w.clearGas(1 - b.owner, cx, cy, ECONOMY.bayRadius);
+      for (let i = 0; i < w.unitCount; i++) {
+        if (w.corroded[i]! > 0 && w.alive[i] && w.team[i] === b.owner && w.inside[i]! < 0 && F.distance(w.x[i]!, w.y[i]!, cx, cy) <= ECONOMY.bayRadius) w.corroded[i] = 0;
+      }
+    });
+  }
+
+  /** Scrubber Towers with enough power clear enemy gas round them. */
+  scrubGas(): void {
+    this.buildings.forEach((b, id) => {
+      const reach = BUILDINGS[b.type]!.scrubTiles;
+      if (reach === 0 || b.state !== B_DONE || this.lowPower(b.owner)) return;
+      const [cx, cy] = this.middleOf(id);
+      this.world.clearGas(1 - b.owner, cx, cy, reach * F.ONE);
+    });
   }
 
   /** Once a second, Field Maintenance mends finished turrets of factions that have it, left alone for a while, for free. */
@@ -871,9 +906,72 @@ export class Base {
     }
   }
 
-  /** Drives a soldier to the building it was told to go into, and in. */
+  /** The soldiers in carrier c. */
+  aboard(c: number): number[] {
+    const w = this.world;
+    const out: number[] = [];
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && w.inside[i] === ABOARD + c) out.push(i);
+    return out;
+  }
+
+  /** The nearest soldiers among `units` head for the player's carrier `cmd.target`, as many as there is room for. */
+  private commandBoard(cmd: Command, units: number[]): void {
+    const w = this.world;
+    const c = cmd.target ?? -1;
+    if (!Number.isInteger(c) || !w.alive[c] || w.team[c] !== 0) return;
+    let room = UNITS[w.utype[c]!]!.carries - this.aboard(c).length;
+    const can = units.filter((u) => !isVehicle(w.utype[u]!));
+    for (let i = 0; i < w.unitCount; i++) {
+      if (w.alive[i] && w.order[i] === ORDER_ENTER && w.orderTarget[i] === c && !can.includes(i)) room--;
+    }
+    const far = (u: number): number => F.distance(w.x[u]!, w.y[u]!, w.x[c]!, w.y[c]!);
+    can.sort((p, q) => far(p) - far(q) || p - q);
+    for (const u of can.slice(0, Math.max(0, room))) {
+      w.resetOrder(u);
+      w.order[u] = ORDER_ENTER;
+      w.orderTarget[u] = c;
+    }
+  }
+
+  /** Drives a soldier to the carrier it was told to climb into, and in. */
+  private steerBoard(i: number, c: number): number {
+    const w = this.world;
+    if (!w.alive[c] || w.team[c] !== w.team[i] || this.aboard(c).length >= UNITS[w.utype[c]!]!.carries) {
+      w.resetOrder(i);
+      return 0;
+    }
+    if (F.distance(w.x[i]!, w.y[i]!, w.x[c]!, w.y[c]!) <= w.radius[i]! + w.radius[c]! + COMBAT.carrier.boardReach) {
+      w.resetOrder(i);
+      w.inside[i] = ABOARD + c;
+      return 0;
+    }
+    return w.driveToward(i, w.x[c]!, w.y[c]!, w.map.cellAt(w.x[c]!, w.y[c]!), true);
+  }
+
+  /** Everyone in carrier c gets out round it; from a wrecked one, hurt. */
+  getOut(c: number, wrecked: boolean): void {
+    const w = this.world;
+    const map = w.map;
+    const area = map.region[SMALL]![map.cellAt(w.x[c]!, w.y[c]!)]!;
+    this.aboard(c).forEach((u, k) => {
+      w.inside[u] = -1;
+      w.resetOrder(u);
+      // Side by side in a ring round it, or where it stands when there is no room.
+      const a = A.wrap(w.hull[c]! + A.HALF_TURN + (k - 2) * 640);
+      const r = w.radius[c]! + w.radius[u]!;
+      const x = w.clampX(w.x[c]! + ((A.cos(a) * r) >> 10));
+      const y = w.clampY(w.y[c]! + ((A.sin(a) * r) >> 10));
+      const fits = map.region[SMALL]![map.cellAt(x, y)] === area;
+      w.x[u] = fits ? x : w.x[c]!;
+      w.y[u] = fits ? y : w.y[c]!;
+      if (wrecked) w.hp[u] = Math.max(1, Math.trunc((w.hp[u]! * COMBAT.carrier.wreckHpPercent) / 100));
+    });
+  }
+
+  /** Drives a soldier to the building or carrier it was told to go into, and in. */
   steerEnter(i: number): number {
     const w = this.world;
+    if (w.orderTarget[i]! < w.unitCount) return this.steerBoard(i, w.orderTarget[i]!);
     const id = w.orderTarget[i]! - w.unitCount;
     const b = this.buildings[id];
     if (!b || b.state !== B_DONE || this.garrisonOf(id).length >= BUILDINGS[b.type]!.garrison) {
@@ -921,6 +1019,7 @@ export class Base {
       const u = UNITS[b.queue[0]!]!;
       const p = this.players[b.owner]!;
       let rate = ECONOMY.buildCScrapPerTick;
+      if (!isVehicle(u.index)) rate = Math.trunc((rate * FACTIONS[p.faction]!.infantryRatePercent) / 100);
       if (this.lowPower(b.owner)) rate = Math.trunc((rate * ECONOMY.lowPowerPercent) / 100);
       const pay = Math.min(rate, u.cost * 100 - b.qSpent, p.cScrap);
       p.cScrap -= pay;
@@ -1090,10 +1189,17 @@ export class Base {
     if (!b || (b.state !== B_RISING && b.state !== B_DONE)) return;
     const p = World.hitPercent(weapon, ARMOR_STRUCTURE);
     if (p <= 0) return;
-    const dmg = Math.max(1, Math.trunc((weapon.damage * p * percent) / 10000));
+    let dmg = Math.max(1, Math.trunc((weapon.damage * p * percent) / 10000));
+    if (b.corroded > w.tick) dmg = Math.trunc((dmg * COMBAT.corrode.percent) / 100);
+    if (weapon.corrode) b.corroded = w.tick + COMBAT.corrode.ticks;
     b.hp -= dmg;
     b.fought = w.tick;
     const t = BUILDINGS[b.type]!;
+    if (weapon.garrisonPercent > 0 && t.garrison > 0) {
+      // Sprays get in: one of the soldiers inside is hit too.
+      const [first] = this.garrisonOf(id);
+      if (first !== undefined) w.hurtUnit(first, weapon, Math.trunc((percent * weapon.garrisonPercent) / 100), by, source);
+    }
     if (b.hp <= 0) {
       b.hp = 0;
       this.removeBuilding(id);
@@ -1261,7 +1367,7 @@ export class Base {
     let cy = 0;
     let n = 0;
     for (let i = 0; i < w.unitCount; i++) {
-      if (!w.alive[i] || w.team[i] !== 0 || !w.sees(1, w.x[i]!, w.y[i]!)) continue;
+      if (!w.alive[i] || w.team[i] !== 0 || w.inside[i]! >= 0 || !w.sees(1, w.x[i]!, w.y[i]!)) continue;
       cx += w.x[i]!;
       cy += w.y[i]!;
       n++;
@@ -1326,6 +1432,12 @@ export class Base {
         return;
       case CMD_UNLOAD:
         if (this.ownDone(cmd.target)) this.unload(cmd.target!);
+        return;
+      case CMD_BOARD:
+        this.commandBoard(cmd, units);
+        return;
+      case CMD_GET_OUT:
+        for (const u of units) this.getOut(u, false);
         return;
       case CMD_PAUSE: {
         const b = this.buildings[cmd.target ?? -1];
@@ -1680,7 +1792,7 @@ export class Base {
       out[o + BS_STATE] = b.state;
       out[o + BS_PROGRESS] = this.progressOf(b);
       out[o + BS_HP] = b.hp;
-      out[o + BS_WORKING] = (b.state === B_RISING ? 1 : b.repairing ? 2 : 0) + (b.working ? 4 : 0) + (b.paused ? 8 : 0);
+      out[o + BS_WORKING] = (b.state === B_RISING ? 1 : b.repairing ? 2 : 0) + (b.working ? 4 : 0) + (b.paused ? 8 : 0) + (b.corroded > w.tick ? 16 : 0);
       out[o + BS_QUEUE_LEN] = b.queue.length;
       for (let k = 0; k < QUEUE_GROUPS; k++) out[o + BS_QUEUE + 2 * k] = -1;
       const kinds = [...new Set(b.queue)].slice(0, QUEUE_GROUPS);
@@ -1769,6 +1881,7 @@ export class Base {
       mix(b.mAim);
       if (b.ghostFor) mix(b.ghostFor);
       if (b.link || b.linkSeen) mix(b.link * 64 + b.linkSeen);
+      if (b.corroded > this.world.tick) mix(b.corroded);
       if (b.paused) mix(1); // left out while 0, so saves from 0.9.0 still check out
     }
     for (const f of this.fields) mix(f.amount);

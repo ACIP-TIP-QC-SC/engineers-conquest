@@ -26,9 +26,10 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - Judge fights with 200 against 200. A fix that looked right with 60 units was wrong with real armies.
 - The stress checksum 1962410547 (300 tanks) must never change by accident. Other recorded results are updated with `npx vitest run -u`, only when the rules changed on purpose.
 - Old saves: new typed arrays load as 0 from older saves. Don't add new state to the checksum unless you also raise `SAVE_FORMAT`, or the reload check fails.
-- **New building types go at the end of the list,** because saves store type numbers: give them the next `later` number in the faction file (1 was 0.8.6, 2 is 0.12.0) and raise the loop in `catalog.ts`. A new faction's units and weapons follow the older factions' by themselves; units added to an older faction (4C) will need the same care.
+- **New building types go at the end of the list,** because saves store type numbers: give them the next `later` number in the faction file (1 was 0.8.6, 2 is 0.12.0, 3 is 0.13.0) and raise the loop in `catalog.ts`. Weapons are numbered as units and buildings are added, and shells in the air are saved by weapon number: a new faction must go in after all older units **and** buildings, `later` ones included. Check with a save that has shots in the air. Units added to an older faction (4C) will need the same care.
 - **Live fences** (`Base.updateFences`): each pylon holds its links (`link`) and what the other side last saw (`linkSeen`). `Base.fence` is the real fence, for running into things; `TileMap.fence` on a side's own map is what it plans with.
 - **Balance of a new faction:** compare armies of equal Scrap, each unit against each and mixed armies, from both starting sides. The side that is attacked in its lab formation has an edge, so always average the two.
+- **Numbers from the design are not enough for area weapons.** Sprays and gas grow with the size of the battle: with the first numbers Chemical won every large battle easily and lost the small ones. Measure at 5,000, 10,000 and 15,000 Scrap a side.
 - When something should gather around a building, test with 20 or more: the first repair building reached 6 tiles, but 20 vehicles park up to 8 tiles out.
 - In tests, put units on open ground (`snapToReachable`); one placed inside a rock block can't be shot.
 
@@ -46,7 +47,8 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 
 ## Known gaps
 
-- Civil loses battles of equal Scrap in the open against both Mechanical and Electrical (see the hand-off, step 4B2).
+- Civil loses battles of equal Scrap in the open against Electrical, and Chemical beats Electrical by too much there (see "Balance to watch" in the hand-off).
+- The computer doesn't use Stim, gas trails or Fume Carriers, and its soldiers don't walk out of gas (Phase 5).
 - The computer knows at once when a building it had seen is sold or destroyed out of its sight (`targetable`).
 - Battles of 250 against 250 take 5 to 8 ms at their slowest on the build computer, near the 8 ms limit of the speed check.
 - One rules update of 161 ms and a dip to 13 fps on the owner's iPad (v0.10.0, 124 units, over 250 buildings, screen being recorded). Not reproduced: the slowest here was 27 ms with walls going up and being sold, attack waves and 60 separate squads.

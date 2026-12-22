@@ -5,11 +5,13 @@ import { PLACE_OK, PLACE_TOO_FAR } from '../../src/sim/placement';
 import {
   CMD_ABILITY,
   CMD_ATTACK,
+  CMD_BOARD,
   CMD_BUILD,
   CMD_BUILD_WALL,
   CMD_RALLY,
   CMD_FORCE_FIRE,
   CMD_GARRISON,
+  CMD_GET_OUT,
   CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
@@ -618,5 +620,59 @@ describe('the Ability button', () => {
     expect(s.sent[1]).toEqual({ kind: CMD_UNLOAD, units: [], target: 7 });
     s.box.inside = 0;
     expect(s.c.ability()!.ready).toBe(false);
+  });
+});
+
+describe('Fume Carriers', () => {
+  /** Units 0 to 2 are soldiers, 3 a tank, 4 a carrier. */
+  function carriers() {
+    const s = setup();
+    const car = { inside: 0, room: 5 };
+    s.host.carrier = (u) => (u === 4 ? { ...car } : null);
+    s.host.rider = (u) => u < 3;
+    s.host.pick = () => 4;
+    return { ...s, car };
+  }
+
+  it('soldiers tapped onto one climb in, and stay selected until they are inside', () => {
+    const s = carriers();
+    s.c.select([0, 1, 3]);
+    s.tap(500, 500);
+    expect(s.sent.at(-1)).toMatchObject({ kind: CMD_BOARD, units: [0, 1], target: 4 });
+    expect(s.c.selection).toEqual([0, 1, 3]);
+  });
+
+  it('a full one says so and is selected; without soldiers a tap selects it as usual', () => {
+    const s = carriers();
+    s.car.inside = 5;
+    s.c.select([0]);
+    s.tap(500, 500);
+    expect(s.sent).toEqual([]);
+    expect(s.said.at(-1)).toBe('Full: 5 soldiers inside');
+    expect(s.c.selection).toEqual([4]);
+    s.c.select([3]);
+    s.tap(500, 500);
+    expect(s.c.selection).toEqual([4]);
+  });
+
+  it('Unload lets the soldiers out of the selected carriers that have any', () => {
+    const s = carriers();
+    s.c.select([3, 4]);
+    expect(s.c.loaded()).toEqual([]);
+    s.c.getOut();
+    expect(s.sent).toEqual([]);
+    s.car.inside = 2;
+    expect(s.c.loaded()).toEqual([4]);
+    s.c.getOut();
+    expect(s.sent.at(-1)).toMatchObject({ kind: CMD_GET_OUT, units: [4] });
+  });
+
+  it('the Ability button says what Stim Runners and Fume Carriers do', () => {
+    const s = carriers();
+    s.host.abilityOf = (u) => (u === 4 ? 'gasTrail' : u === 0 ? 'stim' : '');
+    s.c.select([4]);
+    expect(s.c.ability()).toEqual({ label: 'Gas trail', ready: true, wait: 0 });
+    s.c.select([0]);
+    expect(s.c.ability()).toEqual({ label: 'Stim', ready: true, wait: 0 });
   });
 });

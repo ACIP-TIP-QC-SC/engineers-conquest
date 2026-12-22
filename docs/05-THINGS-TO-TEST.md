@@ -3,9 +3,18 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.12.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.13.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.13.0: Chemical Engineering (about 15 minutes)
+
+- [ ] **13-1 Menu:** Main menu, pick Chemical for yourself, tap New match. *You start with a Process Control Center in green and violet.*
+- [ ] **13-2 Gas and acid:** Battle lab, 20 Sprayers and 10 Acid Grenadiers against 30 Rivetmen and 5 Bulwarks, Start. *Green clouds hang where the Sprayers fire, and Rivetmen in them lose health. What the acid hits turns yellow.*
+- [ ] **13-3 Frame rate:** Battle lab, 250 a side with many Sprayers, enemy attacks. *It stays smooth in the thick of the gas. The Stress panel shows the frame rate.*
+- [ ] **13-4 Fume Carrier:** Battle lab, 1 Fume Carrier and 5 Masked Troopers, enemy holds. Select the troopers and tap the carrier; then select the carrier, move it, and tap Unload. *A blue ring while they walk, a green pip for each one inside, and they get out beside it.*
+- [ ] **13-5 Abilities:** select the Fume Carrier and tap Ability while it drives; do the same with Stim Runners. *The carrier leaves a trail of gas; the runners get much faster for 6 seconds.*
+- [ ] **13-6 Balance:** one match as Chemical and one against it. *Is it too strong or too weak, above all against Electrical?*
 
 ### v0.12.0: Electrical Engineering (about 15 minutes)
 

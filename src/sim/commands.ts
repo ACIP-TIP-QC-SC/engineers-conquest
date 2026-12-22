@@ -43,7 +43,7 @@ export const CMD_REPAIR = 15;
 /**
  * Match mode: the units use their ability. Soldiers dig in (or get up again when
  * all of them are dug in), Demolition Crews go for the nearest enemy building,
- * mechs go into Overdrive.
+ * mechs go into Overdrive, Stim Runners run faster, Fume Carriers leave a gas trail.
  */
 export const CMD_ABILITY = 16;
 /** Match mode: soldiers go inside building `target`, as many as fit. */
@@ -54,6 +54,10 @@ export const CMD_UNLOAD = 18;
 export const CMD_PAUSE = 19;
 /** Match mode: stop repairing building `target`; what was mended stays. */
 export const CMD_CANCEL_REPAIR = 20;
+/** Match mode: soldiers climb into the player's carrier `target` (a unit), as many as fit. */
+export const CMD_BOARD = 21;
+/** Match mode: the soldiers in these carriers get out. */
+export const CMD_GET_OUT = 22;
 
 /** Fire at targets of opportunity while driving. */
 export const MOVE_NORMAL = 0;
@@ -75,7 +79,7 @@ export interface Command {
   /**
    * For CMD_ATTACK: the unit to attack or escort. For CMD_HARVEST: a field. For
    * CMD_QUEUE, CMD_DEQUEUE, CMD_RALLY, CMD_SELL, CMD_REPAIR, CMD_GARRISON, CMD_UNLOAD,
-   * CMD_PAUSE and CMD_CANCEL_REPAIR: a building.
+   * CMD_PAUSE and CMD_CANCEL_REPAIR: a building. For CMD_BOARD: one of the player's carriers.
    */
   target?: number;
   /** For CMD_WAYPOINTS: x, y pairs. */
@@ -114,5 +118,5 @@ export const ORDER_AI = 7;
 // 8 was building work, until buildings went up by themselves (0.8.0).
 /** Working a salvage field and taking Scrap to a refinery. */
 export const ORDER_HARVEST = 9;
-/** On the way into a building that takes a garrison. */
+/** On the way into a building that takes a garrison, or into a carrier. */
 export const ORDER_ENTER = 10;

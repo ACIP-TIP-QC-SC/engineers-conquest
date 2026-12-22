@@ -1,6 +1,6 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 9 · Last updated: 2026-12-22, at v0.12.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.13.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
@@ -8,13 +8,13 @@ Hand-off 9 · Last updated: 2026-12-22, at v0.12.0. Read this file first. Then `
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
 | Then | Step 4A2, battle systems (v0.9.0, with the owner's changes in v0.9.1 and v0.9.2): checked, all passed. Step 4A3a, terrain and the new Map 1 (v0.10.0): checked, passed; match length left as it is. v0.10.1: any number of buildings is drawn. Step 4A3b, bridges, Desert Lake and Island City (v0.11.0): published, not checked by the owner yet |
-| Now | v0.12.0, step 4B1: Electrical Engineering, and a menu that picks any faction for both sides. Approved by the owner on 2026-12-22 and pushed to `main`. Live since 2026-12-22, 17:33 UTC (the first try stalled while GitHub downloaded its test browsers). The owner has not tested it yet |
-| Next task | Step 4B2 (Chemical, Tier 1), then four-player matches |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.12.0) |
-| Working branch | `claude/peaceful-sagan-948600`: `main` plus changes to the documents only |
+| Now | v0.13.0, step 4B2: Chemical Engineering, after v0.12.0, step 4B1: Electrical Engineering. All four factions play at Tier 1. The owner has not tested either yet |
+| Next task | Four-player matches: plan first, for the owner's approval |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (`docs/06-PUBLISHED.md` lists every version that went live) |
+| Working branch | `claude/project-thread-226uvf` |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The iPad tests of v0.11.0 and v0.12.0 |
+| Waiting on the owner | The iPad tests of v0.11.0, v0.12.0 and v0.13.0 |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -109,7 +109,7 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 
 ## What is in the repository now
 
-Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b and 4B1 (v0.12.0):
+Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2 (v0.13.0):
 
 | Part | What it does |
 | --- | --- |
@@ -124,7 +124,7 @@ Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b and 4B1 (v0.12.0):
 | `src/sim/fog.ts` | Fog of war: sight circles on whole tiles, and the values the screen gets for each tile |
 | `src/sim/commands.ts` | Command and order numbers shared by the screen and the rules |
 | `src/sim/sim.worker.ts`, `verify.worker.ts`, `protocol.ts` | Rules thread at 15 updates a second (start with a mode, commands, pause); repeat check in its own thread |
-| `data/` | All rules values, whole numbers: `stress-test.json` (tanks, orders), `economy.json`, `combat.json` (damage table, splash, opponent waves, Battle lab), `factions/civil.json`, `mechanical.json` and `electrical.json` (Tier 1 buildings with defense weapons, the Tier 2 and 3 labs, harvester and Tier 1 fighting units), `maps/map1.json` (Snowline City: plateaus, ramps, mountains, lakes, city blocks, 12 salvage fields, the same turned half a turn), `map2.json` (Desert Lake) and `map3.json` (Island City: islands and bridges) |
+| `data/` | All rules values, whole numbers: `stress-test.json` (tanks, orders), `economy.json`, `combat.json` (damage table, splash, opponent waves, Battle lab), `factions/civil.json`, `mechanical.json`, `electrical.json` and `chemical.json` (Tier 1 buildings with defense weapons, the Tier 2 and 3 labs, harvester and Tier 1 fighting units), `maps/map1.json` (Snowline City: plateaus, ramps, mountains, lakes, city blocks, 12 salvage fields, the same turned half a turn), `map2.json` (Desert Lake) and `map3.json` (Island City: islands and bridges) |
 | `src/render/landscape.ts` | The ground's height at any point, its painted picture (also the minimap's), cliffs, mountains, city blocks and water |
 | `src/render/scene.ts`, `camera-rig.ts` | Instanced tanks (hull, turret, barrel), infantry figures and mechs on legs in faction colours, defense guns, building health bars, shells, flashes, explosions, rocks, shadows, selection rings, health bars, order markers; camera with anchored scroll and pinch, three view sizes and map-edge stops |
 | `src/ui/gestures/recognizer.ts` | Every touch rule in one pure state machine (tap, double-tap, box, hold, hold-tap, scroll, pinch threshold, mouse) |
@@ -132,7 +132,7 @@ Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b and 4B1 (v0.12.0):
 | `src/ui/minimap.ts` | The minimap: ground painted once, buildings, units and the view outline drawn a few times a second; dark without a minimap tower or in a power shortage |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 344 unit tests (rules, Electrical (`electrical.test.ts`), terrain and real maps (`terrain-rules.test.ts`, `maps.test.ts`, `map-play.test.ts`), battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 44 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 372 unit tests (rules, Electrical (`electrical.test.ts`), Chemical (`chemical.test.ts`), terrain and real maps (`terrain-rules.test.ts`, `maps.test.ts`, `map-play.test.ts`), battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 45 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `SPEC.md`, `docs/` | The rules as built; this hand-off, the development plan, the history and the working notes |
 
@@ -157,7 +157,7 @@ Since 2026-12-22 the owner wants building, pushing and publishing to go on autom
 2. Run every check here (see the working notes), push the working branch, and start GitHub's checks on it by hand.
 3. When they pass, push to `main`. Watch that run too: it checks again and then deploys. If only the browser download stalled, rerun the failed job.
 4. Check that the live page holds the new version number. Only then is it published.
-5. Update the owner's test list, `docs/05-THINGS-TO-TEST.md`, and send it to the owner.
+5. Update the owner's test list, `docs/05-THINGS-TO-TEST.md`, and add a line to the published record, `docs/06-PUBLISHED.md`. Send both to the owner.
 6. Go on with the next step. Read new results from the owner first and fix those before anything new.
 
 Never publish while the owner says a timed test is running. Keep versions small enough to test in 5 to 15 minutes, and keep old saves loading, or say clearly that they won't.
@@ -166,35 +166,29 @@ Never publish while the owner says a timed test is running. Keep versions small 
 
 ### 1. The owner's iPad results
 
-Not checked yet, all possible in v0.12.0 (Menu > Stress panel shows the version):
+Not checked yet, all possible in v0.13.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
 
 - **Main menu:** pick Electrical for yourself and any faction for the computer, then New match.
 - **Lightning:** Battle lab, Arc Rovers against a crowd of Rivetmen. Bolts jump from one to the next.
 - **Fence Pylons:** draw a line across the enemy's way. Soldiers go round or break a pylon; vehicles cross and get hurt.
 - **Spare power:** build plants, and the fire bonus next to Power goes up.
 - **A match** as Electrical, and one against it. Too strong or too weak, above all against Civil?
+- **Chemical:** gas, acid, the Fume Carrier, and a match as Chemical and one against it.
 - **From v0.11.0:** the old walled match shows all its buildings; 100 units over a bridge; a fight on a bridge; a match on Desert Lake and one on Island City.
 
-### 2. Step 4B2: Chemical, Tier 1 (v0.13.0)
+### 2. Balance to watch
 
-Approved and decided; nothing of it is built. The design is in Appendix A of the plan. What it needs:
+Step 4B2 (Chemical, v0.13.0) is built. The design wants Civil to beat Electrical, Electrical to beat Mechanical, Mechanical to beat Chemical and Chemical to beat Civil, each about 55 to 45, with Electrical against Chemical even. Measured for v0.13.0 with equal Scrap on open ground without buildings, as the difference in the share of each army's value left, averaged over both starting sides, three army sizes and two mixes:
 
-| Part | What to build | Where it goes |
+| Match-up | Result | Design |
 | --- | --- | --- |
-| Faction data | `data/factions/chemical.json`: 11 buildings and a repair building (a name is still needed), 6 units. HP and ranges aren't in the design: derive them from the other factions, buildings with 20% less HP | Buildings take `"later": 3`; raise the loop in `catalog.ts` to 3; add it to `RAW_FACTIONS` after Electrical. The menus and the Battle lab list it by themselves |
-| Gas clouds | 10 damage a second to unmasked infantry for 5 seconds; all Chemical infantry is masked | New rules state, so it must be saved, filtered by fog (`eventsFor`, the snapshot), and drawn. Merge overlapping clouds, or 200 units make too many |
-| Vapor Sprayer and Sprayer | A cone of Chemical damage that leaves a cloud; the Sprayer does triple damage to soldiers in a garrison | `launch`, `updateShellsMatch` in `world.ts` |
-| Corrode | The target takes 25% more damage from everything for 10 seconds (Acid Grenadier) | `hurtUnit` in `world.ts`, `hurtBuilding` in `base.ts` |
-| Stim | Stim Runner ability: 50% faster for 6 seconds | Like Overdrive |
-| Fume Carrier | Carries 5 soldiers; can leave a gas trail | Extend `World.inside`, which holds building numbers today |
-| Scrubber Tower | Minimap tower; clears enemy gas within 6 tiles | `Base` |
-| Decon shower | On the repair building: units near it are cleaned of gas and Corrode | `Base.updateBays` |
-| Faster training | Infantry trains 25% faster | `Base.updateProduction` |
-| Balance | Equal Scrap, both starting sides, mixed armies | See the working notes |
+| Chemical against Civil | Chemical by 15 | Chemical |
+| Chemical against Mechanical | Mechanical by 12 | Mechanical |
+| Chemical against Electrical | Chemical by 33 | Even |
 
-No garrison for Chemical. Add a speed check with gas beside the one with lightning in `tests/speed/`. Split the step in two releases if it gets too big to test in 15 minutes.
+Chemical is too strong against Electrical in the open; Fence Pylons, which stop soldiers, and Arc Towers aren't in that measurement. It is weak in small fights and strong in large ones. Civil still loses to Electrical in the open where the design wants it to win. The owner has been asked to judge both. Results depend on the army mix, so measure several.
 
-**Balance to settle with it.** The design wants Civil to beat Electrical, Electrical to beat Mechanical, Mechanical to beat Chemical and Chemical to beat Civil, each about 55 to 45. As measured for v0.12.0 (equal Scrap, open ground, no buildings; difference in the share of each army's value left): Electrical beats Mechanical by about 22 points and Civil by about 25, averaged over both starting sides. Mechanical beats Civil by about 30, measured from one starting side only. So Civil loses in the open where the design wants it to beat Electrical. Its cheap buildings, Quarry Pits and Pillbox garrisons aren't in that measurement. Civil was not changed; the owner has been asked to watch for it.
+Choices made while building, open to change: acid grenades corrode but leave no gas; Stim costs no HP; soldiers in a destroyed Fume Carrier get out with half their HP; passengers don't fire; the repair building is called Decon Bay.
 
 ### 3. Four-player matches
 
@@ -221,6 +215,8 @@ Maps 4 and 5: the owner and three computers. It needs its own plan and the owner
 - **Repair buildings:** `Base.updateBays` runs once a second for buildings with the role `repair`; values are `bayRadius`, `bayTenthsPerSecond` and `bayCostPercent` in `data/economy.json`, times the faction's `vehicleRepairPercent`. They hold no state of their own. Tapping one with vehicles selected sends only the vehicles (`controls.ts`).
 - **Fog of war:** `World.fogNow` and `fogEver` hold one bit a side per tile, worked out every `fog.everyTicks` updates (`updateFog`). Every rule that picks a target must ask `sees(team, x, y)` for units and `Base.known(id, team)` for buildings. The player's side only gets what it may know: `writeUnits(out, 0)`, `writeBuildings(0)` (enemy buildings as last seen, the `m...` fields of `Building`) and `eventsFor(0)`. A new event type must be sorted into `eventsFor`, or it tells the player about hidden things. A base match has fog unless `MatchSetup.fog` is 0; the lab has none unless it is 1.
 - **Units inside a building:** `World.inside` holds the building number. They are alive and count for the unit limit, but are in no grid, get no orders and can't be hit; loops over living units must skip them (`onMap`). The screen gets them with `STATE_INSIDE` and doesn't draw them.
+- **Units inside a carrier:** `World.inside` holds `ABOARD` + the carrier's number, so one value serves buildings and carriers. The carrier's `U_STATE` holds the number of soldiers above `STATE_LOAD_SHIFT`, for its own side only. `Base.getOut` lets them out, also when `kill` takes the carrier.
+- **Gas:** `World.gas` holds, for each side and tile, the update at which its gas is gone; `gasTiles` lists the tiles with any, and is rebuilt on loading. One value a tile is what merges the clouds. `writeGas(viewer)` gives the screen the tiles in sight. A snapshot without `gas` means none is in sight.
 - **Ranks and Overdrive:** full HP depends on rank (`World.maxHp`, `fullHp` on the screen); never use `UNITS[t].hp` as the limit. A shell carries the damage bonus of its firer from the moment it is fired (`shellBoost`).
 - **Match end:** `Base.winner` is checked every 15 updates; the snapshot carries it as `winner`. The screen shows the end once (`overShown` in `main.ts`), stops the rules and clears the save. The Battle lab is never saved.
 
@@ -271,6 +267,7 @@ e2e/                     browser tests
 | `docs/03-HISTORY.md` | Every version, what the owner reported and which decisions changed |
 | `docs/04-WORKING-NOTES.md` | Lessons on building, testing and publishing |
 | `docs/05-THINGS-TO-TEST.md` | The running list of what the owner still has to check on the iPad |
+| `docs/06-PUBLISHED.md` | Every version that went live, and when |
 
 Kept elsewhere, out of the public repository: the owner's reference guide, the five reference screenshots of the controls guide, and the ten art reference pictures. Inspiration only.
 

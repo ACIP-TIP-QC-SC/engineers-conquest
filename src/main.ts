@@ -63,6 +63,7 @@ import {
   FLAG_TYPE_SHIFT,
   STATE_DUG,
   STATE_INSIDE,
+  STATE_LOAD_SHIFT,
   STATE_RANK,
   U_COOL,
   U_FLAGS,
@@ -244,6 +245,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   unitCount = msg.unitCount;
   lastSnapshotAt = now;
   scene.addEvents(msg.events, now);
+  scene.setGas(msg.gas ?? null);
   if (msg.fog) {
     fogBuf = msg.fog;
     scene.setFog(fogBuf);
@@ -669,6 +671,11 @@ const host: ControlsHost = {
     return room > 0 ? { inside: bval(id, BS_INSIDE), room } : null;
   },
   soldier: (u) => canGarrison(typeOf(u)),
+  carrier(u) {
+    const room = mode === 'match' ? (UNITS[typeOf(u)]?.carries ?? 0) : 0;
+    return room > 0 ? { inside: stateOf(u) >> STATE_LOAD_SHIFT, room } : null;
+  },
+  rider: (u) => UNITS[typeOf(u)]?.look === 'infantry',
   fieldAt(spot) {
     for (let f = 0; f < map.fields.length; f++) {
       const d = map.fields[f]!;
@@ -1020,12 +1027,14 @@ function syncTargets(): void {
   const buildings = new Set<number>();
   const units = new Set<number>();
   const entered = new Set<number>();
+  const boarded = new Set<number>();
   for (const u of controls.selection) {
     const t = next[u * UNIT_STRIDE + U_AIMS_AT] ?? -1;
-    if (t >= unitCount) (next[u * UNIT_STRIDE + U_ORDER] === ORDER_ENTER ? entered : buildings).add(t - unitCount);
-    else if (t >= 0) units.add(t);
+    const enters = next[u * UNIT_STRIDE + U_ORDER] === ORDER_ENTER;
+    if (t >= unitCount) (enters ? entered : buildings).add(t - unitCount);
+    else if (t >= 0) (enters ? boarded : units).add(t);
   }
-  scene.setTargets(buildings, [...units], entered);
+  scene.setTargets(buildings, [...units], entered, [...boarded]);
 }
 
 // ---- side buttons, command bar, groups and menus ------------------------------
@@ -1035,6 +1044,7 @@ const groupsEl = $('#groups');
 const commandButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-cmd]')];
 const groupButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-group]')];
 const selectionInfo = $('#selection-info');
+const unloadBtn = $<HTMLButtonElement>('#unload-btn');
 const viewLabel = $('#view-label');
 const menuEl = $('#menu');
 const mainMenuEl = $('#main-menu');
@@ -1086,6 +1096,8 @@ function airOnly(weapon: number): boolean {
 
 /** A short note on a building's card and panel, when what it does isn't obvious. */
 function purpose(t: (typeof BUILDINGS)[number]): string {
+  if (t.scrubTiles) return ' · minimap, and clears enemy gas near it';
+  if (t.role === 'repair' && FACTIONS[t.faction]!.decon) return ' · repairs vehicles near it and washes acid off';
   return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.role === 'fence' ? ' · live fence to the next pylon' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
 }
 
@@ -1234,7 +1246,7 @@ function refreshBuildingPanel(): void {
   $('#bp-name').textContent = t.name;
   $('#bp-status').textContent =
     b.state === B_DONE
-      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${t.garrison ? ` · ${bval(id, BS_INSIDE)} of ${t.garrison} soldiers inside` : purpose(t)}${repairing ? ` · repairing ${Math.floor((hp * 100) / t.hp)}%${halted}` : ''}`
+      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${t.garrison ? ` · ${bval(id, BS_INSIDE)} of ${t.garrison} soldiers inside` : purpose(t)}${work & 16 ? ' · corroded: takes more damage' : ''}${repairing ? ` · repairing ${Math.floor((hp * 100) / t.hp)}%${halted}` : ''}`
       : `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%${halted}`;
   $('#bpanel .hp i').style.width = `${Math.max(0, Math.min(100, (hp / t.hp) * 100))}%`;
   const training = b.state === B_DONE && t.trains.length > 0;
@@ -1557,14 +1569,20 @@ const abilityBtn = commandButtons.find((b) => b.dataset.cmd === 'ability')!;
 function refreshAbility(): void {
   const a = controls.ability();
   const kind = a && controls.selection.length ? controls.selection.map((u) => host.abilityOf!(u)).find((k) => k) : undefined;
-  const full = kind === 'overdrive' ? COMBAT.overdrive.cooldownTicks : kind === 'charge' ? CHARGE_TICKS : COMBAT.digIn.cooldownTicks;
+  const full = kind === 'charge' ? CHARGE_TICKS : COMBAT[kind || 'digIn'].cooldownTicks;
   const text = !a ? 'Ability' : a.wait > 0 ? `${a.label} ${Math.ceil(a.wait / 15)} s` : a.label;
   if (abilityBtn.textContent !== text) abilityBtn.textContent = text;
   const off = !a;
   if (abilityBtn.disabled !== off) abilityBtn.disabled = off;
   abilityBtn.classList.toggle('waiting', !!a && !a.ready);
   abilityBtn.style.setProperty('--wait', a && a.wait > 0 ? `${Math.min(100, Math.round((a.wait * 100) / full))}%` : '0%');
+  // Carriers with soldiers in them, among the selection.
+  const riders = controls.loaded().reduce((n, u) => n + host.carrier!(u)!.inside, 0);
+  unloadBtn.hidden = riders === 0;
+  const unload = `Unload ${riders} ${riders === 1 ? 'soldier' : 'soldiers'}`;
+  if (unloadBtn.textContent !== unload) unloadBtn.textContent = unload;
 }
+unloadBtn.addEventListener('click', () => controls.getOut());
 /** The time between a Demolition Crew's charges. */
 const CHARGE_TICKS = Math.max(...UNITS.filter((u) => u.ability === 'charge').map((u) => WEAPONS[u.weapon]!.reload));
 
@@ -1858,9 +1876,9 @@ for (let side = 0; side < 2; side++) {
   }
 }
 
-/** The fighting units a side can field in the lab (no harvesters). */
+/** The units a side can field in the lab (no harvesters). */
 function labUnits(faction: number): number[] {
-  return UNITS.filter((u) => u.faction === faction && u.weapon >= 0 && u.role !== 'harvester').map((u) => u.index);
+  return UNITS.filter((u) => u.faction === faction && (u.weapon >= 0 || u.carries > 0) && u.role !== 'harvester').map((u) => u.index);
 }
 
 function labTotal(side: number): number {
@@ -2036,6 +2054,10 @@ hudEl.hidden = !settings.hud;
   /** A unit's STATE_ bits (rank, dug in, Overdrive, inside, mending). */
   state: (u: number) => stateOf(u),
   inside: (id: number) => bval(id, BS_INSIDE),
+  /** Soldiers in unit u. */
+  aboard: (u: number) => stateOf(u) >> STATE_LOAD_SHIFT,
+  /** Tiles with gas drawn on them. */
+  gasTiles: () => scene.gasShown,
   isLab: () => isLab(),
   overShown: () => overShown,
   /** Saves the match now, as the autosave does. */

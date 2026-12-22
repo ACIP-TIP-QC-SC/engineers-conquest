@@ -28,6 +28,7 @@ From the first commit to v0.12.0. What each version changed in detail is in `CHA
 | Invisible buildings | 0.10.1 | `70f8c4f` | The owner found that buildings after the 256th were not drawn |
 | Bridges and maps | 0.11.0 | `9204096` to `7f6decc` | Step 4A3b: Desert Lake and Island City |
 | Electrical | 0.12.0 | `f99e1ef` | Step 4B1: chain lightning, Grid Surplus, Fence Pylons, any faction for both sides |
+| Chemical | 0.13.0 | the commit "v0.13.0: Chemical Engineering" | Step 4B2: gas and masks, sprays, Corrode, Stim, the Fume Carrier, Scrubber Tower and Decon Bay |
 
 ## What the owner reported and what came of it
 
@@ -51,6 +52,7 @@ From the first commit to v0.12.0. What each version changed in detail is in `CHA
 | After 0.10.0 | Plateau, ramps, rock and 200 against 200 passed; leave the match length; buildings after a certain number are invisible | 0.10.1, live with 0.11.0 |
 | Before 4B | Decon shower on Chemical's repair building; no garrison for Electrical or Chemical | Electrical in 0.12.0, Chemical next |
 | At 0.12.0 | Build, push and publish automatically from now on, with a running list of what to test | New way of working, see the hand-off |
+| Hand-off 9 | Go on with Chemical and publish it once done; keep a record of everything published | 0.13.0, and `docs/06-PUBLISHED.md` |
 
 The lowest frame rate the owner has reported in any test is 60 fps, the screen's limit.
 

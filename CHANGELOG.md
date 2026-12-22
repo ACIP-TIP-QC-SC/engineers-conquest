@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.13.0: Chemical Engineering
+
+- **The fourth faction, Chemical Engineering** (Tier 1): 12 buildings and 6 units, among them the
+  Masked Trooper, Sprayer, Acid Grenadier, Stim Runner and Fume Carrier. Its soldiers cost less and
+  train 25% faster; its buildings have 20% less HP.
+- **Gas:** sprays leave green clouds for 5 seconds. Soldiers without a mask lose 10 HP a second in
+  them. Vehicles, buildings and all Chemical soldiers are safe.
+- **Sprays** hit everyone in front of them, and a Sprayer does triple damage to a soldier inside a
+  Pillbox.
+- **Corrode:** Acid Grenadiers turn what they hit yellow; it takes 25% more damage for 10 seconds.
+- **Fume Carrier:** tap it with soldiers selected and up to 5 climb in; Unload lets them out. Its
+  Ability leaves a trail of gas.
+- **Stim:** Stim Runners run half as fast again for 6 seconds.
+- **Scrubber Tower** (minimap) clears enemy gas near it. The **Decon Bay** mends vehicles and washes
+  acid off units.
+- Help no longer mentions the limit of 60 selected units, which went in 0.8.1.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.12.0: Electrical Engineering
 
 - **A third faction, Electrical Engineering** (Tier 1): 12 buildings and 5 units, among them the

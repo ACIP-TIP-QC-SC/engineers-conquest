@@ -65,6 +65,8 @@ export interface SnapshotMessage {
   fog?: Uint8Array;
   /** Match mode: -1 while the match goes on, then the winning side, or 2 for a draw. */
   winner?: number;
+  /** Match mode, while any gas is in sight: GAS_STRIDE values a tile (world.ts). */
+  gas?: Int32Array;
 }
 
 export interface SavedMessage {

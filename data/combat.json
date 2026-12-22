@@ -66,6 +66,30 @@
     "everyTicks": 5,
     "damage": 50
   },
+  "gas": {
+    "ticks": 75,
+    "everyTicks": 6,
+    "damage": 4
+  },
+  "corrode": {
+    "ticks": 150,
+    "percent": 125
+  },
+  "stim": {
+    "ticks": 90,
+    "cooldownTicks": 300,
+    "speedPercent": 150
+  },
+  "gasTrail": {
+    "ticks": 120,
+    "cooldownTicks": 450,
+    "everyTicks": 6,
+    "radius": 1280
+  },
+  "carrier": {
+    "boardReach": 512,
+    "wreckHpPercent": 50
+  },
   "charge": {
     "seekTiles": 12
   },

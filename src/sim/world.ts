@@ -19,9 +19,9 @@ import {
   CMD_BUILD,
   CMD_FORCE_FIRE,
   CMD_GARRISON,
+  CMD_GET_OUT,
   CMD_GUARD,
   CMD_MOVE,
-  CMD_CANCEL_REPAIR,
   CMD_PAUSE,
   CMD_REPAIR,
   CMD_SCATTER,
@@ -71,7 +71,7 @@ export const U_HP = 5;
 export const U_ORDER = 6;
 /** What the unit was told to attack or fire at: a unit, or the unit count plus a building's number; -1 for nothing. */
 export const U_AIMS_AT = 7;
-// With ORDER_ENTER, it is the building the soldier is on its way into.
+// With ORDER_ENTER, it is the building or carrier the soldier is on its way into.
 /** Rank in the two lowest bits (0 recruit, 1 Veteran, 2 Elite), then the STATE_ bits. */
 export const U_STATE = 8;
 /** Updates until the unit's ability can be used again. */
@@ -83,6 +83,9 @@ export const STATE_OVERDRIVE = 8;
 export const STATE_INSIDE = 16;
 /** Mending itself (Field Maintenance). */
 export const STATE_MENDING = 32;
+export const STATE_CORRODED = 64;
+/** How many soldiers a carrier holds sits in the state bits from here up. */
+export const STATE_LOAD_SHIFT = 8;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
 export const FLAG_TEAM = 2;
@@ -100,6 +103,12 @@ export const EV_ATTACKED = 3;
 // Events 4 to 10 are the base's (base.ts).
 /** [EV_PROMOTED, unit, unit type, team, rank, 0, 0] */
 export const EV_PROMOTED = 11;
+
+/** In `inside`: aboard unit `inside - ABOARD` rather than in a building. */
+export const ABOARD = 1 << 20;
+
+/** Values per gassed tile in a snapshot: the tile's number, and the updates until the gas is gone. */
+export const GAS_STRIDE = 2;
 
 /** The player's team in play mode. */
 export const PLAYER_TEAM = 0;
@@ -218,6 +227,7 @@ export const SAVE_FORMAT = 5;
 
 /** World fields that saveState handles itself, or that never change or are rebuilt each update. */
 const WORLD_SKIP = new Set([
+  'cells',
   'looked',
   'looks',
   'config',
@@ -254,6 +264,8 @@ export class World {
   readonly rng: Rng;
   readonly map: TileMap;
   readonly count: number;
+  /** Tiles on the map. */
+  private readonly cells: number;
   readonly config: StressConfig;
   readonly mode: WorldMode;
   readonly setup: MatchSetup;
@@ -287,13 +299,21 @@ export class World {
   readonly rank: Uint8Array;
   /** 1 while dug in. */
   readonly dug: Uint8Array;
-  /** Updates of Overdrive left, and until the ability can be used again. */
+  /** Updates of Overdrive, Stim or gas trail left, and until the ability can be used again. */
   readonly drive: Int32Array;
   readonly cool: Int32Array;
   /** The update at which each unit last fired or took damage. */
   readonly fought: Int32Array;
-  /** The building each unit is inside, or -1. */
+  /** The building each unit is inside, or ABOARD plus the carrier it is in, or -1. */
   readonly inside: Int32Array;
+  /** The update until which each unit is corroded and takes more damage. */
+  readonly corroded: Int32Array;
+  /** Gas: the update until which each side's gas lies on each tile (side 0's tiles first), 0 for none. */
+  readonly gas: Int32Array;
+  /** The places in `gas` that aren't 0. Not saved: read off `gas` again. */
+  private gasTiles: number[] = [];
+  /** A sum over every change to the gas, for the checksum; 0 while there has never been any. */
+  private gasSum = 0;
   /** 1 for living units on the map, not inside a building. Worked out anew each update. */
   private readonly onMap: Uint8Array;
   /** 1 with fog of war. */
@@ -375,6 +395,9 @@ export class World {
   private shellSource: Int32Array;
   /** Percent of its weapon's damage each shell does (the rank of who fired it). */
   private shellBoost: Int32Array;
+  /** Where each shot was fired from. */
+  private shellFromX: Int32Array;
+  private shellFromY: Int32Array;
 
   readonly squads: Squad[] = [];
   /**
@@ -412,6 +435,7 @@ export class World {
     this.count = unitCount;
     const ground = config.map.ground ?? flatGround(config.map.tiles, config.map.rocks);
     const cells = ground.width * ground.height;
+    this.cells = cells;
     const start = config.map.spawns[0][1] * ground.width + config.map.spawns[0][0];
     this.map = new TileMap(ground, start);
     this.grid = new BucketGrid(config.map.tiles, BUCKET_TILES_LOG2);
@@ -440,6 +464,8 @@ export class World {
     this.cool = new Int32Array(n);
     this.fought = new Int32Array(n);
     this.inside = new Int32Array(n).fill(-1);
+    this.corroded = new Int32Array(n);
+    this.gas = new Int32Array(mode === 'match' ? 2 * cells : 0);
     this.onMap = new Uint8Array(n);
     this.rolling = new Int32Array(n);
     if (mode === 'match') this.fogOn = (setup.fog ?? (setup.kind === 'base' ? 1 : 0)) ? 1 : 0;
@@ -463,6 +489,8 @@ export class World {
     this.shellForce = new Uint8Array(shellCap);
     this.shellSource = new Int32Array(shellCap);
     this.shellBoost = new Int32Array(shellCap);
+    this.shellFromX = new Int32Array(shellCap);
+    this.shellFromY = new Int32Array(shellCap);
     this.order = new Uint8Array(n).fill(ORDER_AI);
     this.destX = new Int32Array(n);
     this.destY = new Int32Array(n);
@@ -553,7 +581,7 @@ export class World {
       if (this.tick % 15 === 3) this.mend();
       for (let i = 0; i < this.count; i++) {
         this.onMap[i] = this.alive[i] && this.inside[i]! < 0 ? 1 : 0;
-        if (this.drive[i]! > 0) this.strain(i);
+        if (this.drive[i]! > 0) this.useUp(i);
         if (this.cool[i]! > 0) this.cool[i]!--;
       }
       if (this.tick % COMBAT.fog.everyTicks === 0) this.updateFog();
@@ -566,6 +594,7 @@ export class World {
       this.base.shockCrossers();
       this.crushUnderfoot();
       this.updateShellsMatch();
+      if (this.tick % COMBAT.gas.everyTicks === 0) this.updateGas();
     } else {
       this.updateCombat();
       this.updateMovement();
@@ -927,7 +956,7 @@ export class World {
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
       const w = UNITS[this.utype[i]!]!.weapon;
-      if (w < 0) continue;
+      if (w < 0 || this.inside[i]! >= ABOARD) continue;
       if (this.inside[i]! >= 0) this.combatInside(i, WEAPONS[w]!);
       else this.combatUnit(i, WEAPONS[w]!);
     }
@@ -1143,7 +1172,7 @@ export class World {
   /** Unit i has fired weapon w: the time until its next shot. */
   private reloadAfterShot(i: number, w: Weapon): void {
     let ticks = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
-    if (this.drive[i]! > 0) ticks = Math.trunc((ticks * 100) / COMBAT.overdrive.ratePercent);
+    if (this.drive[i]! > 0 && UNITS[this.utype[i]!]!.ability === 'overdrive') ticks = Math.trunc((ticks * 100) / COMBAT.overdrive.ratePercent);
     this.reload[i] = ticks;
     this.fought[i] = this.tick;
     // A Demolition Crew's ability is its charge, so both are ready together.
@@ -1220,6 +1249,111 @@ export class World {
   /** Full hit points of unit i at its rank. */
   maxHp(i: number): number {
     return fullHp(this.utype[i]!, this.rank[i]!);
+  }
+
+  /** One update of the ability unit i is using. */
+  private useUp(i: number): void {
+    const ability = UNITS[this.utype[i]!]!.ability;
+    if (ability === 'overdrive') {
+      this.strain(i);
+      return;
+    }
+    this.drive[i]!--;
+    if (ability === 'gasTrail' && this.onMap[i] && this.drive[i]! % COMBAT.gasTrail.everyTicks === 0) this.layGas(this.team[i]!, this.x[i]!, this.y[i]!, COMBAT.gasTrail.radius);
+  }
+
+  /** How fast unit i drives, in percent of its usual speed. */
+  private paceOf(i: number): number {
+    if (this.drive[i]! <= 0) return 100;
+    const ability = UNITS[this.utype[i]!]!.ability;
+    return ability === 'overdrive' ? COMBAT.overdrive.ratePercent : ability === 'stim' ? COMBAT.stim.speedPercent : 100;
+  }
+
+  // ---- gas and Corrode ----------------------------------------------------------
+
+  /** A cloud of side `team`'s gas round (x, y). Gas already there stays as long as the new. */
+  layGas(team: number, x: Fixed, y: Fixed, radius: number): void {
+    const until = this.tick + COMBAT.gas.ticks;
+    const { stops } = this.map.ground;
+    this.eachTileNear(x, y, radius, (c) => {
+      if (!stops[c]) this.setGas(team * this.cells + c, until);
+    });
+  }
+
+  /** Takes side `team`'s gas away round (x, y). */
+  clearGas(team: number, x: Fixed, y: Fixed, radius: number): void {
+    if (this.gasTiles.length === 0) return;
+    this.eachTileNear(x, y, radius, (c) => {
+      if (this.gas[team * this.cells + c]) this.setGas(team * this.cells + c, 0);
+    });
+    this.gasTiles = this.gasTiles.filter((k) => this.gas[k]! > 0);
+  }
+
+  private setGas(k: number, until: number): void {
+    if (this.gas[k] === until) return;
+    if (this.gas[k] === 0) this.gasTiles.push(k);
+    this.gas[k] = until;
+    this.gasSum = (Math.imul(this.gasSum, 31) + Math.imul(k, 7919) + until + 1) | 0;
+  }
+
+  /** Calls `each` with every tile whose middle is within `radius` of (x, y), and always the tile (x, y) is on. */
+  private eachTileNear(x: Fixed, y: Fixed, radius: number, each: (cell: number) => void): void {
+    const { width, height } = this.map;
+    const own = this.map.cellAt(x, y);
+    const x0 = Math.max(0, (x - radius) >> F.FRACTION_BITS);
+    const x1 = Math.min(width - 1, (x + radius) >> F.FRACTION_BITS);
+    const y0 = Math.max(0, (y - radius) >> F.FRACTION_BITS);
+    const y1 = Math.min(height - 1, (y + radius) >> F.FRACTION_BITS);
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const dx = F.fromInt(tx) + F.HALF - x;
+        const dy = F.fromInt(ty) + F.HALF - y;
+        const c = ty * width + tx;
+        if (c === own || dx * dx + dy * dy <= radius * radius) each(c);
+      }
+    }
+  }
+
+  /** Whether side `team`'s gas lies on the spot (x, y). */
+  gasAt(team: number, x: Fixed, y: Fixed): boolean {
+    return this.gas[team * this.cells + this.map.cellAt(x, y)]! > this.tick;
+  }
+
+  /** Every few updates: gas thins out, Scrubber Towers clear it, and enemy soldiers in it without a mask are hurt. */
+  private updateGas(): void {
+    if (this.gasTiles.length === 0) return;
+    this.base!.scrubGas();
+    this.gasTiles = this.gasTiles.filter((k) => {
+      if (this.gas[k]! > this.tick) return true;
+      this.gas[k] = 0;
+      return false;
+    });
+    if (this.gasTiles.length === 0) return;
+    for (let i = 0; i < this.count; i++) {
+      if (!this.alive[i] || this.inside[i]! >= 0) continue;
+      const type = UNITS[this.utype[i]!]!;
+      if (type.look !== 'infantry' || type.faction < 0 || FACTIONS[type.faction]!.masked) continue;
+      const enemy = 1 - this.team[i]!;
+      if (this.gasAt(enemy, this.x[i]!, this.y[i]!)) this.wound(i, COMBAT.gas.damage, enemy, -1);
+    }
+  }
+
+  /** The gas side `viewer` sees (-1 for all of it), GAS_STRIDE values a tile. */
+  writeGas(viewer = -1): Int32Array {
+    const left = new Map<number, number>();
+    for (const k of this.gasTiles) {
+      const c = k % this.cells;
+      if (viewer >= 0 && this.fogOn && !((this.fogNow[c]! >> viewer) & 1)) continue;
+      const n = this.gas[k]! - this.tick;
+      if (n > (left.get(c) ?? 0)) left.set(c, n);
+    }
+    const out = new Int32Array(left.size * GAS_STRIDE);
+    let o = 0;
+    for (const [c, n] of left) {
+      out[o++] = c;
+      out[o++] = n;
+    }
+    return out;
   }
 
   /** One update of Overdrive: it wears the unit down bit by bit, never to nothing. */
@@ -1331,6 +1465,13 @@ export class World {
       this.drive[u] = COMBAT.overdrive.ticks;
       this.cool[u] = COMBAT.overdrive.cooldownTicks;
     }
+    for (const name of ['stim', 'gasTrail'] as const) {
+      for (const u of of(name)) {
+        if (this.cool[u]! > 0) continue;
+        this.drive[u] = COMBAT[name].ticks;
+        this.cool[u] = COMBAT[name].cooldownTicks;
+      }
+    }
   }
 
   /** What unit i should fire at: what it can hit from here first, then (within `radius` of (cx, cy)) what it can reach. */
@@ -1416,6 +1557,8 @@ export class World {
     this.shellTeam[s] = team;
     this.shellForce[s] = force;
     this.shellSource[s] = source;
+    this.shellFromX[s] = sx;
+    this.shellFromY[s] = sy;
     this.shellBoost[s] = source >= 0 ? COMBAT.veterancy.damagePercent[this.rank[source]!]! : 100;
     this.emit(EV_FIRED, source, sx, sy, ex, ey, flight);
   }
@@ -1434,7 +1577,9 @@ export class World {
       const x = this.shellX[s]!;
       const y = this.shellY[s]!;
       const boost = this.shellBoost[s]!;
-      if (this.shellForce[s]) {
+      if (w.cone > 0) {
+        this.spray(s, w);
+      } else if (this.shellForce[s]) {
         // Force fire hits everything at the spot, friend or foe.
         const r = Math.max(w.splash, COMBAT.hitRadius);
         for (let j = 0; j < this.count; j++) {
@@ -1460,6 +1605,7 @@ export class World {
         }
         if (w.splash > 0) this.splash(x, y, w, team, direct, this.shellSource[s]!, boost);
       }
+      if (w.gas > 0) this.layGas(team, x, y, w.gas);
       // Remove by moving the last shell into this slot.
       const last = --this.shellCount;
       this.shellImpact[s] = this.shellImpact[last]!;
@@ -1471,7 +1617,53 @@ export class World {
       this.shellForce[s] = this.shellForce[last]!;
       this.shellSource[s] = this.shellSource[last]!;
       this.shellBoost[s] = this.shellBoost[last]!;
+      this.shellFromX[s] = this.shellFromX[last]!;
+      this.shellFromY[s] = this.shellFromY[last]!;
     }
+  }
+
+  /**
+   * Shot s is a spray: it hits every enemy in a cone from where it was fired, as
+   * far as the weapon reaches, and the building it was aimed at. With Force fire,
+   * friends too.
+   */
+  private spray(s: number, w: Weapon): void {
+    const [x0, y0] = [this.shellFromX[s]!, this.shellFromY[s]!];
+    const [x, y] = [this.shellX[s]!, this.shellY[s]!];
+    const team = this.shellTeam[s]!;
+    const source = this.shellSource[s]!;
+    const boost = this.shellBoost[s]!;
+    const force = this.shellForce[s] === 1;
+    const tgt = this.shellTarget[s]!;
+    const way = A.atan2(y - y0, x - x0);
+    const reach = Math.max(w.range, F.distance(x0, y0, x, y) + COMBAT.hitRadius);
+    const { start, items, side } = this.grid;
+    const span = Math.ceil(reach / (this.grid.bucketTiles * F.ONE));
+    const bx = this.grid.bucketCoord(x0);
+    const by = this.grid.bucketCoord(y0);
+    const hit: number[] = [];
+    for (let gy = Math.max(0, by - span); gy <= Math.min(side - 1, by + span); gy++) {
+      for (let gx = Math.max(0, bx - span); gx <= Math.min(side - 1, bx + span); gx++) {
+        const b = gy * side + gx;
+        for (let k = start[b]!; k < start[b + 1]!; k++) {
+          const j = items[k]!;
+          if (j === source || !this.alive[j] || (this.team[j] === team && !force)) continue;
+          const dx = this.x[j]! - x0;
+          const dy = this.y[j]! - y0;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > reach * reach) continue;
+          // Right at the nozzle, a soldier's own size covers the angle.
+          const off = A.diff(way, A.atan2(dy, dx));
+          if ((off > w.cone || off < -w.cone) && d2 > this.radius[j]! * this.radius[j]!) continue;
+          if (this.clearShot(x0, y0, this.x[j]!, this.y[j]!)) hit.push(j);
+        }
+      }
+    }
+    // In unit order, so the result doesn't depend on bucket order.
+    hit.sort((a, b) => a - b);
+    for (const j of hit) this.hurtUnit(j, w, boost, team, source);
+    if (force) this.base!.hitAt(x, y, w, team, boost, source);
+    else if (tgt >= this.count) this.base!.hurtBuilding(tgt - this.count, w, boost, team, source);
   }
 
   /** Enemies of `team` near a hit (except the one hit directly) take part of the damage. */
@@ -1523,7 +1715,13 @@ export class World {
     let dmg = Math.trunc((w.damage * p * percent) / 10000);
     if (w.type === DMG_BALLISTIC) dmg = Math.trunc((dmg * type.ballisticTaken) / 100);
     if (this.dug[j]) dmg = Math.trunc((dmg * 100) / COMBAT.digIn.armorPercent);
-    if (dmg < 1) dmg = 1;
+    this.wound(j, Math.max(1, dmg), by, source);
+    if (w.corrode && this.alive[j]) this.corroded[j] = this.tick + COMBAT.corrode.ticks;
+  }
+
+  /** Unit j loses `dmg` HP, more while it is corroded. */
+  private wound(j: number, dmg: number, by: number, source: number): void {
+    if (this.corroded[j]! > this.tick) dmg = Math.trunc((dmg * COMBAT.corrode.percent) / 100);
     this.fought[j] = this.tick;
     this.hp[j]! -= dmg;
     if (this.hp[j]! <= 0) {
@@ -1540,6 +1738,7 @@ export class World {
     this.target[j] = -1;
     this.emit(EV_DESTROYED, j, this.x[j]!, this.y[j]!, this.utype[j]!, this.team[j]!, 0);
     this.base!.unitLost(j, by);
+    if (UNITS[this.utype[j]!]!.carries > 0) this.base!.getOut(j, true);
     if (this.team[j] !== by) this.credit(source, by, UNITS[this.utype[j]!]!.cost);
   }
 
@@ -1767,7 +1966,7 @@ export class World {
     }
     // Dug-in soldiers get up for any order that could move them.
     if (cmd.kind !== CMD_STOP && cmd.kind !== CMD_GUARD && cmd.kind !== CMD_ABILITY && cmd.kind !== CMD_GARRISON && cmd.kind !== CMD_PAUSE) for (const u of units) this.dug[u] = 0;
-    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_CANCEL_REPAIR)) {
+    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_GET_OUT)) {
       units.sort((a, b) => a - b);
       this.base?.command(cmd, units);
       return;
@@ -1912,6 +2111,7 @@ export class World {
       this.cool[i] = 0;
       this.fought[i] = this.tick;
       this.inside[i] = -1;
+      this.corroded[i] = 0;
       this.alive[i] = 1;
       this.team[i] = team;
       this.squadOf[i] = -1;
@@ -1982,6 +2182,10 @@ export class World {
   private loadState(save: WorldSave): void {
     unpack(this, save.world);
     this.rng.restore(save.rng);
+    this.gasTiles = [];
+    this.gas.forEach((until, k) => {
+      if (until > 0) this.gasTiles.push(k);
+    });
     // Routes are rebuilt from the map as it was saved, with the same use history.
     if (this.base && save.base) {
       this.base.loadState(save.base);
@@ -2146,7 +2350,7 @@ export class World {
   private speedOf(i: number): number {
     const t = this.utype[i]!;
     if (t === 0) return this.config.tank.speed;
-    return this.drive[i]! > 0 ? Math.trunc((UNITS[t]!.speed * COMBAT.overdrive.ratePercent) / 100) : UNITS[t]!.speed;
+    return Math.trunc((UNITS[t]!.speed * this.paceOf(i)) / 100);
   }
 
   resetOrder(i: number): void {
@@ -2332,8 +2536,9 @@ export class World {
         }
       }
       let speed = orders.groupSpeed;
-      // A group all in Overdrive moves faster together.
-      if (grp.members.every((u) => this.drive[u]! > 0)) speed = Math.trunc((speed * COMBAT.overdrive.ratePercent) / 100);
+      // A group all in Overdrive or on Stim moves faster together.
+      const pace = grp.members.reduce((least, u) => Math.min(least, this.paceOf(u)), 1000);
+      if (pace > 100) speed = Math.trunc((speed * pace) / 100);
       if (behind * 4 > grp.members.length) speed = 0;
       else if (behind * 8 > grp.members.length) speed >>= 1;
       // Never wait forever for a unit that is stuck: after a while, go on slowly.
@@ -3025,6 +3230,8 @@ export class World {
 
   /** Writes every unit's state, UNIT_STRIDE whole numbers each. For side `viewer`, enemies it can't see are left out. */
   writeUnits(out: Int32Array, viewer = -1): void {
+    const aboard = new Map<number, number>();
+    for (let i = 0; i < this.count; i++) if (this.alive[i] && this.inside[i]! >= ABOARD) aboard.set(this.inside[i]! - ABOARD, (aboard.get(this.inside[i]! - ABOARD) ?? 0) + 1);
     for (let i = 0; i < this.count; i++) {
       const o = i * UNIT_STRIDE;
       if (viewer >= 0 && this.alive[i] && this.team[i] !== viewer && (this.inside[i]! >= 0 || !this.sees(viewer, this.x[i]!, this.y[i]!))) {
@@ -3047,7 +3254,9 @@ export class World {
         (this.dug[i] ? STATE_DUG : 0) |
         (this.drive[i]! > 0 ? STATE_OVERDRIVE : 0) |
         (this.inside[i]! >= 0 ? STATE_INSIDE : 0) |
-        (this.base && this.alive[i] && this.hp[i]! < this.maxHp(i) && this.maintained(i) ? STATE_MENDING : 0);
+        (this.base && this.alive[i] && this.hp[i]! < this.maxHp(i) && this.maintained(i) ? STATE_MENDING : 0) |
+        (this.corroded[i]! > this.tick ? STATE_CORRODED : 0) |
+        (viewer < 0 || this.team[i] === viewer ? (aboard.get(i) ?? 0) << STATE_LOAD_SHIFT : 0);
       out[o + U_COOL] = this.cool[i]!;
     }
   }
@@ -3198,13 +3407,20 @@ export class World {
         mix(this.cool[i]!);
         mix(this.fought[i]!);
         mix(this.inside[i]!);
+        // Left out while there is none, so saves from before 0.13.0 still check out.
+        if (this.corroded[i]! > this.tick) mix(this.corroded[i]!);
       }
+      if (this.gasSum) mix(this.gasSum);
       for (let s = 0; s < this.shellCount; s++) {
         mix(this.shellWeapon[s]!);
         mix(this.shellTeam[s]!);
         mix(this.shellForce[s]!);
         mix(this.shellSource[s]!);
         mix(this.shellBoost[s]!);
+        if (WEAPONS[this.shellWeapon[s]!]!.cone > 0) {
+          mix(this.shellFromX[s]!);
+          mix(this.shellFromY[s]!);
+        }
       }
       mix(this.fogSum);
       this.base.mixInto(mix);

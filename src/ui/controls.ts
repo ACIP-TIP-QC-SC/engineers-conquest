@@ -1,10 +1,12 @@
 import {
   CMD_ABILITY,
   CMD_ATTACK,
+  CMD_BOARD,
   CMD_BUILD,
   CMD_BUILD_WALL,
   CMD_FORCE_FIRE,
   CMD_GARRISON,
+  CMD_GET_OUT,
   CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
@@ -92,6 +94,10 @@ export interface ControlsHost {
   dugIn?(unit: number): boolean;
   /** Soldiers inside the player's building and how many fit, or null when it takes none. */
   garrison?(building: number): { inside: number; room: number } | null;
+  /** Soldiers in the player's carrier and how many fit, or null when the unit takes none. */
+  carrier?(unit: number): { inside: number; room: number } | null;
+  /** Whether a unit is a soldier that can climb into a carrier. */
+  rider?(unit: number): boolean;
   /** Whether a unit can go inside such a building. */
   soldier?(unit: number): boolean;
 }
@@ -478,6 +484,7 @@ export class Controls {
     }
 
     if (mine) {
+      if (this.boardCarrier(unit)) return;
       this.select([unit]);
       this.host.sound('select');
       return;
@@ -541,6 +548,32 @@ export class Controls {
     } else if (spot && have) {
       this.send({ kind: CMD_MOVE, units: this.sel, x: spot.x, y: spot.y, mode: MOVE_NORMAL }, spot, 'move');
     }
+  }
+
+  /** Selected soldiers tapped onto one of the player's carriers climb in, as many as there is room for; false when they don't. */
+  private boardCarrier(unit: number): boolean {
+    const car = this.host.carrier?.(unit);
+    const riders = car ? this.sel.filter((u) => this.host.rider?.(u)) : [];
+    if (!car || riders.length === 0) return false;
+    if (car.inside >= car.room) {
+      this.host.say(`Full: ${car.inside} soldiers inside`);
+      return false;
+    }
+    this.send({ kind: CMD_BOARD, units: riders, target: unit }, this.host.unitSpot(unit), 'guard');
+    return true;
+  }
+
+  /** The selected carriers with soldiers in them. */
+  loaded(): number[] {
+    return this.sel.filter((u) => (this.host.carrier?.(u)?.inside ?? 0) > 0);
+  }
+
+  /** Unload: the soldiers in the selected carriers get out. */
+  getOut(): void {
+    const cars = this.loaded();
+    if (cars.length === 0) return;
+    this.host.send({ kind: CMD_GET_OUT, units: cars });
+    this.host.sound('order');
   }
 
   private doubleTap(sx: number, sy: number): void {
@@ -729,7 +762,11 @@ export class Controls {
           ? 'Charge'
           : kind === 'overdrive'
             ? 'Overdrive'
-            : 'Ability';
+            : kind === 'stim'
+              ? 'Stim'
+              : kind === 'gasTrail'
+                ? 'Gas trail'
+                : 'Ability';
     const waits = able.map((u) => this.host.abilityWait?.(u) ?? 0).filter((w) => w >= 0);
     const wait = waits.length ? Math.min(...waits) : 0;
     return { label, ready: waits.length > 0 && wait === 0, wait };

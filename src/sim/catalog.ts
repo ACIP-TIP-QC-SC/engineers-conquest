@@ -1,6 +1,7 @@
 import civilRaw from '../../data/factions/civil.json';
 import mechanicalRaw from '../../data/factions/mechanical.json';
 import electricalRaw from '../../data/factions/electrical.json';
+import chemicalRaw from '../../data/factions/chemical.json';
 import economyRaw from '../../data/economy.json';
 import combatRaw from '../../data/combat.json';
 import map1Raw from '../../data/maps/map1.json';
@@ -31,8 +32,9 @@ export type BuildingRole =
 /** 'tank' is any fighting unit; its look says how it is drawn. */
 export type UnitRole = 'tank' | 'harvester';
 /** What the Ability button does for a unit ('' for nothing). */
-export type AbilityName = '' | 'digIn' | 'charge' | 'overdrive';
-export type UnitLook = 'tank' | 'mech' | 'infantry' | 'harvester';
+export type AbilityName = '' | 'digIn' | 'charge' | 'overdrive' | 'stim' | 'gasTrail';
+const ABILITIES: readonly string[] = ['digIn', 'charge', 'overdrive', 'stim', 'gasTrail'];
+export type UnitLook = 'tank' | 'mech' | 'infantry' | 'harvester' | 'carrier';
 
 /** Damage types and armor classes, in the order of data/combat.json. */
 export const DMG_BALLISTIC = 0;
@@ -69,6 +71,14 @@ export interface Weapon {
   fuse: number;
   /** Chain lightning: how many more enemies a hit jumps to, one after the other. */
   chain: number;
+  /** A spray: it hits everything within this angle either side of its aim (0 for a single shot). */
+  cone: number;
+  /** Radius of the gas cloud it leaves where it lands (0 for none). */
+  gas: number;
+  /** 1 when what it hits is corroded: it takes more damage from everything for a while. */
+  corrode: number;
+  /** A hit on a building also hits one soldier inside, with this share of the damage (0 for none). */
+  garrisonPercent: number;
 }
 
 export interface BuildingType {
@@ -96,6 +106,8 @@ export interface BuildingType {
   sight: number;
   /** How many soldiers can go inside and fire from it. */
   garrison: number;
+  /** How far round it it clears enemy gas, in tiles (0 for not at all). */
+  scrubTiles: number;
 }
 
 export interface UnitType {
@@ -131,6 +143,8 @@ export interface UnitType {
   /** 1 for a harvester that crosses rough ground. */
   rough: number;
   ability: AbilityName;
+  /** How many soldiers it carries. */
+  carries: number;
 }
 
 export interface Faction {
@@ -150,6 +164,12 @@ export interface Faction {
   fieldMaintenance: number;
   /** 1 when spare power speeds up powered defenses (Grid Surplus). */
   gridSurplus: number;
+  /** 1 when its soldiers wear masks: gas does nothing to them. */
+  masked: number;
+  /** How fast its barracks train soldiers, in percent (100 is normal). */
+  infantryRatePercent: number;
+  /** 1 when its repair building also washes gas and Corrode off the units near it. */
+  decon: number;
   hq: number;
   harvester: number;
 }
@@ -230,6 +250,10 @@ interface RawWeapon {
   buildingsOnly?: number;
   fuse?: number;
   chain?: number;
+  cone?: number;
+  gas?: number;
+  corrode?: number;
+  garrisonPercent?: number;
 }
 
 interface RawFaction {
@@ -243,6 +267,9 @@ interface RawFaction {
   fieldMaintenance?: number;
   gridSurplus?: number;
   vehicleRepairPercent?: number;
+  masked?: number;
+  infantryRatePercent?: number;
+  decon?: number;
   units: {
     id: string;
     name: string;
@@ -261,6 +288,7 @@ interface RawFaction {
     crush?: number;
     rough?: number;
     ability?: string;
+    carries?: number;
     weapon?: RawWeapon;
   }[];
   buildings: {
@@ -275,13 +303,14 @@ interface RawFaction {
     requires: string[];
     max?: number;
     /**
-     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0),
+     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0),
      * so older saves keep their type numbers. Give anything new the next number.
      */
     later?: number;
     trains?: string[];
     sight?: number;
     garrison?: number;
+    scrubTiles?: number;
     weapon?: RawWeapon;
   }[];
 }
@@ -330,6 +359,16 @@ export interface Combat {
   digIn: { armorPercent: number; cooldownTicks: number };
   overdrive: { ticks: number; cooldownTicks: number; ratePercent: number; hpCostPercent: number };
   charge: { seekTiles: number };
+  /** Gas: how long a cloud stays, and what it does to a soldier without a mask in it, every so many updates. */
+  gas: { ticks: number; everyTicks: number; damage: number };
+  /** Corrode: how long it lasts, and the damage taken meanwhile, in percent. */
+  corrode: { ticks: number; percent: number };
+  /** Stim (Stim Runner). */
+  stim: { ticks: number; cooldownTicks: number; speedPercent: number };
+  /** Gas trail (Fume Carrier): how long it leaves gas behind it, how often, and how wide (sub-tiles). */
+  gasTrail: { ticks: number; cooldownTicks: number; everyTicks: number; radius: number };
+  /** Carriers: how near a soldier must come to climb in (sub-tiles, between their edges), and the share of its HP it keeps when the carrier is destroyed. */
+  carrier: { boardReach: number; wreckHpPercent: number };
   /** Chain lightning: how far it jumps (sub-tiles), and the share of the damage the next target takes. */
   chain: { radius: number; damagePercent: number };
   /** Grid Surplus: every perPower spare power makes powered defenses fire ratePercent faster, up to maxPercent. */
@@ -367,6 +406,10 @@ function makeWeapon(raw: RawWeapon, index: number, path: string): Weapon {
     buildingsOnly: raw.buildingsOnly ?? 0,
     fuse: raw.fuse ?? 0,
     chain: raw.chain ?? 0,
+    cone: raw.cone ?? 0,
+    gas: raw.gas ?? 0,
+    corrode: raw.corrode ?? 0,
+    garrisonPercent: raw.garrisonPercent ?? 0,
   };
 }
 
@@ -386,8 +429,8 @@ function armorOf(name: string | undefined, path: string): number {
 
 function abilityOf(name: string | undefined, path: string): AbilityName {
   if (name === undefined) return '';
-  if (name !== 'digIn' && name !== 'charge' && name !== 'overdrive') throw new Error(`${path}: unknown ability ${name}`);
-  return name;
+  if (!ABILITIES.includes(name)) throw new Error(`${path}: unknown ability ${name}`);
+  return name as AbilityName;
 }
 
 export const FACTIONS: Faction[] = [];
@@ -415,10 +458,11 @@ export const UNITS: UnitType[] = [
     crush: 0,
     rough: 0,
     ability: '',
+    carries: 0,
   },
 ];
 
-const RAW_FACTIONS = [civilRaw, mechanicalRaw, electricalRaw] as unknown as RawFaction[];
+const RAW_FACTIONS = [civilRaw, mechanicalRaw, electricalRaw, chemicalRaw] as unknown as RawFaction[];
 
 function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][number]): void {
   BUILDINGS.push({
@@ -439,10 +483,12 @@ function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][
     weapon: addWeapon(b.weapon, `${raw.id}.${b.id}`),
     sight: b.sight ?? COMBAT.fog.buildingSight,
     garrison: b.garrison ?? 0,
+    scrubTiles: b.scrubTiles ?? 0,
   });
 }
 
-for (const raw of RAW_FACTIONS) {
+/** Adds a faction with its units, and its buildings from before 0.8.6. */
+function addFaction(raw: RawFaction): void {
   checkWhole(raw, raw.id);
   const f = FACTIONS.length;
   for (const b of raw.buildings) if (!b.later) addBuildingType(raw, f, b);
@@ -470,6 +516,7 @@ for (const raw of RAW_FACTIONS) {
       crush: u.crush ?? 0,
       rough: u.rough ?? 0,
       ability: abilityOf(u.ability, `${raw.id}.${u.id}`),
+      carries: u.carries ?? 0,
     });
     if (u.role === 'harvester') harvester = index;
   }
@@ -485,16 +532,27 @@ for (const raw of RAW_FACTIONS) {
     formwork: raw.formwork,
     fieldMaintenance: raw.fieldMaintenance ?? 0,
     gridSurplus: raw.gridSurplus ?? 0,
+    masked: raw.masked ?? 0,
+    infantryRatePercent: raw.infantryRatePercent ?? 100,
+    decon: raw.decon ?? 0,
     hq: -1, // below
     harvester,
   });
 }
 
-for (let later = 1; later <= 2; later++) {
+/** Adds the buildings that came in step `later`. */
+function addLater(later: number): void {
   RAW_FACTIONS.forEach((raw, f) => {
     for (const b of raw.buildings) if (b.later === later) addBuildingType(raw, f, b);
   });
 }
+
+// Saves name units, buildings and weapons by number, so everything new comes after all that was there before.
+for (const raw of RAW_FACTIONS.slice(0, 3)) addFaction(raw);
+addLater(1);
+addLater(2);
+addFaction(RAW_FACTIONS[3]!);
+addLater(3);
 for (const fac of FACTIONS) fac.hq = BUILDINGS.findIndex((b) => b.faction === fac.index && b.role === 'hq');
 
 // What each building needs and trains, by id (the faction's own, or the test tank).
@@ -575,6 +633,7 @@ export const MAP1 = makeMap(map1Raw as unknown as MapShapes);
 export const FACTION_CIVIL = 0;
 export const FACTION_MECHANICAL = 1;
 export const FACTION_ELECTRICAL = 2;
+export const FACTION_CHEMICAL = 3;
 
 /** Flat ground with nothing on it, for Battle lab fights. */
 export const OPEN_GROUND = makeMap({ name: 'Open ground', look: 'snow', width: 128, height: 128, turned: 1, hq: [10, 104], fields: [] });

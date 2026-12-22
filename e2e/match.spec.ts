@@ -120,7 +120,7 @@ test('the main menu starts a match with the factions chosen for you and the comp
   await page.locator('#main-menu-btn').click();
   // All of the menu is on the screen without scrolling.
   await expect(page.locator('#mm-new')).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('#mm-you [data-faction]')).toHaveText(['Civil', 'Mechanical', 'Electrical']);
+  await expect(page.locator('#mm-you [data-faction]')).toHaveText(['Civil', 'Mechanical', 'Electrical', 'Chemical']);
   await page.locator('#mm-you [data-faction="1"]').click();
   await page.locator('#mm-enemy [data-enemy="2"]').click();
   await expect(page.locator('#mm-you [data-faction="1"]')).toHaveAttribute('aria-pressed', 'true');
