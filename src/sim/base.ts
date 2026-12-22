@@ -296,20 +296,21 @@ export class Base {
     }
   }
 
-  /** Battle lab: no bases; each side's army stands on its side of the middle. */
+  /** Battle lab: no bases; each side's army stands on its side of the middle, or where the map says. */
   private startLab(): void {
     const w = this.world;
     const map = this.map;
-    const midX = F.fromInt(map.width >> 1);
-    const midY = F.fromInt(map.height >> 1);
+    const lab = map.lab;
+    const midX = F.fromInt(lab ? (lab[0][0] + lab[1][0]) >> 1 : map.width >> 1);
+    const midY = F.fromInt(lab ? (lab[0][1] + lab[1][1]) >> 1 : map.height >> 1);
     const gap = (COMBAT.lab.startGapTiles * F.ONE) >> 1;
     for (let p = 0; p < 2; p++) {
       const [hx, hy] = map.hq[p]!;
       const dx = F.fromInt(hx) - midX;
       const dy = F.fromInt(hy) - midY;
       const len = F.distance(0, 0, dx, dy) || 1;
-      const cx = midX + Math.trunc((dx * gap) / len);
-      const cy = midY + Math.trunc((dy * gap) / len);
+      const cx = lab ? F.fromInt(lab[p]![0]) : midX + Math.trunc((dx * gap) / len);
+      const cy = lab ? F.fromInt(lab[p]![1]) : midY + Math.trunc((dy * gap) / len);
       const list: number[] = [];
       for (const [type, count] of this.setup.armies[p]!) {
         const u = UNITS[type];

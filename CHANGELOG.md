@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0: bridges, Desert Lake and Island City
+
+- **Two new maps**, chosen in the main menu and the Battle lab:
+  - **Desert Lake** (224 x 144): open bases at both ends, two ways round a lake, and plateaus with
+    salvage fields above both.
+  - **Island City** (180 x 180): four islands joined by eight wide bridges. You start on one, the
+    computer on the opposite one, and the two between are there to be taken.
+- **Bridges:** the only way over water. Two armies can cross one in opposite directions, or fight
+  on it. Nothing can be built on them and they can't be destroyed. Shots pass over water.
+- In the Battle lab on Island City, the armies start at the two ends of a bridge.
+- Matches saved by 0.10.0 and 0.10.1 still load.
+
 ## 0.10.1: no more invisible buildings
 
 - **Every building is drawn,** however many there are. The screen stopped at 256 buildings a

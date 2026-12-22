@@ -1,5 +1,5 @@
 import { BUILDINGS, ECONOMY, FACTIONS, type FieldDef } from './catalog';
-import { NO_BUILD_SLOPE } from './terrain';
+import { NO_BUILD_BRIDGE, NO_BUILD_SLOPE } from './terrain';
 
 /**
  * Where a building may go. Pure functions over plain numbers, used by the rules
@@ -17,6 +17,7 @@ export const PLACE_LIMIT = 6;
 export const PLACE_NOT_BUILDABLE = 7;
 /** On a cliff or a ramp. */
 export const PLACE_SLOPE = 10;
+export const PLACE_BRIDGE = 11;
 /** Not a placement rule: the footprint is cut off from the rest of the map. */
 export const PLACE_UNREACHABLE = 9;
 
@@ -29,6 +30,7 @@ export const PLACE_MESSAGES: Record<number, string> = {
   [PLACE_LIMIT]: 'You have the most allowed',
   [PLACE_NOT_BUILDABLE]: 'Cannot be built',
   [PLACE_SLOPE]: 'Not on a cliff or a ramp',
+  [PLACE_BRIDGE]: 'Not on a bridge',
   [PLACE_UNREACHABLE]: 'That spot is walled off',
 };
 
@@ -87,7 +89,7 @@ export function canPlace(w: PlaceWorld, owner: number, faction: number, type: nu
   for (let y = ty; y < ty + t.h; y++) {
     for (let x = tx; x < tx + t.w; x++) {
       const no = w.noBuild[y * w.width + x];
-      if (no) return no === NO_BUILD_SLOPE ? PLACE_SLOPE : PLACE_BLOCKED;
+      if (no) return no === NO_BUILD_SLOPE ? PLACE_SLOPE : no === NO_BUILD_BRIDGE ? PLACE_BRIDGE : PLACE_BLOCKED;
     }
   }
   for (const b of w.buildings) {

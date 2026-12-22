@@ -570,7 +570,8 @@ function mineWhere(test: (x: number, y: number) => boolean): number[] {
 
 function homeSpot(): Spot {
   if (isLab()) {
-    // Where the player's army starts: from the middle toward the player's HQ corner.
+    // Where the player's army starts: where the map says, or from the middle toward the player's HQ corner.
+    if (map.lab) return { x: map.lab[0][0] * SUB, y: map.lab[0][1] * SUB };
     const midX = map.width / 2;
     const midY = map.height / 2;
     const [hx, hy] = map.hq[0];

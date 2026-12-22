@@ -76,3 +76,43 @@ describe.each(matchMaps)('playing on %s', (_name, map) => {
     expect(again.checksum()).toBe(w.checksum());
   }, 60_000);
 });
+
+describe('the bridges of Island City', () => {
+  const map = MAPS.findIndex((m) => m.name === 'Island City');
+  const [bx, by, bw, bh] = MAPS[map]!.shapes.bridges![0]!;
+
+  /** `n` units of a side in rows of fourteen, away from the bridge's end. */
+  const rows = (w: World, team: number, n: number, y: number, step: number): number[] =>
+    Array.from({ length: n }, (_, k) => {
+      const [px, py] = w.snapToReachable((bx - 2 + (k % 14) * 1.4) * F.ONE, (y + Math.trunc(k / 14) * 1.4 * step) * F.ONE)!;
+      return w.addUnit(team, type(team === 0 ? (k % 3 ? 'hardhat' : 'compactor') : k % 3 ? 'rivetman' : 'bulwark'), px, py);
+    });
+
+  it('two groups of a hundred cross one both ways at once in under 45 seconds, and nobody ends in the water', () => {
+    const w = lab(map);
+    const north = rows(w, 0, 100, by + bh + 12, 1);
+    const south = rows(w, 0, 100, by - 12, -1);
+    const x = (bx + (bw >> 1)) * F.ONE;
+    w.applyCommand({ kind: CMD_MOVE, units: north, x, y: (by - 28) * F.ONE });
+    w.applyCommand({ kind: CMD_MOVE, units: south, x, y: (by + bh + 28) * F.ONE });
+    const over = (): number => north.filter((u) => w.y[u]! < by * F.ONE).length + south.filter((u) => w.y[u]! > (by + bh) * F.ONE).length;
+    let t = 0;
+    for (; t < 45 * 15 && over() < 190; t++) {
+      w.step();
+      if (t % 15 === 0) for (const u of [...north, ...south]) expect(w.map.rock[w.map.cellAt(w.x[u]!, w.y[u]!)]).toBe(0);
+    }
+    expect(over()).toBeGreaterThanOrEqual(190);
+  }, 30_000);
+
+  it('two armies that meet at one fight it out', () => {
+    const w = lab(map);
+    const a = rows(w, 0, 100, by + bh + 8, 1);
+    const b = rows(w, 1, 60, by - 8, -1);
+    const x = (bx + (bw >> 1)) * F.ONE;
+    w.applyCommand({ kind: CMD_MOVE, units: a, x, y: (by - 12) * F.ONE, mode: MOVE_ATTACK });
+    w.attackMove(b, x, (by + bh + 12) * F.ONE);
+    const left = (g: number[]): number => g.filter((u) => w.alive[u]).length;
+    for (let t = 0; t < 90 * 15 && left(a) && left(b); t++) w.step();
+    expect(Math.min(left(a), left(b))).toBeLessThan(10);
+  }, 30_000);
+});

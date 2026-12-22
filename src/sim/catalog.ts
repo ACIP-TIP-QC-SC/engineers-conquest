@@ -3,6 +3,8 @@ import mechanicalRaw from '../../data/factions/mechanical.json';
 import economyRaw from '../../data/economy.json';
 import combatRaw from '../../data/combat.json';
 import map1Raw from '../../data/maps/map1.json';
+import map2Raw from '../../data/maps/map2.json';
+import map3Raw from '../../data/maps/map3.json';
 import { buildGround, turnRect, type Ground, type Shape, type TerrainDef } from './terrain';
 import type { Rect } from './config';
 
@@ -186,6 +188,8 @@ export interface MapDef {
   starts: readonly [Rect, Rect];
   /** Top-left tile of each player's HQ. */
   hq: readonly [readonly [number, number], readonly [number, number]];
+  /** Where each side's army stands in the Battle lab, or null for either side of the middle. */
+  lab: readonly [readonly [number, number], readonly [number, number]] | null;
   fields: readonly FieldDef[];
   /** The ground, tile by tile. */
   ground: Ground;
@@ -198,6 +202,8 @@ export interface MapShapes extends TerrainDef {
   name: string;
   look: string;
   hq: readonly [number, number];
+  /** For maps whose middle is water: the tiles the two armies of the Battle lab stand round. */
+  lab?: readonly [readonly [number, number], readonly [number, number]];
   fields: readonly FieldDef[];
   paved?: readonly Rect[];
   roads?: readonly Shape[];
@@ -525,6 +531,7 @@ export function makeMap(raw: MapShapes): MapDef {
       [hx, hy],
       [ox, oy],
     ],
+    lab: raw.lab ?? null,
     fields,
     ground: buildGround(raw),
     shapes: raw,
@@ -540,6 +547,11 @@ export const FACTION_MECHANICAL = 1;
 export const OPEN_GROUND = makeMap({ name: 'Open ground', look: 'snow', width: 128, height: 128, turned: 1, hq: [10, 104], fields: [] });
 
 /** Maps by number, as matches and saves name them. */
-export const MAPS: readonly MapDef[] = [MAP1, OPEN_GROUND];
+export const MAPS: readonly MapDef[] = [
+  MAP1,
+  OPEN_GROUND,
+  makeMap(map2Raw as unknown as MapShapes),
+  makeMap(map3Raw as unknown as MapShapes),
+];
 export const MAP_MAP1 = 0;
 export const MAP_OPEN = 1;

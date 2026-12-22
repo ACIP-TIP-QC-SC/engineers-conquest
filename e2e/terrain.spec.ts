@@ -67,10 +67,10 @@ test('a building cannot be placed across the edge of a plateau, and the note say
 test('the main menu offers the maps, and the Battle lab offers them and open ground', async ({ page }) => {
   await ready(page);
   await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#mm-maps [data-map="0"]')).toHaveText('Snowline City');
+  await expect(page.locator('#mm-maps button')).toHaveText(['Snowline City', 'Desert Lake', 'Island City']);
   await expect(page.locator('#mm-maps [data-map="0"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#mm-lab').click();
-  await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City']);
+  await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City', 'Desert Lake', 'Island City']);
   await page.locator('#lab-maps [data-map="0"]').click();
   await expect(page.locator('#lab-maps [data-map="0"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#lab-start').click();
@@ -84,4 +84,25 @@ test('a match saved by an older version is not offered, and the game says so', a
   await ready(page);
   await expect(page.locator('#main-menu')).toBeHidden();
   await expect(page.getByText('older version')).toBeVisible();
+});
+
+test('a new match starts on the chosen map, and the choice is remembered', async ({ page }) => {
+  const errors = await ready(page);
+  await page.locator('#main-menu-btn').click();
+  await page.locator('#mm-maps [data-map="3"]').click();
+  await page.getByRole('button', { name: 'New match: Mechanical Engineering' }).click();
+  // Your HQ stands on the home island: its tile is in the middle of the view.
+  const mid = await page.evaluate(() => {
+    const e = (window as unknown as { __ec: Ec }).__ec;
+    const [x, y] = e.tileScreen(26, 152);
+    return e.ground(x, y);
+  });
+  expect([Math.floor(mid.x / 1024), Math.floor(mid.y / 1024)]).toEqual([26, 152]);
+  await expect.poll(() => page.evaluate('window.__ec.buildingsOf(0).map((b) => [b[1], b[4], b[5]])')).toEqual([['assemblyHall', 26, 152]]);
+  await page.evaluate('window.__ec.save()');
+  await expect.poll(() => page.locator('body').getAttribute('data-saved-tick')).not.toBeNull();
+  await page.reload();
+  await expect(page.locator('#main-menu')).toBeVisible();
+  await expect(page.locator('#mm-maps [data-map="3"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
 });

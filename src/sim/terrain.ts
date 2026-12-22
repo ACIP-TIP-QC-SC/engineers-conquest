@@ -18,10 +18,13 @@ export const CITY = 4;
 export const FOREST = 5;
 export const CLIFF = 6;
 export const RAMP = 7;
+/** The deck of a bridge: open ground over water that takes no building. */
+export const BRIDGE = 8;
 
 /** What a building can't stand on, in Ground.noBuild. */
 export const NO_BUILD_ROCK = 1;
 export const NO_BUILD_SLOPE = 2;
+export const NO_BUILD_BRIDGE = 3;
 
 /** The side of a ramp that is high. */
 export type Side = 'N' | 'S' | 'E' | 'W';
@@ -37,6 +40,10 @@ export interface TerrainDef {
   ramps?: readonly RampDef[];
   mountains?: readonly Shape[];
   water?: readonly Shape[];
+  /** With islands, everything outside them is water. */
+  islands?: readonly Shape[];
+  /** Rectangles over the water, crossed along their longer side. Their ends lie on land. */
+  bridges?: readonly Rect[];
   rough?: readonly Shape[];
   blocks?: readonly Rect[];
   forests?: readonly Rect[];
@@ -147,6 +154,15 @@ export function buildGround(d: TerrainDef): Ground {
   };
 
   paint(d.plateaus, (c) => (level[c] = 1));
+  if (d.islands) {
+    const land = new Uint8Array(cells);
+    paint(d.islands, (c) => (land[c] = 1));
+    for (let c = 0; c < cells; c++) {
+      if (land[c]) continue;
+      kind[c] = WATER;
+      level[c] = 0;
+    }
+  }
   paint(d.water, (c) => {
     kind[c] = WATER;
     level[c] = 0;
@@ -176,6 +192,11 @@ export function buildGround(d: TerrainDef): Ground {
       rampOf[c] = k + 1;
     }),
   );
+  for (const r of allRects(d, d.bridges)) {
+    fill(...r, (c) => {
+      if (kind[c] === WATER) kind[c] = BRIDGE;
+    });
+  }
   for (const r of allRects(d, d.landmark ? [...(d.blocks ?? []), d.landmark] : d.blocks)) fill(...r, (c) => (kind[c] = CITY));
   for (const r of allRects(d, d.forests)) fill(...r, (c) => (kind[c] = FOREST));
 
@@ -211,8 +232,8 @@ export function buildGround(d: TerrainDef): Ground {
     const k = kind[c]!;
     if (k === ROUGH) hasRough = true;
     if (k === GROUND || k === ROUGH) continue;
-    noBuild[c] = k === RAMP || k === CLIFF ? NO_BUILD_SLOPE : NO_BUILD_ROCK;
-    if (k !== RAMP) rock[c] = 1;
+    noBuild[c] = k === RAMP || k === CLIFF ? NO_BUILD_SLOPE : k === BRIDGE ? NO_BUILD_BRIDGE : NO_BUILD_ROCK;
+    if (k !== RAMP && k !== BRIDGE) rock[c] = 1;
     if (k === MOUNTAIN || k === CITY) stops[c] = 1;
   }
   return { width, height, kind, level, ramps, rampOf, rock, noBuild, stops, cover: near(stops, width, height, COVER_TILES), hasRough };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { MapDef } from '../sim/catalog';
-import { CITY, CLIFF, MOUNTAIN, RAMP, ROUGH, WATER, allRects, type Ground } from '../sim/terrain';
+import { BRIDGE, CITY, CLIFF, MOUNTAIN, RAMP, ROUGH, WATER, allRects, type Ground } from '../sim/terrain';
 
 /**
  * How a map's ground looks: its height at every spot, one mesh for the whole
@@ -179,8 +179,10 @@ function scatter(c: number): number {
   return ((n ^ (n >>> 13)) >>> 0) % 100;
 }
 
+type Colours = Record<number, readonly [string, string]>;
+
 /** Colour of each kind of tile, low and high. */
-const COLOURS: Record<number, readonly [string, string]> = {
+const SNOW: Colours = {
   0: ['#b4bfc4', '#dfe6ea'],
   [ROUGH]: ['#a08f78', '#a08f78'],
   [MOUNTAIN]: ['#767b80', '#767b80'],
@@ -189,6 +191,26 @@ const COLOURS: Record<number, readonly [string, string]> = {
   5: ['#93a294', '#93a294'],
   [CLIFF]: ['#6a5f55', '#6a5f55'],
   [RAMP]: ['#c4b08a', '#c4b08a'],
+  [BRIDGE]: ['#8d8a84', '#8d8a84'],
+};
+/** By the `look` in a map's file: what differs from snow. */
+const LOOKS: Record<string, Colours> = {
+  snow: SNOW,
+  desert: {
+    ...SNOW,
+    0: ['#cdb27e', '#e6d09c'],
+    [ROUGH]: ['#a1845a', '#a1845a'],
+    [MOUNTAIN]: ['#94775a', '#94775a'],
+    [WATER]: ['#5d6b58', '#5d6b58'],
+    [CLIFF]: ['#8a5f3e', '#8a5f3e'],
+    [RAMP]: ['#b9935c', '#b9935c'],
+  },
+  city: {
+    ...SNOW,
+    0: ['#a3ab98', '#c3c9b2'],
+    [CLIFF]: ['#6f6a62', '#6f6a62'],
+    [RAMP]: ['#c0ab84', '#c0ab84'],
+  },
 };
 
 /** Paints the ground from above, `px` pixels to a tile. The 3D ground and the minimap both use it. */
@@ -197,6 +219,7 @@ export function paintGround(map: MapDef, px: number, canvas: HTMLCanvasElement):
   canvas.width = width * px;
   canvas.height = height * px;
   const g = canvas.getContext('2d')!;
+  const colours = LOOKS[shapes.look] ?? SNOW;
   const tile = (c: number): void => {
     const x = c % width;
     g.fillRect(x * px, ((c - x) / width) * px, px, px);
@@ -205,7 +228,7 @@ export function paintGround(map: MapDef, px: number, canvas: HTMLCanvasElement):
     for (let c = 0; c < ground.kind.length; c++) {
       const kind = ground.kind[c]!;
       if (!pick(kind)) continue;
-      g.fillStyle = COLOURS[kind]![ground.level[c]!]!;
+      g.fillStyle = colours[kind]![ground.level[c]!]!;
       tile(c);
     }
   };
@@ -244,7 +267,7 @@ export function paintGround(map: MapDef, px: number, canvas: HTMLCanvasElement):
       }
     }
   }
-  paint((kind) => kind !== 0 && kind !== CITY);
+  paint((kind) => kind !== 0 && kind !== CITY && kind !== BRIDGE);
   if (px > 1) {
     // Gravel on rock and rough ground, and darker lines across the ramps.
     for (let c = 0; c < ground.kind.length; c++) {
@@ -263,6 +286,14 @@ export function paintGround(map: MapDef, px: number, canvas: HTMLCanvasElement):
       for (let k = 1; k < (down ? h : w); k += 2) {
         if (down) g.fillRect((x + 1) * px, (y + k) * px, (w - 2) * px, 1);
         else g.fillRect((x + k) * px, (y + 1) * px, 1, (h - 2) * px);
+      }
+    }
+    // Joints across the bridges.
+    g.fillStyle = 'rgba(40,40,40,0.35)';
+    for (const [x, y, w, h] of allRects(shapes, shapes.bridges)) {
+      for (let k = 3; k < Math.max(w, h); k += 3) {
+        if (w >= h) g.fillRect((x + k) * px, y * px, 1, h * px);
+        else g.fillRect(x * px, (y + k) * px, w * px, 1);
       }
     }
     // A dark line along the top of every cliff: those facing away from the view show nothing else.
@@ -313,7 +344,12 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
     casters.push(city);
     group.add(city);
   }
-  const pines = buildPines(map, heights);
+  const rails = buildRails(map);
+  if (rails) {
+    casters.push(rails);
+    group.add(rails);
+  }
+  const pines = map.shapes.look === 'desert' ? null : buildPines(map, heights);
   if (pines) {
     casters.push(pines);
     group.add(pines);
@@ -341,6 +377,28 @@ function waterSheet(map: MapDef): THREE.BufferGeometry {
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
+}
+
+/** The two sides of every bridge: a kerb along the edge with posts, down into the water. */
+function buildRails(map: MapDef): THREE.InstancedMesh | null {
+  const bridges = allRects(map.shapes, map.shapes.bridges);
+  if (bridges.length === 0) return null;
+  const boxes: [number, number, number, number, number, number][] = [];
+  for (const [x, y, w, h] of bridges) {
+    const along = w >= h;
+    const long = along ? w : h;
+    for (const side of [0.15, (along ? h : w) - 0.15]) {
+      const box = (at: number, length: number, thick: number, from: number, tall: number): void => {
+        boxes.push(along ? [x + at, y + side, length, thick, from, tall] : [x + side, y + at, thick, length, from, tall]);
+      };
+      box(long / 2, long, 0.3, -LAKE_DEPTH, LAKE_DEPTH + 0.35);
+      for (let k = 0; k <= long; k += 3) box(k, 0.5, 0.5, -LAKE_DEPTH, LAKE_DEPTH + 0.8);
+    }
+  }
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x77716a }), boxes.length);
+  const m = new THREE.Matrix4();
+  boxes.forEach(([x, z, w, d, from, tall], k) => mesh.setMatrixAt(k, m.makeScale(w, tall, d).setPosition(x, from, z)));
+  return mesh;
 }
 
 /** City blocks: four buildings of different heights on each, and a stepped tower on the landmark. */

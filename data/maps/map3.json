@@ -1,0 +1,57 @@
+{
+  "_note": "See map1.json for how to read this. islands are outlines: everything outside them is water. bridges are [x, y, width, height], crossed along the longer side, with each end one tile or more on land. lab is where the two armies of the Battle lab start: the two ends of a bridge.",
+  "name": "Island City",
+  "look": "city",
+  "width": 180,
+  "height": 180,
+  "turned": 1,
+  "hq": [24, 150],
+  "lab": [
+    [38, 106],
+    [38, 74]
+  ],
+  "islands": [
+    [[4, 106], [12, 98], [74, 98], [82, 106], [82, 168], [74, 176], [12, 176], [4, 168]],
+    [[4, 12], [12, 4], [74, 4], [82, 12], [82, 74], [74, 82], [12, 82], [4, 74]]
+  ],
+  "plateaus": [
+    [[44, 118], [70, 118], [70, 136], [56, 140], [44, 134]],
+    [[26, 26], [58, 24], [62, 50], [52, 60], [28, 60]]
+  ],
+  "ramps": [
+    [37, 120, 7, 12, "E"],
+    [54, 137, 12, 7, "N"],
+    [34, 59, 12, 7, "N"],
+    [61, 31, 7, 12, "W"],
+    [36, 18, 12, 7, "S"]
+  ],
+  "mountains": [
+    [[4, 138], [9, 134], [11, 156], [7, 168], [4, 167]]
+  ],
+  "bridges": [
+    [16, 81, 14, 18],
+    [50, 81, 14, 18],
+    [81, 112, 18, 14],
+    [81, 154, 18, 14]
+  ],
+  "blocks": [
+    [48, 150, 6, 6],
+    [59, 150, 6, 6],
+    [70, 150, 6, 6],
+    [12, 60, 6, 6],
+    [72, 44, 6, 6],
+    [12, 12, 6, 6]
+  ],
+  "roads": [
+    [[32, 154], [44, 161], [112, 161]],
+    [[23, 140], [23, 66]]
+  ],
+  "fields": [
+    {"x": 36, "y": 168, "radius": 3, "amount": 12000},
+    {"x": 16, "y": 114, "radius": 3, "amount": 12000},
+    {"x": 57, "y": 127, "radius": 3, "amount": 12000},
+    {"x": 43, "y": 42, "radius": 3, "amount": 12000},
+    {"x": 14, "y": 32, "radius": 3, "amount": 12000},
+    {"x": 62, "y": 11, "radius": 3, "amount": 12000}
+  ]
+}

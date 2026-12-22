@@ -1,10 +1,10 @@
-# Engineer's Conquest: game rules as built (v0.10.1)
+# Engineer's Conquest: game rules as built (v0.11.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
 ## The match
 
-- One player against one computer opponent on Map 1, Snowline City: 192 × 192 tiles, the same turned half a turn, with 12 salvage fields. The map is chosen in the main menu (one so far). The player picks Civil or Mechanical; the opponent plays the other.
+- One player against one computer opponent, on a map chosen in the main menu. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks Civil or Mechanical; the opponent plays the other.
 - Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
 - **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. (In four-player matches, a later step: a player is out when their HQ falls, and the last team standing wins.)
 - The match holds 512 units, at most 250 a side, harvesters included. There is no selection limit.
@@ -30,7 +30,7 @@ Maps are in `data/maps/`; `src/sim/terrain.ts` turns their shapes into tiles. A 
 - **High ground:** a unit or defense on a plateau reaches 1 tile farther when it fires at low ground. Plateaus hide nothing: sight is a plain circle.
 - **Rock** (mountains and city blocks) stops movement and shots, for both sides, units and defenses. Shots pass over cliffs, water, buildings and walls. Units ordered to attack or force fire move until they have a clear line; units and defenses that choose for themselves pick targets they can hit.
 - **Rough ground** stops harvesters, except the Scrap Crawler.
-- **Lakes** stop everything on the ground. Bridges come in 4A3b.
+- **Water** stops everything on the ground, but no shots. **Bridges** cross it: 14 tiles wide, open to all units in both directions, no building on them, and they can't be destroyed.
 - **Building:** the whole footprint on one level, and not on a ramp, cliff, rock or water.
 - **Groups** close up where the ground narrows, such as at a ramp, and spread out again behind it.
 - The stress test and the tank battle keep their old flat ground.
@@ -142,4 +142,4 @@ A match saves itself every minute and when you leave the app. One save, on the i
 
 ## Not built yet
 
-Bridges, Maps 2 and 3 (4A3b); Electrical and Chemical (4B); four-player matches on Maps 4 and 5; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+Electrical and Chemical (4B); four-player matches on Maps 4 and 5; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).

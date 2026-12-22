@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BUILDINGS, FACTIONS, MAPS, type MapDef } from '../../src/sim/catalog';
 import { FlowFieldBuilder } from '../../src/sim/flowfield';
 import { DIR_X, DIR_Y, HAUL, SMALL, TileMap, WIDE } from '../../src/sim/map';
-import { B_DONE, canPlace, PLACE_BLOCKED, PLACE_OK, PLACE_SLOPE } from '../../src/sim/placement';
-import { CLIFF, GROUND, RAMP, buildGround, inShape, type TerrainDef } from '../../src/sim/terrain';
+import { B_DONE, canPlace, PLACE_BLOCKED, PLACE_BRIDGE, PLACE_OK, PLACE_SLOPE } from '../../src/sim/placement';
+import { BRIDGE, CLIFF, GROUND, RAMP, WATER, allRects, buildGround, inShape, type TerrainDef } from '../../src/sim/terrain';
 
 const mapOf = (m: MapDef): TileMap => new TileMap(m.ground, m.hq[0][1] * m.width + m.hq[0][0]);
 const cellOf = (m: MapDef, x: number, y: number): number => y * m.width + x;
@@ -66,6 +66,27 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
     }
   });
 
+  it('has no single bridge that is the only way between the bases, and bridges fourteen tiles wide that join land', () => {
+    for (const [x, y, w, h] of allRects(m.shapes, m.shapes.bridges)) {
+      const on = (c: number): boolean => c % m.width >= x && c % m.width < x + w && c >= y * m.width && c < (y + h) * m.width;
+      const rock = g.rock.map((v, c) => (g.kind[c] === BRIDGE && on(c) ? 1 : v));
+      const without = new TileMap({ ...g, rock }, middle(m, 0));
+      expect(without.region[HAUL][middle(m, 1)]).toBe(without.region[HAUL][middle(m, 0)]);
+      expect(Math.min(w, h)).toBe(14);
+      // Open ground at each end, ten tiles deep, so an army can gather and spread out there.
+      for (const end of [0, 1]) {
+        let open = 0;
+        for (let k = 0; k < 14; k++) {
+          for (let d = 1; d <= 10; d++) {
+            const [tx, ty] = h > w ? [x + k, end ? y + h - 1 + d : y - d] : [end ? x + w - 1 + d : x - d, y + k];
+            if (!g.rock[cellOf(m, tx, ty)]) open++;
+          }
+        }
+        expect([x, y, end, open >= 120]).toEqual([x, y, end, true]);
+      }
+    }
+  });
+
   it('has ramps at least eight tiles wide between their cliffs, joined to high ground at the top and low ground below', () => {
     for (const [x, y, w, h, side] of g.ramps) {
       const across = side === 'N' || side === 'S';
@@ -103,6 +124,47 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
     const back = wayLength(map, middle(m, 1), middle(m, 0), WIDE);
     expect(there).toBeGreaterThan(0);
     expect(Math.abs(there - back)).toBeLessThanOrEqual(there * 0.02);
+  });
+});
+
+describe('water and bridges', () => {
+  const g = buildGround({
+    width: 40,
+    height: 20,
+    islands: [
+      [
+        [0, 0],
+        [12, 0],
+        [12, 20],
+        [0, 20],
+      ],
+      [
+        [28, 0],
+        [40, 0],
+        [40, 20],
+        [28, 20],
+      ],
+    ],
+    bridges: [[11, 4, 18, 10]],
+  });
+  const at = (x: number, y: number): number => y * 40 + x;
+
+  it('makes everything outside the islands water, which a bridge crosses', () => {
+    expect(g.kind[at(20, 1)]).toBe(WATER);
+    expect(g.kind[at(20, 8)]).toBe(BRIDGE);
+    expect(g.kind[at(11, 8)]).toBe(GROUND); // the end of a bridge on land is land
+    const map = new TileMap(g, at(4, 8));
+    expect(map.region[HAUL][at(4, 8)]).toBe(map.region[HAUL][at(36, 8)]);
+    // Water stops units but no shots.
+    expect(g.rock[at(20, 1)]).toBe(1);
+    expect(g.stops[at(20, 1)]).toBe(0);
+  });
+
+  it('takes no building on a bridge', () => {
+    const w = { width: 40, height: 20, noBuild: g.noBuild, buildings: [{ type: FACTIONS[0]!.hq, owner: 0, tx: 5, ty: 6, state: B_DONE }], fields: [] };
+    const power = BUILDINGS.findIndex((b) => b.role === 'power' && b.faction === 0);
+    expect(canPlace(w, 0, 0, power, 13, 7)).toBe(PLACE_BRIDGE);
+    expect(canPlace(w, 0, 0, power, 9, 12)).toBe(PLACE_OK);
   });
 });
 

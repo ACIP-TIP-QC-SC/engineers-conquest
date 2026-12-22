@@ -629,6 +629,8 @@ New code doesn't assume two sides, so the four-player step can build on it.
 
 As built on Map 1 (v0.10.0): one route 1.3 ms; 200 against 200, 4.3 ms average and 25 ms slowest; half of 100 units base to base in 148 s against 109 s for one soldier (1.35 times); half of 200 in 163 s. The clear-line check for shots costs nothing measurable (4.0 ms average with it, 3.8 without, fighting in the city). No size has to shrink for speed; the iPad decides. Crowds at ramps and bridges are the weak point.
 
+Maps 2 and 3 as built (v0.11.0), base to base: one soldier 101 s and 98 s, half of 100 units 124 s and 126 s (1.23 and 1.29 times). 200 against 200: at most 1.7 ms on average and 19 ms slowest. Two groups of 100 cross one bridge in opposite directions in 29 s. Map 3 differs from the draft: the terrace on each home island stands farther from the bridges, and the mountains between bridge ends are gone, because armies got stuck there.
+
 ### Checks
 
 - Map tests: every HQ and field reachable by a wide vehicle, no single ramp or bridge as the only way, room for a base, equal starts, no field on a road.
@@ -692,8 +694,9 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] You: say yes to publishing v0.10.0 (2026-12-22)
 - [x] You: check v0.10.0 on the iPad (2026-12-22: passed; match length left as it is for now)
 - [x] Claude: draw any number of buildings (v0.10.1)
-- [ ] You: say yes to publishing v0.10.1
-- [ ] Claude: step 4A3b, water, bridges, Maps 2 and 3
+- [x] You: say yes to publishing v0.10.1 (2026-12-22)
+- [x] Claude: step 4A3b, water, bridges, Maps 2 and 3 (v0.11.0; match length and attack times left as they are, your choice)
+- [ ] You: say yes to publishing v0.11.0
 - [ ] Claude: step 4B, Electrical and Chemical Tier 1
 - [ ] Claude: plan the four-player step for your approval
 

@@ -1,6 +1,6 @@
 # Engineer's Conquest: project history
 
-From the first commit to v0.10.1. What each version changed in detail is in `CHANGELOG.md`; this file tells how the project got here and why. Everything so far was built on 2026-12-21 and 2026-12-22.
+From the first commit to v0.11.0. What each version changed in detail is in `CHANGELOG.md`; this file tells how the project got here and why. Everything so far was built on 2026-12-21 and 2026-12-22.
 
 ## Timeline
 
@@ -26,6 +26,7 @@ From the first commit to v0.10.1. What each version changed in detail is in `CHA
 | Routes and fog | 0.9.2 | see `git log` | Units no longer go round walls their side has not seen |
 | Terrain | 0.10.0 | see `git log` | Step 4A3a: plateaus, cliffs, ramps, rock that stops shots, the new 192 × 192 Snowline City |
 | Invisible buildings | 0.10.1 | see `git log` | The owner found that buildings after the 256th were not drawn |
+| Bridges and maps | 0.11.0 | see `git log` | Step 4A3b: Desert Lake and Island City |
 
 ## What the owner reported and what came of it
 
