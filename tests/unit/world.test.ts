@@ -71,18 +71,4 @@ describe('stress-test battle', () => {
     for (let i = 0; i < world.unitCount; i++) alive += world.alive[i]!;
     expect(alive).toBeGreaterThan(world.unitCount * 0.6);
   });
-
-  it('updates 300 tanks well inside the 24 ms budget', () => {
-    const world = run(8, 300, 300); // warm up
-    const times: number[] = [];
-    for (let t = 0; t < 300; t++) {
-      const s = performance.now();
-      world.step();
-      times.push(performance.now() - s);
-    }
-    times.sort((a, b) => a - b);
-    const p99 = times[Math.floor(times.length * 0.99)]!;
-    // Build machines are faster than the iPad, so hold them to a third of the budget.
-    expect(p99).toBeLessThan(8);
-  });
 });

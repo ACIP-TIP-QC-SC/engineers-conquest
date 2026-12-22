@@ -300,19 +300,4 @@ describe('commands replay exactly', () => {
   it('matches the recorded play-mode result', () => {
     expect(session().world.checksum()).toMatchInlineSnapshot(`4077428728`);
   });
-
-  it('updates 500 tanks under orders well inside the budget', () => {
-    const w = new World(8, 500, 'play');
-    const units = mine(w, 250);
-    w.applyCommand({ kind: CMD_MOVE, units, x: T(70), y: T(50), mode: MOVE_ATTACK });
-    steps(w, 200);
-    const times: number[] = [];
-    for (let t = 0; t < 300; t++) {
-      const s = performance.now();
-      w.step();
-      times.push(performance.now() - s);
-    }
-    times.sort((a, b) => a - b);
-    expect(times[Math.floor(times.length * 0.99)]!).toBeLessThan(8);
-  });
 });

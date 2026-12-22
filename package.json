@@ -10,7 +10,7 @@
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
     "lint": "node scripts/lint-sim.mjs",
-    "test": "vitest run",
+    "test": "vitest run tests/unit && vitest run tests/speed",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "icons": "python3 scripts/make_icons.py",

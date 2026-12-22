@@ -11,7 +11,8 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 
 ## Building and checking
 
-- Run all of these before every publish: `npx tsc --noEmit -p .`, `npm run lint`, `npm test`, `npm run build`, then the browser tests.
+- Run all of these before every publish: `npx tsc --noEmit -p .`, `npm run lint`, `npm test`, `npm run build`, then the browser tests. `npm test` runs the speed checks (`tests/speed/`) alone at the end; `npx vitest run` runs them beside the others, where they can fail for no reason.
+- To run GitHub's checks without publishing, start the workflow by hand on the working branch. Do this before pushing to `main`.
 - **Check that the build succeeded before the browser tests.** They run against `dist/`; when a type error stops the build, they silently test the old version. A type error in `e2e/` stops the build too.
 - A leftover `vite preview` blocks the browser tests' own server. Stop yours first.
 - In the cloud sandbox: `CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test --project=chromium --trace off --workers=4 --fully-parallel` (about 2 minutes). WebKit runs in CI only.
