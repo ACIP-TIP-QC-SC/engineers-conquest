@@ -174,25 +174,32 @@ test('tap a barracks: queue Demolition Crews, set the rally point, then sell it'
   await expect(page.locator('#bpanel')).toBeVisible();
   await expect(page.locator('#bp-name')).toHaveText('Worker Camp');
   expect(await ec3(page, (e) => e.selectedBuilding())).toBe(camp);
+  // Training goes on meanwhile, so on a slow machine a few may already be out: counts are ranges.
+  const slots = page.locator('#bp-queue button');
+  const batch = (n: number) => page.locator(`#bpanel [data-batch="${n}"]`).click();
+  await batch(20);
   await page.locator('#bp-units [data-unit="demolitionCrew"]').click();
-  await page.locator('#bp-units [data-unit="demolitionCrew"]').click();
-  const first = page.locator('#bp-queue button').first();
-  await expect(first).toContainText('2× Demolition Crew');
-  // Twenty Hardhats with one tap wait behind them, then come off with one tap.
-  await page.locator('#bpanel [data-batch="20"]').click();
+  await expect(slots.first()).toContainText(/^(1[5-9]|20)× Demolition Crew/);
+  // Twenty Hardhats with one tap wait behind them, untouched, then come off with one tap.
   await page.locator('#bp-units [data-unit="hardhat"]').click();
-  await expect(page.locator('#bp-queue button').nth(1)).toContainText('20× Hardhat');
-  await page.locator('#bp-queue button').nth(1).click();
+  await expect(slots.nth(1)).toContainText('20× Hardhat');
+  await slots.nth(1).click();
   await expect(page.locator('#bp-queue button:not([disabled])')).toHaveCount(1);
-  // Take one Demolition Crew off again.
-  await page.locator('#bpanel [data-batch="1"]').click();
-  await first.click();
-  await expect(first).toContainText('1× Demolition Crew');
+  // Take five Demolition Crews off, then the rest.
+  await batch(5);
+  await slots.first().click();
+  await expect(slots.first()).toContainText(/^(9|1[0-5])× Demolition Crew/);
+  await batch(20);
+  await slots.first().click();
+  await expect(page.locator('#bp-queue button:not([disabled])')).toHaveCount(0);
+  const out = await ec3(page, (e) => e.unitRoles().tank ?? 0);
+  await batch(1);
+  await page.locator('#bp-units [data-unit="demolitionCrew"]').click();
   // Tap the ground: the rally point.
   const [gx, gy] = await ec(page, (e) => e.tileScreen(16, 112));
   await tapAt(page, gx, gy);
   await expect.poll(() => ec3(page, (e) => e.rally(e.selectedBuilding())[0])).toBeGreaterThan(16 * 1024);
-  await expect.poll(() => ec3(page, (e) => e.unitRoles().tank ?? 0), { timeout: 30_000 }).toBe(1);
+  await expect.poll(() => ec3(page, (e) => e.unitRoles().tank ?? 0), { timeout: 30_000 }).toBe(out + 1);
   await expect(page.locator('#toast')).toContainText('Demolition Crew ready');
   // Sell: the first tap asks, the second sells for half the price.
   const before = await ec(page, (e) => e.scrap());
