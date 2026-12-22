@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3: repairs always finish
+
+- A repair goes on until the building has all its HP back. A second tap no longer stops
+  it; the button shows the progress, or "Waiting for Scrap".
+- The Flak Nest and the Flak Turret now say "hits aircraft only" on their cards and panels.
+
 ## 0.8.2: whole armies fight, the opponent repairs
 
 - Back rows: once part of an army is fighting, the rest joins in instead of holding

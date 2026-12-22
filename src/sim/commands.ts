@@ -37,7 +37,7 @@ export const CMD_SELL = 13;
  * towards tile (`x2`, `y2`), straight along the longer direction.
  */
 export const CMD_BUILD_WALL = 14;
-/** Match mode: start repairing building `target`, or stop when it is being repaired. */
+/** Match mode: repair building `target` until it has all its hit points back. */
 export const CMD_REPAIR = 15;
 
 /** Fire at targets of opportunity while driving. */

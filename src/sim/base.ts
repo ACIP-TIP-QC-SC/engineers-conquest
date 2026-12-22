@@ -855,7 +855,7 @@ export class Base {
         return;
       case CMD_REPAIR: {
         const b = this.ownDone(cmd.target);
-        if (b) b.repairing = b.repairing || b.hp >= BUILDINGS[b.type]!.hp ? 0 : 1;
+        if (b && b.hp < BUILDINGS[b.type]!.hp) b.repairing = 1;
         return;
       }
       case CMD_QUEUE: {

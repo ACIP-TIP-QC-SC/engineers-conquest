@@ -1,7 +1,7 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS } from './sim/catalog';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS, WEAPONS } from './sim/catalog';
 import { CMD_DEQUEUE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import {
@@ -984,6 +984,11 @@ function refreshEconomy(): void {
 }
 
 /** Building cards for the player's faction, with what each still needs. */
+/** Whether a building's weapon can't hit anything on the ground. */
+function airOnly(weapon: number): boolean {
+  return weapon >= 0 && !WEAPONS[weapon]!.ground;
+}
+
 function refreshCards(): void {
   for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === buildTab));
   $('#batch-units').hidden = buildTab !== 'units';
@@ -1014,7 +1019,7 @@ function refreshCards(): void {
       }
       b.innerHTML = `<strong></strong><span class="cost"></span><span class="why"></span>`;
       b.querySelector('strong')!.textContent = `${t.name}${t.tier > 1 ? ` (Tier ${t.tier})` : ''}`;
-      b.querySelector('.cost')!.textContent = `${t.cost} Scrap${power ? ` · ${power}` : ''}`;
+      b.querySelector('.cost')!.textContent = `${t.cost} Scrap${power ? ` · ${power}` : ''}${airOnly(t.weapon) ? ' · hits aircraft only' : ''}`;
       b.querySelector('.why')!.textContent = note;
       b.addEventListener('click', () => {
         if (lockReason(placeWorld, 0, matchFaction, t.index) !== PLACE_OK) {
@@ -1126,7 +1131,7 @@ function refreshBuildingPanel(): void {
   $('#bp-name').textContent = t.name;
   $('#bp-status').textContent =
     b.state === B_DONE
-      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}`
+      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${airOnly(t.weapon) ? ' · hits aircraft only' : ''}`
       : `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%${bval(id, BS_WORKING) & 4 ? '' : ' · waiting for Scrap'}`;
   $('#bpanel .hp i').style.width = `${Math.max(0, Math.min(100, (hp / t.hp) * 100))}%`;
   const training = b.state === B_DONE && t.trains.length > 0;
@@ -1179,8 +1184,10 @@ function refreshBuildingPanel(): void {
     if (bar) bar.style.width = qlen > 0 ? `${bval(id, BS_QUEUE_PROGRESS) / 10}%` : '0';
   }
   repairBtn.hidden = b.state !== B_DONE;
-  repairBtn.disabled = hp >= t.hp;
-  repairBtn.textContent = bval(id, BS_WORKING) & 2 ? 'Stop repair' : 'Repair';
+  // Once started, a repair goes on until the building is whole, so the button has nothing more to do.
+  const repairing = (bval(id, BS_WORKING) & 2) !== 0;
+  repairBtn.disabled = hp >= t.hp || repairing;
+  repairBtn.textContent = !repairing ? 'Repair' : bval(id, BS_WORKING) & 4 ? `Repairing ${Math.floor((hp * 100) / t.hp)}%` : 'Waiting for Scrap';
   sellBtn.hidden = t.role === 'hq';
   const back = b.state === B_DONE ? Math.floor(t.cost / 2) : Math.floor((t.cost * bval(id, BS_PROGRESS)) / 1000);
   sellBtn.textContent = sellArmedFor === id ? `Tap again to sell (+${back})` : b.state === B_DONE ? 'Sell' : 'Cancel site';
@@ -1216,7 +1223,6 @@ sellBtn.addEventListener('click', () => {
 repairBtn.addEventListener('click', () => {
   const id = controls.selectedBuilding;
   if (id < 0) return;
-  // Starts the repair, or stops it when it is running.
   sendCommand({ kind: CMD_REPAIR, units: [], target: id });
   sound.play('order');
 });

@@ -638,7 +638,7 @@ describe('repair', () => {
     return took;
   };
 
-  it('a damaged building mends itself for half the price of a full repair, Civil ones 50% faster; tapping again stops it', () => {
+  it('a damaged building mends itself for half the price of a full repair, Civil ones 50% faster', () => {
     // Generator Yard 480: 120 Scrap at 1.5 a tick = 80 ticks. Combustion Plant 600: 150 at 1 = 150.
     const civil = repairTime(FACTION_CIVIL, 'generatorYard');
     const mech = repairTime(FACTION_MECHANICAL, 'combustionPlant');
@@ -650,11 +650,27 @@ describe('repair', () => {
     const repair = { kind: CMD_REPAIR, units: [], target: got[0]! };
     w.applyCommand(repair);
     for (let t = 0; t < 5; t++) w.step();
-    const hp = b.hp;
-    expect(hp).toBeGreaterThan(10);
+    expect(b.hp).toBeGreaterThan(10);
+  });
+
+  it('goes on until the building is whole: through a second tap, a hit and an empty purse', () => {
+    const { w, got } = baseWith(FACTION_CIVIL, ['generatorYard']);
+    const b = w.base!.buildings[got[0]!]!;
+    const full = BUILDINGS[b.type]!.hp;
+    b.hp = 100;
+    const repair = { kind: CMD_REPAIR, units: [], target: got[0]! };
     w.applyCommand(repair);
-    for (let t = 0; t < 5; t++) w.step();
-    expect(b.hp).toBe(hp);
+    for (let t = 0; t < 10; t++) w.step();
+    w.applyCommand(repair);
+    b.hp -= 50;
+    const purse = w.base!.players[0]!;
+    const had = purse.cScrap;
+    purse.cScrap = 0;
+    for (let t = 0; t < 30; t++) w.step();
+    expect(b.hp).toBeLessThan(full);
+    purse.cScrap = had;
+    until(w, () => b.hp === full);
+    expect(b.repairing).toBe(0);
   });
 
   it('shells fired at the ground damage buildings, and a building with no HP left is lost', () => {
