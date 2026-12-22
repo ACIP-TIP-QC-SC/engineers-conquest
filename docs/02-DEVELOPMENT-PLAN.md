@@ -698,7 +698,7 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] Claude: step 4A3b, water, bridges, Maps 2 and 3 (v0.11.0; match length and attack times left as they are, your choice)
 - [x] You: say yes to publishing v0.11.0 (2026-12-22)
 - [x] Claude: step 4B1, Electrical Tier 1 (v0.12.0)
-- [ ] You: say yes to publishing v0.12.0
+- [x] You: say yes to publishing v0.12.0 (2026-12-22)
 - [ ] You: check v0.12.0 on the iPad
 - [ ] Claude: step 4B2, Chemical Tier 1
 - [ ] Claude: plan the four-player step for your approval
