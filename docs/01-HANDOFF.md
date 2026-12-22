@@ -7,12 +7,12 @@ Hand-off 7 · Last updated: 2026-12-22, at v0.10.0. Read this file first. Then `
 | Item | State |
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
-| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs. The owner checked v0.9.1 on 2026-12-22: all passed. v0.9.2 (published 2026-12-22) fixes routes that went round walls a side had not seen. v0.10.0 is step 4A3a: plateaus, ramps, rock that stops shots and the new Map 1. Built and tested, not published |
+| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs. The owner checked v0.9.1 on 2026-12-22: all passed. v0.9.2 (published 2026-12-22) fixes routes that went round walls a side had not seen. v0.10.0 is step 4A3a: plateaus, ramps, rock that stops shots and the new Map 1. Published 2026-12-22 |
 | Next task | Step 4A3b (bridges, Maps 2 and 3), then 4B, four-player matches |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.9.2) |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.10.0) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The yes to publish v0.10.0 |
+| Waiting on the owner | The iPad check of v0.10.0 |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
