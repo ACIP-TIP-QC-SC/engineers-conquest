@@ -226,11 +226,12 @@ Kept elsewhere, out of the public repository: the owner's reference guide, the f
 
 ```text
 Read docs/01-HANDOFF.md and docs/02-DEVELOPMENT-PLAN.md in the repository
-ACIP-TIP-QC-SC/engineers-conquest. Phase 2 (camera and controls) is
-published as v0.3.0. Once I report my iPad results and approve Phase 2, plan
-Phase 3 (base and economy), wait for my approval, build it, publish it to
-GitHub Pages and tell me how to test it on my iPad. Nothing we use may cost
-money, and all content must be original.
+ACIP-TIP-QC-SC/engineers-conquest. "Where the project stands" in the hand-off
+says what is published, what is next and what is waiting on me. Fix what my
+iPad results find first, then build the next step of the approved plan,
+publish it to GitHub Pages and tell me how to test it on my iPad. Plan each
+new phase and wait for my approval before you build it. Nothing we use may
+cost money, and all content must be original.
 ```
 
 ## Reference app for the controls
