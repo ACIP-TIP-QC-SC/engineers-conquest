@@ -21,6 +21,7 @@ export type BuildingRole =
   | 'radar'
   | 'defense'
   | 'lab'
+  | 'repair'
   | 'wall';
 /** 'tank' is any fighting unit; its look says how it is drawn. */
 export type UnitRole = 'tank' | 'harvester';
@@ -145,6 +146,10 @@ export interface Economy {
   repairBasis: number;
   /** How fast repairs go, in percent of the build rate; the total cost stays the same. */
   repairRatePercent: number;
+  /** Repair buildings: reach from their middle (sub-tiles), HP share mended a second, and what a full repair costs (share of the price). */
+  bayRadius: number;
+  bayPercentPerSecond: number;
+  bayCostPercent: number;
   wallMaxSegments: number;
 }
 
@@ -214,6 +219,8 @@ interface RawFaction {
     tier: number;
     requires: string[];
     max?: number;
+    /** 1 for buildings added after 0.8.5: they go at the end of the list, so older saves keep their type numbers. */
+    later?: number;
     trains?: string[];
     weapon?: RawWeapon;
   }[];
@@ -312,35 +319,32 @@ export const UNITS: UnitType[] = [
   },
 ];
 
-for (const raw of [civilRaw, mechanicalRaw] as unknown as RawFaction[]) {
+const RAW_FACTIONS = [civilRaw, mechanicalRaw] as unknown as RawFaction[];
+
+function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][number]): void {
+  BUILDINGS.push({
+    index: BUILDINGS.length,
+    id: b.id,
+    name: b.name,
+    faction: f,
+    role: b.role as BuildingRole,
+    w: b.size[0]!,
+    h: b.size[1]!,
+    cost: b.cost,
+    power: b.power,
+    hp: b.hp,
+    tier: b.tier,
+    requires: [],
+    max: b.max ?? 0,
+    trains: [],
+    weapon: addWeapon(b.weapon, `${raw.id}.${b.id}`),
+  });
+}
+
+for (const raw of RAW_FACTIONS) {
   checkWhole(raw, raw.id);
   const f = FACTIONS.length;
-  const first = BUILDINGS.length;
-  const byId = new Map<string, number>();
-  raw.buildings.forEach((b, k) => byId.set(b.id, first + k));
-  for (const b of raw.buildings) {
-    BUILDINGS.push({
-      index: BUILDINGS.length,
-      id: b.id,
-      name: b.name,
-      faction: f,
-      role: b.role as BuildingRole,
-      w: b.size[0]!,
-      h: b.size[1]!,
-      cost: b.cost,
-      power: b.power,
-      hp: b.hp,
-      tier: b.tier,
-      requires: b.requires.map((id) => {
-        const t = byId.get(id);
-        if (t === undefined) throw new Error(`${raw.id}.${b.id} requires unknown ${id}`);
-        return t;
-      }),
-      max: b.max ?? 0,
-      trains: [],
-      weapon: addWeapon(b.weapon, `${raw.id}.${b.id}`),
-    });
-  }
+  for (const b of raw.buildings) if (!b.later) addBuildingType(raw, f, b);
   let harvester = -1;
   for (const u of raw.units) {
     const index = UNITS.length;
@@ -363,14 +367,6 @@ for (const raw of [civilRaw, mechanicalRaw] as unknown as RawFaction[]) {
     });
     if (u.role === 'harvester') harvester = index;
   }
-  // What each building trains, by unit id (the faction's own units, or the test tank).
-  raw.buildings.forEach((b, k) => {
-    BUILDINGS[first + k]!.trains = (b.trains ?? []).map((id) => {
-      const u = UNITS.findIndex((t) => t.id === id && (t.faction === f || t.faction === -1));
-      if (u < 0) throw new Error(`${raw.id}.${b.id} trains unknown ${id}`);
-      return u;
-    });
-  });
   const hq = BUILDINGS.findIndex((b) => b.faction === f && b.role === 'hq');
   FACTIONS.push({
     index: f,
@@ -385,6 +381,28 @@ for (const raw of [civilRaw, mechanicalRaw] as unknown as RawFaction[]) {
     harvester,
   });
 }
+
+RAW_FACTIONS.forEach((raw, f) => {
+  for (const b of raw.buildings) if (b.later) addBuildingType(raw, f, b);
+});
+
+// What each building needs and trains, by id (the faction's own, or the test tank).
+RAW_FACTIONS.forEach((raw, f) => {
+  const typeOf = (id: string): number => BUILDINGS.findIndex((t) => t.faction === f && t.id === id);
+  for (const b of raw.buildings) {
+    const t = BUILDINGS[typeOf(b.id)]!;
+    t.requires = b.requires.map((id) => {
+      const k = typeOf(id);
+      if (k < 0) throw new Error(`${raw.id}.${b.id} requires unknown ${id}`);
+      return k;
+    });
+    t.trains = (b.trains ?? []).map((id) => {
+      const u = UNITS.findIndex((x) => x.id === id && (x.faction === f || x.faction === -1));
+      if (u < 0) throw new Error(`${raw.id}.${b.id} trains unknown ${id}`);
+      return u;
+    });
+  }
+});
 
 checkWhole(map1Raw, 'map1');
 export const MAP1 = map1Raw as unknown as MapDef;

@@ -6,6 +6,7 @@ interface Ec {
   worldMode(): string;
   buildings(): [string, number][];
   placingRange(): [number, number, number] | null;
+  buildingList(): [number, string, number, number, number, number, number][];
   placement(): { type: number; tx: number; ty: number; ok: boolean } | null;
   tileScreen(tx: number, ty: number): [number, number];
   scrap(): number;
@@ -339,4 +340,26 @@ test('repair a building from its panel, and an attacked enemy building is marked
   await tapBuilding(page, 'generatorYard');
   await page.locator('#bp-repair').click();
   await expect.poll(hp, { timeout: 20_000 }).toBe(yard[3]);
+});
+
+test('a repair building shows its circle while placing and when selected, and its card says what it does', async ({ page }) => {
+  test.setTimeout(180_000);
+  await ready(page);
+  for (const b of ['generatorYard', 'workerCamp', 'batchingPlant', 'heavyEquipmentDepot']) await placeAndWait(page, b);
+  await page.locator('#production-btn').click();
+  await page.getByRole('tab', { name: 'Buildings' }).click();
+  const card = page.locator('[data-building="motorPool"]');
+  await expect(card).toContainText('repairs vehicles near it');
+  await card.click();
+  expect((await ec(page, (e) => e.placingRange()))![2]).toBe(9);
+  await page.locator('#place-ok').click();
+  await expect.poll(() => ec(page, (e) => e.buildings().find((b) => b[0] === 'motorPool')?.[1]), { timeout: 30_000 }).toBe(3);
+  expect(await ec(page, (e) => e.placingRange())).toBeNull();
+  const [x, y] = await ec(page, (e) => {
+    const b = e.buildingList().find((k) => k[1] === 'motorPool')!;
+    return e.tileScreen(b[5], b[6]);
+  });
+  await tapAt(page, x, y);
+  await expect(page.locator('#bp-status')).toContainText('repairs vehicles near it');
+  await expect.poll(async () => (await ec(page, (e) => e.placingRange()))?.[2]).toBe(9);
 });

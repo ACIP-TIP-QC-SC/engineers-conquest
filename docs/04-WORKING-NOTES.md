@@ -1,0 +1,35 @@
+# Engineer's Conquest: working notes
+
+Lessons for whoever continues, person or AI assistant. They cost time to learn and are not obvious from the code. The rules to follow are in `docs/01-HANDOFF.md`; pitfalls of the iPad and each system are there too.
+
+## How the owner works
+
+- One step at a time: plan, approval, build, publish, short iPad test list, feedback. Don't start the next step before the owner says so.
+- Feedback comes as a numbered list matching the test list. Fix what it finds before anything new.
+- Answer questions directly ("why does X do nothing?") as well as fixing things.
+- Test lists stay short: what to tap, and what should happen.
+
+## Building and checking
+
+- Run all of these before every publish: `npx tsc --noEmit -p .`, `npm run lint`, `npm test`, `npm run build`, then the browser tests.
+- **Check that the build succeeded before the browser tests.** They run against `dist/`; when a type error stops the build, they silently test the old version. A type error in `e2e/` stops the build too.
+- A leftover `vite preview` blocks the browser tests' own server. Stop yours first.
+- In the cloud sandbox: `CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test --project=chromium --trace off --workers=4 --fully-parallel` (about 2 minutes). WebKit runs in CI only.
+- CI machines are slow. Browser tests must not depend on speed: use ranges and polling, and do two-finger touches in one page call.
+- Publishing is a push to `main`: CI lints, tests, builds and deploys, in 8 to 9 minutes. Then check that the live page's script holds the new version number. Never publish while the owner runs a timed test.
+
+## Rules code
+
+- Judge fights with 200 against 200. A fix that looked right with 60 units was wrong with real armies.
+- The stress checksum 1962410547 (300 tanks) must never change by accident. Other recorded results are updated with `npx vitest run -u`, only when the rules changed on purpose.
+- Old saves: new typed arrays load as 0 from older saves. Don't add new state to the checksum unless you also raise `SAVE_FORMAT`, or the reload check fails.
+- **New building types go at the end of the list** (`"later": 1` in the faction file), because saves store type numbers. The same will be true of units and weapons: adding Electrical and Chemical in 4B needs either the same care or a new `SAVE_FORMAT`.
+- When something should gather around a building, test with 20 or more: the first repair building reached 6 tiles, but 20 vehicles park up to 8 tiles out.
+- In tests, put units on open ground (`snapToReachable`); one placed inside a rock block can't be shot.
+
+## Known gaps
+
+- The opponent does not rebuild, replace harvesters or build a repair building (Phase 5).
+- Labs can be built but unlock nothing until 4C and 4D.
+- Only one save, and no export to the Files app yet.
+- The Flak Nest and Flak Turret do nothing until aircraft exist (4C).

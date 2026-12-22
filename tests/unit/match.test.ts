@@ -431,6 +431,94 @@ function baseWith(faction: number, ids: string[]): { w: World; got: number[] } {
   return { w, got };
 }
 
+describe('repair buildings mend vehicles', () => {
+  const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);
+  const at = (w: World, k: number): [number, number] => {
+    const b = w.base!.buildings[k]!;
+    const t = BUILDINGS[b.type]!;
+    return [F.fromInt(b.tx) + ((t.w * F.ONE) >> 1), F.fromInt(b.ty) + ((t.h * F.ONE) >> 1)];
+  };
+  /** Puts a unit on open ground `dy` tiles below the repair building's middle, at 1 HP. */
+  function hurt(w: World, bay: number, team: number, type: string, dy: number): number {
+    const [x, y] = at(w, bay);
+    const spot = w.snapToReachable(x, y + F.fromInt(dy))!;
+    const u = w.addUnit(team, unitId(type), spot[0], spot[1]);
+    w.hp[u] = 1;
+    return u;
+  }
+  const chain: Record<number, string[]> = {
+    [FACTION_CIVIL]: ['generatorYard', 'workerCamp', 'batchingPlant', 'heavyEquipmentDepot', 'motorPool'],
+    [FACTION_MECHANICAL]: ['combustionPlant', 'fittersBarracks', 'salvageMill', 'fabricationBay', 'repairGantry'],
+  };
+
+  it.each([
+    [FACTION_CIVIL, 'compactor'],
+    [FACTION_MECHANICAL, 'bulwark'],
+  ])('faction %i: vehicles near it are mended for a quarter of their price; soldiers and far ones are not', (faction, vehicle) => {
+    const { w, got } = baseWith(faction, chain[faction]!);
+    const bay = got.at(-1)!;
+    const full = UNITS[unitId(vehicle)]!.hp;
+    const near = hurt(w, bay, 0, vehicle, 4);
+    const far = hurt(w, bay, 0, vehicle, 14);
+    const man = hurt(w, bay, 0, faction === FACTION_CIVIL ? 'hardhat' : 'rivetman', 4);
+    const p = w.base!.players[0]!;
+    // Nothing else moves the purse: the harvester stays out of it.
+    for (let i = 0; i < w.unitCount; i++) if (w.utype[i] === FACTIONS[faction]!.harvester) w.alive[i] = 0;
+    w.step();
+    const before = p.cScrap;
+    const ticks = until(w, () => w.hp[near] === full);
+    expect(ticks).toBeGreaterThan(15 * 15);
+    expect(ticks).toBeLessThan(25 * 15);
+    const paid = before - p.cScrap;
+    const quarter = UNITS[unitId(vehicle)]!.cost * 25;
+    expect(paid).toBeGreaterThan(quarter * 0.9);
+    expect(paid).toBeLessThan(quarter * 1.05);
+    expect(w.hp[far]).toBe(1);
+    expect(w.hp[man]).toBe(1);
+  });
+
+  it('it waits without Scrap or power, and leaves enemy vehicles alone', () => {
+    const { w, got } = baseWith(FACTION_CIVIL, chain[FACTION_CIVIL]!);
+    const bay = got.at(-1)!;
+    const u = hurt(w, bay, 0, 'compactor', 4);
+    const p = w.base!.players[0]!;
+    for (let i = 0; i < w.unitCount; i++) if (w.utype[i] === FACTIONS[FACTION_CIVIL]!.harvester) w.alive[i] = 0;
+    p.cScrap = 0;
+    for (let t = 0; t < 60; t++) w.step();
+    expect(w.hp[u]).toBe(1);
+    p.cScrap = 1_000_000;
+    const made = p.powerMade;
+    p.powerMade = 0;
+    for (let t = 0; t < 60; t++) w.step();
+    expect(w.hp[u]).toBe(1);
+    p.powerMade = made;
+    for (let t = 0; t < 60; t++) w.step();
+    expect(w.hp[u]).toBeGreaterThan(1);
+    const w2 = baseWith(FACTION_CIVIL, chain[FACTION_CIVIL]!);
+    const foe = hurt(w2.w, w2.got.at(-1)!, 1, 'compactor', 4);
+    for (let t = 0; t < 30; t++) w2.w.step();
+    expect(w2.w.hp[foe]).toBeLessThanOrEqual(1);
+  });
+
+  it('a group of 20 vehicles sent onto it all get mended', () => {
+    const { w, got } = baseWith(FACTION_CIVIL, chain[FACTION_CIVIL]!);
+    const bay = got.at(-1)!;
+    const group: number[] = [];
+    for (let k = 0; k < 20; k++) group.push(hurt(w, bay, 0, 'compactor', 16 + (k % 5) * 2));
+    const [x, y] = at(w, bay);
+    w.applyCommand({ kind: CMD_MOVE, units: group, x, y });
+    const full = UNITS[unitId('compactor')]!.hp;
+    for (let t = 0; t < 15 * 70; t++) w.step();
+    expect(group.filter((u) => w.hp[u] === full).length).toBe(20);
+  });
+
+  it('they come after every older building in the list, so older saves keep their numbers', () => {
+    const roles = BUILDINGS.map((b) => b.role);
+    expect(roles.indexOf('repair')).toBe(BUILDINGS.length - 2);
+    expect(BUILDINGS.at(-1)!.id).toBe('repairGantry');
+  });
+});
+
 describe('the catalog', () => {
   it('barracks train infantry, factories harvesters and fighting vehicles; no builders; each side has a wall', () => {
     const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);

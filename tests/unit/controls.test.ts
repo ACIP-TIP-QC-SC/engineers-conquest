@@ -477,6 +477,21 @@ describe('buildings, rally points and walls (match mode)', () => {
     expect(s.c.selectedBuilding).toBe(-1);
   });
 
+  it('vehicles tapped onto a repair building go there; soldiers alone just select it', () => {
+    const s = baseSetup();
+    const host = (s.c as unknown as { host: ControlsHost }).host;
+    host.repairs = (id) => id === 6;
+    host.vehicle = (u) => u === 1;
+    s.c.select([1, 2]);
+    s.tap(320, 100);
+    expect(s.sent.at(-1)).toMatchObject({ units: [1], x: 3200, y: 1000 });
+    expect(s.c.selectedBuilding).toBe(-1);
+    s.c.select([2]);
+    s.tap(320, 100);
+    expect(s.sent.length).toBe(1);
+    expect(s.c.selectedBuilding).toBe(6);
+  });
+
   it('with a barracks selected, tapping the ground sets its rally point', () => {
     const s = baseSetup();
     s.tap(220, 100);

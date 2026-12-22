@@ -75,6 +75,10 @@ export interface ControlsHost {
   enemyWallAt?(spot: Spot): boolean;
   /** Whether the player's building trains units (so it has a rally point). */
   trains?(building: number): boolean;
+  /** Whether the player's building mends vehicles. */
+  repairs?(building: number): boolean;
+  /** Whether a unit is a vehicle such a building can mend. */
+  vehicle?(unit: number): boolean;
   /** The salvage field at a ground spot, or -1. */
   fieldAt?(spot: Spot): number;
 }
@@ -470,6 +474,14 @@ export class Controls {
     if (spot && !enemy) {
       // Your own building: select it (its panel shows queue, Repair and Sell).
       const own = this.host.buildingAt?.(spot) ?? -1;
+      if (own >= 0 && have && this.host.repairs?.(own)) {
+        // Vehicles tapped onto a repair building go there; without any, it is selected like the others.
+        const vehicles = this.sel.filter((u) => this.host.vehicle?.(u));
+        if (vehicles.length) {
+          this.send({ kind: CMD_MOVE, units: vehicles, x: spot.x, y: spot.y, mode: MOVE_NORMAL }, spot, 'move');
+          return;
+        }
+      }
       if (own >= 0) {
         this.selectBuilding(own);
         this.host.sound('select');

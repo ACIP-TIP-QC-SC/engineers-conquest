@@ -35,6 +35,7 @@ import {
   QUEUE_GROUPS,
   FIELD_STRIDE,
   PLAYER_STRIDE,
+  isVehicle,
 } from './sim/base';
 import {
   B_DONE,
@@ -600,6 +601,8 @@ const host: ControlsHost = {
     return id >= 0 && BUILDINGS[placed[id]!.type]!.role === 'wall';
   },
   trains,
+  repairs: (id) => placed[id]?.state === B_DONE && BUILDINGS[placed[id]!.type]!.role === 'repair',
+  vehicle: (u) => isVehicle(typeOf(u)),
   fieldAt(spot) {
     for (let f = 0; f < MAP1.fields.length; f++) {
       const d = MAP1.fields[f]!;
@@ -996,6 +999,11 @@ function airOnly(weapon: number): boolean {
   return weapon >= 0 && !WEAPONS[weapon]!.ground;
 }
 
+/** A short note on a building's card and panel, when what it does isn't obvious. */
+function purpose(t: (typeof BUILDINGS)[number]): string {
+  return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : '';
+}
+
 function refreshCards(): void {
   for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === buildTab));
   $('#batch-units').hidden = buildTab !== 'units';
@@ -1026,7 +1034,7 @@ function refreshCards(): void {
       }
       b.innerHTML = `<strong></strong><span class="cost"></span><span class="why"></span>`;
       b.querySelector('strong')!.textContent = `${t.name}${t.tier > 1 ? ` (Tier ${t.tier})` : ''}`;
-      b.querySelector('.cost')!.textContent = `${t.cost} Scrap${power ? ` · ${power}` : ''}${airOnly(t.weapon) ? ' · hits aircraft only' : ''}`;
+      b.querySelector('.cost')!.textContent = `${t.cost} Scrap${power ? ` · ${power}` : ''}${purpose(t)}`;
       b.querySelector('.why')!.textContent = note;
       b.addEventListener('click', () => {
         if (lockReason(placeWorld, 0, matchFaction, t.index) !== PLACE_OK) {
@@ -1138,7 +1146,7 @@ function refreshBuildingPanel(): void {
   $('#bp-name').textContent = t.name;
   $('#bp-status').textContent =
     b.state === B_DONE
-      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${airOnly(t.weapon) ? ' · hits aircraft only' : ''}`
+      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${purpose(t)}`
       : `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%${bval(id, BS_WORKING) & 4 ? '' : ' · waiting for Scrap'}`;
   $('#bpanel .hp i').style.width = `${Math.max(0, Math.min(100, (hp / t.hp) * 100))}%`;
   const training = b.state === B_DONE && t.trains.length > 0;
@@ -1201,6 +1209,7 @@ function refreshBuildingPanel(): void {
   sellBtn.classList.toggle('armed', sellArmedFor === id);
   const rx = bval(id, BS_RALLY_X);
   scene.setBuildingMark({
+    type: b.state === B_DONE ? b.type : undefined,
     tx: b.tx,
     ty: b.ty,
     w: t.w,
@@ -1832,6 +1841,7 @@ hudEl.hidden = !settings.hud;
   /** What the selection was told to attack, as marked in red: [building numbers, unit numbers]. */
   targets: () => scene.targets,
   /** The range circle while placing a defense: centre x, y and radius in tiles, or null. */
+  /** Also the circle of a selected repair building. */
   placingRange: () => scene.placingRange,
   isLab: () => isLab(),
   overShown: () => overShown,

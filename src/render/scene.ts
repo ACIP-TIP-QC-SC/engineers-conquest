@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
-import { BUILDINGS, FACTIONS, MAP1, UNITS, WEAPONS, type BuildingRole, type MapDef } from '../sim/catalog';
+import { BUILDINGS, ECONOMY, FACTIONS, MAP1, UNITS, WEAPONS, type BuildingRole, type BuildingType, type MapDef } from '../sim/catalog';
 import {
   BS_AIM,
   BS_HP,
@@ -15,6 +15,7 @@ import {
   EV_BUILDING_LOST,
   FIELD_STRIDE,
   defenseReach,
+  isVehicle,
 } from '../sim/base';
 import { B_DONE, B_RISING } from '../sim/placement';
 import {
@@ -66,6 +67,7 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   radar: 1.2,
   defense: 1.0,
   lab: 2.2,
+  repair: 0.7,
   wall: 1.0,
 };
 
@@ -89,6 +91,7 @@ export interface Ghost {
 
 /** The selected building's outline and, for a producer, its rally point (tiles). */
 export interface BuildingMark {
+  type?: number;
   tx: number;
   ty: number;
   w: number;
@@ -104,6 +107,8 @@ const MAX_TARGET_OUTLINES = 8;
 /** Range circles: orange for defenses that hit the ground, blue for those that hit aircraft only. */
 const RANGE_GROUND = new THREE.Color(0xffb03a);
 const RANGE_AIR = new THREE.Color(0x5ec8ff);
+/** Green for repair buildings. */
+const RANGE_REPAIR = new THREE.Color(0x6ee77a);
 const GHOST_MAX = 32;
 const GHOST_OK = new THREE.Color(0x6fe07a);
 const GHOST_BAD = new THREE.Color(0xff5a4a);
@@ -226,6 +231,8 @@ export class BattleScene {
   private readonly ghostMesh: THREE.InstancedMesh;
   /** How far a defense being placed will fire: a faint disc with a bright edge, one tile in radius before scaling. */
   private readonly rangeMark: THREE.Group;
+  /** Middles of the player's finished repair buildings, in tiles. */
+  private bays: [number, number][] = [];
   private readonly rangeMaterials: THREE.MeshBasicMaterial[];
   private readonly outline: THREE.LineSegments;
   /** Red outlines and rings on what the selected units were told to attack. */
@@ -450,6 +457,7 @@ export class BattleScene {
     const bc = this.bodies.instanceColor!.array as Float32Array;
     const rc = this.roofs.instanceColor!.array as Float32Array;
     const sc = this.stacks.instanceColor!.array as Float32Array;
+    this.bays.length = 0;
     let nb = 0;
     let ns = 0;
     let ng = 0;
@@ -475,6 +483,7 @@ export class BattleScene {
       const colour = FACTION_COLOURS[t.faction]!;
       const trim = FACTION_TRIMS[t.faction]!;
       const rising = state === B_RISING;
+      if (t.role === 'repair' && !rising && buf[o + BS_OWNER] === 0) this.bays.push([cx, cz]);
       const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
       const height = BUILDING_HEIGHT[t.role] * p;
       // Walls fill their tile so a line of them joins up.
@@ -523,10 +532,10 @@ export class BattleScene {
         writeColour(hfc, nh, this.col);
         nh++;
       }
-      if (!rising && (t.role === 'power' || t.role === 'radar' || t.role === 'refinery')) {
-        const tall = t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : 1.0;
-        const thick = t.role === 'radar' ? 0.18 : 0.55;
-        const count = t.role === 'power' ? 2 : 1;
+      if (!rising && (t.role === 'power' || t.role === 'radar' || t.role === 'refinery' || t.role === 'repair')) {
+        const tall = t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : t.role === 'repair' ? 1.5 : 1.0;
+        const thick = t.role === 'radar' ? 0.18 : t.role === 'repair' ? 0.3 : 0.55;
+        const count = t.role === 'power' || t.role === 'repair' ? 2 : 1;
         for (let k = 0; k < count && ns < MAX_BUILDINGS * 2; k++) {
           const ox = count === 2 ? (k === 0 ? -0.35 : 0.35) * t.w * 0.5 : 0;
           this.tmp.makeScale(thick, tall, thick).setPosition(cx + ox, height, cz - h * 0.15).toArray(stack, ns * 16);
@@ -607,12 +616,18 @@ export class BattleScene {
     this.ghostMesh.instanceMatrix.needsUpdate = true;
     this.ghostMesh.instanceColor!.needsUpdate = true;
     this.ghostMesh.visible = true;
-    const reach = defenseReach(t) / SUB;
+    this.showRange(t, g.tx, g.ty);
+  }
+
+  /** The circle around a defense (how far it fires) or a repair building (how far it mends). */
+  private showRange(t: BuildingType, tx: number, ty: number): void {
+    const mends = t.role === 'repair';
+    const reach = (mends ? ECONOMY.bayRadius : defenseReach(t)) / SUB;
     this.rangeMark.visible = reach > 0;
     if (reach > 0) {
-      this.rangeMark.position.set(g.tx + t.w / 2, 0, g.ty + t.h / 2);
+      this.rangeMark.position.set(tx + t.w / 2, 0, ty + t.h / 2);
       this.rangeMark.scale.set(reach, 1, reach);
-      for (const m of this.rangeMaterials) m.color.copy(WEAPONS[t.weapon]!.ground ? RANGE_GROUND : RANGE_AIR);
+      for (const m of this.rangeMaterials) m.color.copy(mends ? RANGE_REPAIR : WEAPONS[t.weapon]!.ground ? RANGE_GROUND : RANGE_AIR);
     }
   }
 
@@ -632,6 +647,12 @@ export class BattleScene {
   /** Outlines the selected building and shows its rally point, or hides both with null. */
   setBuildingMark(m: BuildingMark | null): void {
     this.outline.visible = m !== null;
+    // A selected repair building shows its reach, unless a building being placed is showing its own.
+    if (!this.ghostMesh.visible) {
+      const t = m?.type === undefined ? undefined : BUILDINGS[m.type]!;
+      if (m && t?.role === 'repair') this.showRange(t, m.tx, m.ty);
+      else this.rangeMark.visible = false;
+    }
     const rally = m !== null && m.rallyX !== undefined && m.rallyZ !== undefined;
     this.rallyPole.visible = rally;
     this.rallyLine.visible = rally;
@@ -841,6 +862,14 @@ export class BattleScene {
     this.markerList.push({ x, z, colour: new THREE.Color(MARKER_COLOURS[kind]), start: now });
   }
 
+  /** Whether unit i is a damaged vehicle of the player's beside one of their repair buildings: its health bar shows. */
+  private underRepair(i: number, next: Int32Array): boolean {
+    if (this.bays.length === 0 || this.drawFlags[i]! & FLAG_TEAM) return false;
+    const type = next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT;
+    if (!UNITS[type] || !isVehicle(type) || next[i * UNIT_STRIDE + U_HP]! >= UNITS[type]!.hp) return false;
+    return this.bays.some(([x, z]) => Math.hypot(this.drawX[i]! - x, this.drawZ[i]! - z) <= ECONOMY.bayRadius / SUB);
+  }
+
   private updateSelection(next: Int32Array, count: number): void {
     this.billboard.copy(this.camera.quaternion);
     const ring = this.rings.instanceMatrix.array as Float32Array;
@@ -848,11 +877,12 @@ export class BattleScene {
     const fill = this.barFills.instanceMatrix.array as Float32Array;
     const fillCol = this.barFills.instanceColor!.array as Float32Array;
     let k = 0;
+    let picked = 0;
     for (let i = 0; i < count; i++) {
-      if (!this.selected[i] || !(this.drawFlags[i]! & FLAG_ALIVE)) continue;
+      if (!(this.drawFlags[i]! & FLAG_ALIVE) || (!this.selected[i] && !this.underRepair(i, next))) continue;
       const x = this.drawX[i]!;
       const z = this.drawZ[i]!;
-      writeYaw(ring, k, 1, 0, x, 0, z);
+      if (this.selected[i]) writeYaw(ring, picked++, 1, 0, x, 0, z);
       this.pos.set(x, BAR_Y, z);
       this.scl.set(BAR_W + 0.08, BAR_H + 0.08, 1);
       this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, k * 16);
@@ -870,7 +900,7 @@ export class BattleScene {
       k++;
     }
     for (const m of [this.rings, this.barBacks, this.barFills]) {
-      m.count = k;
+      m.count = m === this.rings ? picked : k;
       m.instanceMatrix.needsUpdate = true;
     }
     this.barFills.instanceColor!.needsUpdate = true;

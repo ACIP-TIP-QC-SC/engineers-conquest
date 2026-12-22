@@ -98,6 +98,11 @@ export function defenseReach(t: (typeof BUILDINGS)[number]): Fixed {
   return t.weapon < 0 ? 0 : WEAPONS[t.weapon]!.range + ((Math.max(t.w, t.h) * F.ONE) >> 1);
 }
 
+/** Whether a repair building can mend this unit: vehicles, mechs and harvesters, not people. */
+export function isVehicle(type: number): boolean {
+  return UNITS[type]!.look !== 'infantry';
+}
+
 /** The computer's units this near a wall that others are breaking help with it (sub-tiles). */
 const BREACH_TOGETHER = 10 * F.ONE;
 
@@ -460,6 +465,7 @@ export class Base {
     }
     this.updateConstruction();
     this.updateProduction();
+    if (tick % 15 === 7) this.updateBays();
     if (tick % 60 === 59) {
       const income = Math.trunc((ECONOMY.quarryIncomePerMinute * 100) / 15);
       for (const b of this.buildings) {
@@ -523,6 +529,38 @@ export class Base {
     if (b.hp >= t.hp) {
       b.repairRem = 0;
       b.repairing = 0;
+    }
+  }
+
+  /**
+   * Once a second, repair buildings mend their side's vehicles near them, for
+   * Scrap. Two of them don't mend the same vehicle faster. Below full power they
+   * work at half speed; with no power at all, or no Scrap, they stop.
+   */
+  private updateBays(): void {
+    const w = this.world;
+    const bays = this.buildings.filter((b) => b.state === B_DONE && BUILDINGS[b.type]!.role === 'repair' && this.players[b.owner]!.powerMade > 0);
+    if (bays.length === 0) return;
+    for (let i = 0; i < w.unitCount; i++) {
+      if (!w.alive[i] || !isVehicle(w.utype[i]!)) continue;
+      const u = UNITS[w.utype[i]!]!;
+      if (w.hp[i]! >= u.hp) continue;
+      const near = bays.some((b) => {
+        const t = BUILDINGS[b.type]!;
+        const cx = F.fromInt(b.tx) + ((t.w * F.ONE) >> 1);
+        const cy = F.fromInt(b.ty) + ((t.h * F.ONE) >> 1);
+        return b.owner === w.team[i] && F.distance(w.x[i]!, w.y[i]!, cx, cy) <= ECONOMY.bayRadius;
+      });
+      if (!near) continue;
+      const p = this.players[w.team[i]!]!;
+      let percent = ECONOMY.bayPercentPerSecond * 100;
+      if (this.lowPower(w.team[i]!)) percent = Math.trunc((percent * ECONOMY.lowPowerPercent) / 100);
+      const gain = Math.min(u.hp - w.hp[i]!, Math.max(1, Math.trunc((u.hp * percent) / 10_000)));
+      // In hundredths of Scrap, rounded up.
+      const pay = Math.trunc((gain * u.cost * ECONOMY.bayCostPercent + u.hp - 1) / u.hp);
+      if (p.cScrap < pay) continue;
+      p.cScrap -= pay;
+      w.hp[i]! += gain;
     }
   }
 

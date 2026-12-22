@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.6: repair buildings for vehicles
+
+- New Tier 1 building for each faction: the Motor Pool (Civil, 800 Scrap) and the Repair
+  Gantry (Mechanical, 1,000 Scrap), after the vehicle factory. It mends your vehicles,
+  mechs and harvesters within 9 tiles, 5% of their HP a second; a full repair costs a
+  quarter of the vehicle's price. Soldiers are not mended.
+- Select damaged vehicles and tap the building to send them, or park them in its green
+  circle. The circle shows while you place it and when it is selected, and vehicles being
+  mended show their health bar.
+- Half speed in a power shortage; it stops without power or Scrap. A second one nearby
+  does not mend faster.
+
 ## 0.8.5: walls are obstacles, not targets
 
 - Units never pick a wall as a target. They go for buildings and units, and round walls

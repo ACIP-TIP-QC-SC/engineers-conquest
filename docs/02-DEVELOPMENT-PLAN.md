@@ -558,7 +558,7 @@ Start a match as each faction, build to Tier 3, let harvesters run, build too fe
 The four build stages already agreed (A to D), with stage A split in two because it brings in the shared combat systems. Each step is published for a short iPad check before the next starts.
 
 1. **4A1, combat core (Civil and Mechanical, Tier 1):** weapons, damage table, infantry, Hardhat, Demolition Crew, Compactor, Rivetman, Exo Trooper, Strider, Bulwark; barracks train infantry instead of builders (builders were removed in v0.8.0); defenses fire; buildings are destroyed; victory and defeat; the scripted opponent; the Battle lab; the test tank leaves the build menu.
-2. **4A2, battle systems:** fog of war, veterancy, crushing, the Pillbox garrison, the Ability button with dig in, Demolition charge and Overdrive, Field Maintenance, and repairing vehicles in the field (how, without the Fitter, is an open question for you).
+2. **4A2, battle systems:** fog of war, veterancy, crushing, the Pillbox garrison, the Ability button with dig in, Demolition charge and Overdrive, and Field Maintenance. (Vehicle repair was built ahead of this step, in v0.8.6, as a repair building.)
 3. **4B, Electrical and Chemical, Tier 1:** both factions' Tier 1 buildings and units; chain lightning, Grid Surplus, Fence Pylons, gas clouds and masks, Corrode, Stim, decon shower, the Fume Carrier; Maps 2 and 3 with water and bridges, including a crowd test of armies crossing bridges; the main menu picks any faction and map. Stress test rerun with gas and lightning.
 4. **4C, Tier 2 for all four factions:** labs unlock artillery, support vehicles, aircraft and heavy defenses; air movement and Flak; Machine Shop upgrades, Thick Wall, Capacitor Bank, EMP Van, Recovery Rig wreck salvage, Concrete Pumper, Sky Crane (with the prefab Pillbox drop), brace, Crop Duster gas lines, Catalyzed Bruiser.
 5. **4D, Tier 3 and Capstones:** Tunnel Boring Machine, Colossus Walker, Railgun Carriage, Apex Mutant, Catalyst Vats; the four Capstones with a 6-minute charge and a countdown every player sees, and a match setting to switch Capstones off. Final stress test with every effect.
@@ -618,8 +618,10 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] Claude: whole armies fight, the opponent repairs, slower repairs (v0.8.2)
 - [x] You: check v0.8.2 on the iPad (passed 2026-12-22)
 - [x] Claude: repairs always finish, anti-air defenses say so (v0.8.3); range circle while placing a defense (v0.8.4); walls are obstacles, broken only by Force fire, also for the computer (v0.8.5)
-- [ ] You: approve Phase 3 and 4A1; 4A2 waits for this
-- [ ] You: decide who repairs vehicles in the field without the Fitter
+- [x] You: check v0.8.5 on the iPad (passed 2026-12-22)
+- [x] You: decide who repairs vehicles without the Fitter: a repair building (2026-12-22)
+- [x] Claude: repair buildings, the Motor Pool and the Repair Gantry (v0.8.6)
+- [ ] You: check v0.8.6 on the iPad and say go for 4A2
 - [ ] Claude: build and publish step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities
 
 ## Appendix A: faction design (approved)
@@ -633,7 +635,8 @@ All four factions run on the same economy, power grid and tech tiers, and each o
 - **Scrap** is the only currency. Every faction’s harvester hauls it from salvage fields to a refinery: one load is 500 Scrap, about a 40 s round trip. Players start with 5,000 Scrap, an HQ.
 - **Power** comes from power plants (+100 each; Electrical +150). Most buildings use some. Below 100% power, production runs 50% slower, powered defenses fire at half rate and the minimap goes dark. At 0 power, powered defenses shut off.
 - **Build time** is 1 s per 60 Scrap before bonuses (a 600-Scrap building takes 10 s).
-- **No builders:** every structure goes up by itself once placed, and mends itself when told to (changed 2026-12-22). The unit entries for builders below are dropped; their special jobs (the Fitter's vehicle repair, the Process Tech's decon shower) need a new home when their step is built.
+- **No builders:** every structure goes up by itself once placed, and mends itself when told to (changed 2026-12-22). The unit entries for builders below are dropped; the Fitter's vehicle repair moved to a repair building (v0.8.6), the Process Tech's decon shower needs a new home in 4B.
+- **Repair buildings** (your decision, 2026-12-22): Civil Motor Pool (800 Scrap, −30 power, 1,300 HP) and Mechanical Repair Gantry (1,000 Scrap, −30 power, 1,250 HP), both 3 × 3, Tier 1, after the vehicle factory. They mend own vehicles, mechs and harvesters within 9 tiles at 5% of full HP a second, for 25% of the price over a full repair. Electrical and Chemical need theirs in 4B.
 - **Tech tiers**:
   - Tier 1: HQ, power, refinery, barracks, vehicle factory, minimap tower, basic defenses, walls.
   - Tier 2 (needs the faction’s Tier 2 lab): support vehicles, artillery, aircraft, heavy defenses.
@@ -743,7 +746,7 @@ The prototype’s Rivetman and Bulwark move to this faction.
 
 | Unit | Tier | Scrap | Armor | Weapon | Role |
 | --- | --- | --- | --- | --- | --- |
-| ~~Fitter~~ | | | | | Dropped as a builder. Vehicle repair in the field: open question for 4A2. |
+| ~~Fitter~~ | | | | | Dropped as a builder. Vehicles are mended at the Repair Gantry (v0.8.6). |
 | Rivetman | 1 | 120 | Infantry | Rivet gun (Ballistic) | Basic infantry, best in groups. |
 | Exo Trooper | 1 | 350 | Infantry | Launcher (Explosive) | Anti-vehicle soldier in a hydraulic exosuit. Takes 25% less Ballistic damage; slow. |
 | Scrap Crawler | 1 | 1,400 | Heavy | None | Harvester on spider legs; crosses rough ground other harvesters can’t. |

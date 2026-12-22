@@ -299,6 +299,23 @@
       "requires": [
         "machineShop"
       ]
+    },
+    {
+      "id": "repairGantry",
+      "name": "Repair Gantry",
+      "role": "repair",
+      "later": 1,
+      "size": [
+        3,
+        3
+      ],
+      "cost": 1000,
+      "power": -30,
+      "hp": 1250,
+      "tier": 1,
+      "requires": [
+        "fabricationBay"
+      ]
     }
   ]
 }

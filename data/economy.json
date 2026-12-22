@@ -1,5 +1,5 @@
 {
-  "_units": "Whole numbers only. Scrap is counted in hundredths inside the rules (cScrap). Distances are tiles unless named otherwise; times are rules updates (15 per second). testTankCost prices the placeholder tank; repairBasis is the cost used to price repairs of free buildings such as the HQ.",
+  "_units": "Whole numbers only. Scrap is counted in hundredths inside the rules (cScrap). Distances are tiles unless named otherwise; times are rules updates (15 per second). testTankCost prices the placeholder tank; repairBasis is the cost used to price repairs of free buildings such as the HQ. bayRadius (sub-tiles, 1024 per tile) is how far from its middle a repair building mends vehicles, by bayPercentPerSecond of their full HP; a repair from nothing costs bayCostPercent of the vehicle's price.",
   "startScrap": 5000,
   "unitCap": 512,
   "buildRadius": 6,
@@ -17,5 +17,8 @@
   "queueLength": 20,
   "repairBasis": 2000,
   "repairRatePercent": 25,
+  "bayRadius": 9216,
+  "bayPercentPerSecond": 5,
+  "bayCostPercent": 25,
   "wallMaxSegments": 24
 }

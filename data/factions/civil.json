@@ -295,6 +295,23 @@
       "requires": [
         "materialsTestingLab"
       ]
+    },
+    {
+      "id": "motorPool",
+      "name": "Motor Pool",
+      "role": "repair",
+      "later": 1,
+      "size": [
+        3,
+        3
+      ],
+      "cost": 800,
+      "power": -30,
+      "hp": 1300,
+      "tier": 1,
+      "requires": [
+        "heavyEquipmentDepot"
+      ]
     }
   ]
 }

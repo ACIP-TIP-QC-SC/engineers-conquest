@@ -1,17 +1,18 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 4 · Last updated: 2026-12-22 (Phase 2 approved; Phase 3 plan approved on 2026-12-21; step 3a, the economy core, published as v0.4.0; step 3b, production, repair, sell, walls and minimap, published as v0.5.0; step 3c, saving, published as v0.6.0; Phase 4 plan approved on 2026-12-21; step 4A1, the combat core, published as v0.7.0; the owner's test of Phase 3 and 4A1 on 2026-12-22 led to v0.8.0). Read this file first, then `docs/02-DEVELOPMENT-PLAN.md`.
+Hand-off 5 · Last updated: 2026-12-22, at v0.8.6. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
-| Current phase | **Phase 4 (combat), step 4A1 tested by the owner, fixes published (v0.8.0 to v0.8.5)**: weapons and armor from `data/combat.json`, Civil and Mechanical Tier 1 infantry and vehicles, defenses that fire, buildings destroyed, victory and defeat, a scripted opponent that attacks in waves, and the Battle lab. **Phase 3 (base and economy)**, all three steps published (v0.6.0), was tested on the iPad on 2026-12-22 together with 4A1; every step worked, with the changes listed under v0.8.0 in `CHANGELOG.md` (no builders, losing the HQ loses, routes, back rows, Force fire, red targets): a match on Map 1 with HQs, placement by touch, construction, power, Scrap, refineries, harvesters and Quarry Pits (3a); production queues, rally points, repair, sell, walls drawn by dragging, and the minimap (3b); autosave, Continue and the reload check (3c). Phase 2 (camera and controls) passed and was approved on 2026-12-21 (v0.3.4). The iPad tests led to fixes in v0.3.1 (Scatter, big-group routes, respawned group members, hold-tap, top strip), v0.3.2 (formation moves, deeper strip), v0.3.3 (60-unit selection limit, removed again in v0.8.1 at the owner's request) and v0.3.4 (messages hide fully instead of resting in the strip) |
-| Next task | The owner approves starting 4A2 (v0.8.2 passed their check on 2026-12-22; v0.8.3 makes repairs always finish, v0.8.4 shows a defense's range while placing it, v0.8.5 makes walls obstacles instead of targets). Then build step 4A2 (fog of war, veterancy, crushing, Pillbox garrison, the Ability button), as in the Phase 4 plan in `docs/02-DEVELOPMENT-PLAN.md`. Before it, settle who repairs vehicles in the field now that the Fitter is gone |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.8.5) |
+| Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
+| Now | v0.8.6 adds repair buildings for vehicles, the owner's choice over a repair unit. It waits for the owner's check on the iPad (below) |
+| Next task | Step 4A2, battle systems (below), once the owner has checked v0.8.6 and said go |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.8.6) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | Approval to start 4A2 and the vehicle repair question. The dark strip under the Home indicator is confirmed gone (view 1180x820) |
+| Waiting on the owner | The check of v0.8.6, the go for 4A2, and the Field Maintenance question under "Open questions" |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -74,7 +75,8 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 
 ## Open questions
 
-None. Every question in the plan was answered on 2026-12-21.
+1. **Field Maintenance and the Repair Gantry (for 4A2).** The approved design lets Mechanical vehicles mend themselves for free, 2% of HP a second after 8 seconds out of combat. The Repair Gantry costs Scrap for 5% a second, so it would only be the faster way. Proposed: keep both, but let Field Maintenance stop at 50% HP, so the Gantry is needed for the rest.
+2. **Chemical's decon shower (for 4B).** It belonged to the Process Tech, a builder that no longer exists. Proposed: give it to Chemical's repair building.
 
 ## Rules to follow
 
@@ -92,7 +94,7 @@ None. Every question in the plan was answered on 2026-12-21.
 
 ## What is in the repository now
 
-Built in Phases 0 to 3 and Phase 4 step 4A1, on `main` (v0.7.0):
+Built in Phases 0 to 3 and Phase 4 step 4A1, on `main` (v0.8.6):
 
 | Part | What it does |
 | --- | --- |
@@ -101,7 +103,7 @@ Built in Phases 0 to 3 and Phase 4 step 4A1, on `main` (v0.7.0):
 | `src/sim/save.ts` | Saving: every whole-number array and counter of the world and base by name, plus the route cache, squads, moving groups and the random-number state (`World.saveState`, `World.fromSave`) |
 | `src/sim/fixed.ts`, `angle.ts`, `angle-tables.ts` | Whole-number math: 1,024 sub-tiles per tile, square root, sine, cosine and atan2 from tables (4,096 steps a turn) |
 | `src/sim/map.ts`, `flowfield.ts`, `spatial.ts` | Tile map with rock and building footprints (largest open area counts as reachable), open steps and connected areas for soldiers and for wide units (`steps`, `region`), flow-field pathfinding with a fixed cache that resets when buildings go up, map buckets for neighbour searches |
-| `src/sim/base.ts`, `placement.ts`, `catalog.ts` | Match rules: buildings (rising, done) that go up by themselves, paying as it builds (Scrap in hundredths), power and the shortage slowdown, salvage fields, harvester loop, Quarry Pits, production queues and rally points, sell, repair, wall lines, buildings taking damage and being destroyed, defenses aiming and firing (`updateDefenses`), victory check, the scripted opponent (`updateOpponent`) and the Battle lab armies (`startLab`, `updateLabOpponent`); placement rules shared with the screen; faction, economy and Map 1 data joined into one list each |
+| `src/sim/base.ts`, `placement.ts`, `catalog.ts` | Match rules: buildings (rising, done) that go up by themselves, paying as it builds (Scrap in hundredths), power and the shortage slowdown, salvage fields, harvester loop, Quarry Pits, production queues and rally points, sell, repair, wall lines, buildings taking damage and being destroyed, defenses aiming and firing (`updateDefenses`), repair buildings (`updateBays`), victory check, the scripted opponent (`updateOpponent`) and the Battle lab armies (`startLab`, `updateLabOpponent`); placement rules shared with the screen; faction, economy and Map 1 data joined into one list each |
 | `src/sim/world.ts` | Rules: match mode (with `base.ts`) with combat (`updateCombatMatch`, `combatUnit`, `updateShellsMatch`, `hurtUnit`: weapons, armor, splash, fire back), and tank squads that drive, keep apart, aim, fire shells and respawn; in play mode team 0 follows player orders (move in formation groups that keep their shape along the route, attack, attack move, force move, force fire, guard, escort, scatter, stop, waypoints and patrol); every command logged with its tick; FNV-1a checksum |
 | `src/sim/commands.ts` | Command and order numbers shared by the screen and the rules |
 | `src/sim/sim.worker.ts`, `verify.worker.ts`, `protocol.ts` | Rules thread at 15 updates a second (start with a mode, commands, pause); repeat check in its own thread |
@@ -112,9 +114,9 @@ Built in Phases 0 to 3 and Phase 4 step 4A1, on `main` (v0.7.0):
 | `src/ui/minimap.ts` | The minimap: ground painted once, buildings, units and the view outline drawn a few times a second; dark without a minimap tower or in a power shortage |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 211 unit tests (rules, orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 34 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 217 unit tests (rules, orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 35 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
-| `docs/` | This hand-off and the development plan |
+| `SPEC.md`, `docs/` | The rules as built; this hand-off, the development plan, the history and the working notes |
 
 ### Commands
 
@@ -131,14 +133,33 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ## Next task in detail
 
-### Check of v0.8.2 on the iPad (passed 2026-12-22)
+### 1. Check of v0.8.6 on the iPad (owner, about 5 minutes)
 
-The owner's check of v0.8.1 passed except the back rows (2026-12-22). **Don't start 4A2 before the owner confirms.** Menu > Stress panel shows 0.8.2; matches saved by 0.8.0 and 0.8.1 still load.
+Menu > Stress panel shows 0.8.6. Matches saved by 0.8.0 to 0.8.5 still load.
 
-1. **Back rows:** Battle lab, 200 against 200, All on screen twice, Attack move onto the enemy. The rear rows walk up and fire within about 15 seconds. Try it with soldiers and with vehicles, and once with the enemy on Holds. Note the lowest fps.
-2. **Opponent repairs:** damage an enemy building in a base match and pull back: its health bar fills up again.
-3. **Repair speed:** repair one of your own buildings: slower than before, same Scrap.
-4. **Harvesters:** Build > Units > Dump Hauler (needs a Heavy Equipment Depot): it goes to work by itself. Tap an enemy harvester with units selected: they attack it.
+1. Build a Motor Pool (Civil, after the Heavy Equipment Depot) or a Repair Gantry (Mechanical, after the Fabrication Bay). A green circle shows how far it reaches.
+2. Select damaged vehicles and tap the building: they drive there, their health bars fill up and Scrap goes down.
+3. Damaged soldiers next to it are not mended.
+4. Tap the building with nothing selected: its panel opens and the green circle shows.
+
+### 2. Step 4A2, battle systems
+
+Approved with the Phase 4 plan; the numbers are in Appendix A of the plan. Suggested order, so each part can be tested on its own:
+
+| Part | What to build |
+| --- | --- |
+| Crushing | The Compactor kills infantry it drives over. Smallest part; data flag on the unit |
+| Veterancy | Rank from the value destroyed: Veteran +10% damage and HP, Elite +20% and slow self-heal. Chevron over the health bar |
+| Ability button | Greyed out in the command bar today. Hardhat dig in (+50% armor, can't move), Demolition charge, mech Overdrive (+30% speed and fire rate for 8 s, costs 10% HP). Cooldown shows on the button |
+| Pillbox garrison | Two infantry add their fire. Load by tapping the Pillbox with infantry selected, unload with Ability |
+| Field Maintenance | Mechanical vehicles, mechs and turrets regain 2% HP a second after 8 s out of combat (see open question 1) |
+| Fog of war | Largest part, so last. Lives in the rules, for both sides. Unseen ground shows as last seen, without enemy units; minimap towers reveal a wide area; the Battle lab can switch it off. Targets, the minimap, red marks and the opponent must all respect it |
+
+New rules state must be saved (see "Saving" below). Raise `SAVE_FORMAT` if older saves can't work with it, and tell the owner that old matches won't load. Rerun 200 against 200 in the Battle lab and the 500-tank stress test.
+
+### 3. After that
+
+4B (Electrical and Chemical Tier 1, Maps 2 and 3), 4C (Tier 2 and aircraft), 4D (Tier 3 and Capstones), Phase 5 (the real opponent, four difficulty levels), Phase 6 (art, sound, polish). Details in the plan.
 
 ## Known iPad and web app pitfalls
 
@@ -150,6 +171,7 @@ The owner's check of v0.8.1 passed except the back rows (2026-12-22). **Don't st
 
 - **Combat:** a unit's target is -1, a unit index, or `count + buildingId` for a building (`World.unitCount` is the split). Shells carry their weapon, side, source and Force fire flag; building shots use source `-1 - id`. Damage is `damage × damagePercent[type][armor] / 100` (at least 1), then the Exo Trooper's `ballisticTaken`. An idle unit hit by an enemy it can hurt guards its spot and fires back (`hitBy`); without that, the side that waits wins every fight. On an attack move, units go after enemies within `engageRadius`. When part of a group is firing, members without a target are called to that fight (`groupsTarget`, `groupCallRadius`); idle units and units guarding of their own accord (`GUARD_AUTO`) join friends close by (`friendsTarget`, `helpRadius`, `callRadius`). `needsMore` stops the call at `callCrowd` units for each enemy there. A unit with a friend stuck behind it steps closer (`press`, `pressPercent`), and others slide round (`closeIn`, `goRound`). Judge changes with 200 against 200, not with small groups: 60 units hid the problem in v0.8.0.
 - **Walls:** never a target (`validTarget`, `buildingInRange`, `CMD_ATTACK`); only Force fire hits them. The computer's units that stand with nothing in range and can't get near their goal force fire at the wall in the way (`wallInTheWay`, `forceFireAt` in the opponent's update).
+- **Repair buildings:** `Base.updateBays` runs once a second for buildings with the role `repair`; values are `bayRadius`, `bayPercentPerSecond` and `bayCostPercent` in `data/economy.json`. They hold no state of their own. Tapping one with vehicles selected sends only the vehicles (`controls.ts`).
 - **Match end:** `Base.winner` is checked every 15 updates; the snapshot carries it as `winner`. The screen shows the end once (`overShown` in `main.ts`), stops the rules and clears the save. The Battle lab is never saved.
 
 - **Fast shared memory:** `SharedArrayBuffer` needs server headers that GitHub Pages can't set. Pass transferable `ArrayBuffer`s between threads instead.
@@ -172,40 +194,40 @@ The owner's check of v0.8.1 passed except the back rows (2026-12-22). **Don't st
 - **Updates:** show "New version ready" and update only between matches.
 - **Decimal math in the rules:** JavaScript numbers are decimals by default. In `src/sim/`, keep values whole with `| 0` or `Math.trunc`, and multiply with `Math.imul` where 32-bit overflow matters.
 
-## Repository layout as it grows
+## Repository layout
 
 ```text
 CLAUDE.md                short working rules and test commands
 README.md                install and development guide
 CHANGELOG.md             what changed in each build
-SPEC.md                  agreed game rules (written at the start of Phase 3)
-data/                    factions, units, buildings, damage table, maps, AI plans
+SPEC.md                  the game rules as built
+data/                    factions, units, buildings, damage table, maps
 src/sim/                 game rules, whole-number math only, no drawing code
 src/render/              3D world and effects
 src/ui/                  panels, minimap, side buttons, command bar
 src/ui/gestures/         turns touches and mouse input into commands
-src/save/                saving, loading, export
-docs/                    development plan and this hand-off
+docs/                    hand-off, development plan, history, working notes
 tests/unit/              rule tests and replay checks
 e2e/                     browser tests
 ```
-
-Keep `01-HANDOFF.md` and `02-DEVELOPMENT-PLAN.md` with the owner. They can go in the repository's `docs/` folder too, since they hold no secrets.
 
 ## Files in this hand-off
 
 | File | Use |
 | --- | --- |
 | `docs/01-HANDOFF.md` | Current state, decisions, rules and next task; start here |
+| `SPEC.md` | The rules and every number as built |
 | `docs/02-DEVELOPMENT-PLAN.md` | Scope, game design, maps, difficulty, art and sound, controls, technical design, phases, risks, answers to every question, and the faction design (Appendix A) |
+| `docs/03-HISTORY.md` | Every version, what the owner reported and which decisions changed |
+| `docs/04-WORKING-NOTES.md` | Lessons on building, testing and publishing |
 
 Kept elsewhere, out of the public repository: the owner's reference guide, the five reference screenshots of the controls guide, and the ten art reference pictures. Inspiration only.
 
 ## Starting prompt for a new Claude Code session
 
 ```text
-Read docs/01-HANDOFF.md and docs/02-DEVELOPMENT-PLAN.md in the repository
-ACIP-TIP-QC-SC/engineers-conquest. "Where the project stands" in the hand-off
+Read docs/01-HANDOFF.md, SPEC.md, docs/02-DEVELOPMENT-PLAN.md and
+docs/04-WORKING-NOTES.md in the repository ACIP-TIP-QC-SC/engineers-conquest. "Where the project stands" in the hand-off
 says what is published, what is next and what is waiting on me. Fix what my
 iPad results find first, then build the next step of the approved plan,
 publish it to GitHub Pages and tell me how to test it on my iPad. Plan each

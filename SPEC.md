@@ -1,0 +1,116 @@
+# Engineer's Conquest: game rules as built (v0.8.6)
+
+What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
+
+## The match
+
+- One player against one computer opponent on Map 1, Snowline City: 128 × 128 tiles, the same turned half a turn, with 8 salvage fields. The player picks Civil or Mechanical; the opponent plays the other.
+- Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
+- **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. (With allies, in a later version: a player is out when their HQ falls, and the last team standing wins.)
+- The match holds 512 units, at most 250 a side, harvesters included. There is no selection limit.
+- The rules run 15 updates a second. Distances are sub-tiles, 1,024 to a tile.
+- There is no fog of war yet: both sides see the whole map (4A2 adds it).
+
+## Economy
+
+- **Scrap** is the only currency. Harvesters carry it from a salvage field to a refinery by themselves. Fields hold 12,000 each and grow back 4 a second.
+- **Paying:** buildings and units are paid for as they are made, 60 Scrap a second, and wait when Scrap runs out. So 600 Scrap takes 10 seconds.
+- **No builders.** A building starts going up the moment it is placed; several can go up at once.
+- **Placing:** within 6 tiles of one of your buildings; Civil defenses and walls within 12. Walls are drawn in straight lines of up to 24.
+- **Power:** below 100%, building, training and vehicle repair run at 50% speed, powered defenses fire at half rate and the minimap goes dark. With no power at all, powered defenses and repair buildings stop. The Pillbox needs no power.
+- **Queues:** each barracks and factory has its own queue, up to 20 of each unit it trains. All of the first kind are made before the next kind starts.
+- **Repairing a building:** runs until it is whole and can't be stopped; waits when Scrap runs out. A full repair costs half the price, at 25% of the building speed. Civil buildings mend 50% faster.
+- **Repairing vehicles:** a Motor Pool or Repair Gantry mends its side's vehicles, mechs and harvesters within 9 tiles of its middle: 5% of full HP a second, a full repair costing 25% of the vehicle's price. Two do not mend faster. Soldiers are not mended.
+- **Selling:** half the price back for a finished building, everything paid so far for one still going up. The HQ can't be sold.
+
+## Combat
+
+Damage is `damage × percentage ÷ 100`, at least 1:
+
+| Damage type | infantry | light | heavy | structure | air |
+| --- | --- | --- | --- | --- | --- |
+| ballistic | 100% | 75% | 40% | 30% | 75% |
+| explosive | 60% | 100% | 110% | 125% | 0% |
+| electric | 80% | 125% | 125% | 60% | 100% |
+| chemical | 150% | 60% | 40% | 50% | 25% |
+| flak | 25% | 25% | 10% | 0% | 150% |
+
+- Splash gives 50% damage to enemies around the hit. Your own weapons never hurt your side, except with Force fire.
+- **Attack move:** units stop to fight enemies within 13 tiles, then go on. When part of a group fights, the rest joins in.
+- Units hit by an enemy fire back; idle units help friends within 5 tiles.
+- **Walls** are obstacles, never targets. Units go round them. Only Force fire breaks one. The computer does the same, and force fires at a wall only when walls close off every way in.
+- **Force fire** hits whatever is at the spot, friend or foe, and stops when the unit or building aimed at is gone.
+- **Routes:** when the way is blocked while units move, they take the next shortest way, or stop at the nearest spot they can reach.
+
+## The opponent (a scripted stand-in until Phase 5)
+
+- Trains fighting units without stopping. The first wave comes after 4 minutes, then one every 3 minutes: 4 units first, 4 more each time.
+- Repairs its damaged buildings and pays for it.
+- Does not rebuild lost buildings, replace lost harvesters or build a repair building.
+
+## Factions built so far
+
+Costs and HP include the faction bonus. Civil buildings go up 25% faster.
+
+### Civil Engineering
+
+| Building | Tier | Size | Scrap | Power | HP | Needs | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Site Office | 1 | 4 × 4 | Start | 0 | 3900 | None | HQ. Losing it loses the match |
+| Generator Yard | 1 | 2 × 2 | 480 | +100 | 975 | None |  |
+| Batching Plant | 1 | 3 × 3 | 1440 | -20 | 1560 | Generator Yard | Comes with one harvester |
+| Quarry Pit | 1 | 3 × 3 | 800 | -10 | 1040 | Batching Plant | +150 Scrap a minute, at most 3 |
+| Worker Camp | 1 | 3 × 2 | 320 | -10 | 1040 | Generator Yard | Trains Hardhat, Demolition Crew |
+| Heavy Equipment Depot | 1 | 4 × 3 | 1440 | -25 | 1950 | Batching Plant | Trains Dump Hauler, Compactor |
+| Survey Tower | 1 | 2 × 2 | 640 | -40 | 1040 | Batching Plant | Turns on the minimap |
+| Pillbox | 1 | 2 × 2 | 400 | 0 | 1170 | Worker Camp | Ballistic 18, range 7, every 0.7 s |
+| Flak Nest | 1 | 2 × 2 | 560 | -20 | 910 | Worker Camp | Flak 30, range 9, every 1.0 s, aircraft only |
+| Concrete Wall | 1 | 1 × 1 | 24 | 0 | 390 | Generator Yard |  |
+| Materials Testing Lab | 2 | 3 × 3 | 1200 | -50 | 1560 | Heavy Equipment Depot, Survey Tower | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Structural Research Center | 3 | 3 × 3 | 1600 | -100 | 1560 | Materials Testing Lab | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Motor Pool | 1 | 3 × 3 | 800 | -30 | 1300 | Heavy Equipment Depot | Mends vehicles near it |
+
+| Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dump Hauler | 1550 | 600 | heavy | 2.2 | None | Harvester, 600 Scrap a load |
+| Hardhat | 130 | 125 | infantry | 1.8 | Ballistic 12, range 5, every 1.0 s |  |
+| Demolition Crew | 440 | 140 | infantry | 2.1 | Explosive 600, range 1, every 6.0 s, buildings only, blows after 5 s |  |
+| Compactor | 1200 | 1200 | heavy | 2.5 | Explosive 110, range 7, every 2.8 s, splash 0.5 |  |
+
+### Mechanical Engineering
+
+| Building | Tier | Size | Scrap | Power | HP | Needs | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Assembly Hall | 1 | 4 × 4 | Start | 0 | 3000 | None | HQ. Losing it loses the match |
+| Combustion Plant | 1 | 2 × 2 | 600 | +100 | 750 | None |  |
+| Salvage Mill | 1 | 3 × 3 | 1800 | -20 | 1200 | Combustion Plant | Comes with one harvester |
+| Fitters' Barracks | 1 | 3 × 2 | 400 | -10 | 800 | Combustion Plant | Trains Rivetman, Exo Trooper |
+| Fabrication Bay | 1 | 4 × 3 | 1800 | -30 | 1500 | Salvage Mill | Trains Scrap Crawler, Strider, Bulwark |
+| Gyro Tower | 1 | 2 × 2 | 800 | -40 | 800 | Salvage Mill | Turns on the minimap |
+| Rotary Cannon Turret | 1 | 2 × 2 | 600 | -15 | 900 | Fitters' Barracks | Ballistic 12, range 7, every 0.3 s |
+| Flak Turret | 1 | 2 × 2 | 700 | -20 | 700 | Fitters' Barracks | Flak 30, range 9, every 1.0 s, aircraft only |
+| Steel Plate Wall | 1 | 1 × 1 | 30 | 0 | 300 | Combustion Plant |  |
+| Machine Shop | 2 | 3 × 3 | 1500 | -50 | 1200 | Fabrication Bay, Gyro Tower | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Proving Grounds | 3 | 3 × 3 | 2000 | -100 | 1200 | Machine Shop | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Repair Gantry | 1 | 3 × 3 | 1000 | -30 | 1250 | Fabrication Bay | Mends vehicles near it |
+
+| Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Scrap Crawler | 1400 | 550 | heavy | 2.3 | None | Harvester, 500 Scrap a load |
+| Rivetman | 120 | 115 | infantry | 1.8 | Ballistic 11, range 5, every 0.9 s |  |
+| Exo Trooper | 350 | 200 | infantry | 1.3 | Explosive 40, range 5, every 2.0 s | Takes 75% of Ballistic damage |
+| Strider | 600 | 500 | light | 4.0 | Ballistic 20, range 6, every 0.4 s, also aircraft at 50% |  |
+| Bulwark | 1000 | 1050 | heavy | 2.3 | Explosive 95, range 7, every 2.7 s, splash 0.5 |  |
+
+## Other modes
+
+- **Battle lab:** pick each side's faction and units, up to 250 a side, on open ground or Snowline City; the enemy attacks or holds. Never saved.
+- **Tank battle** (Phase 2) and **stress test** (Phase 1) stay in the menus.
+
+## Saving
+
+A match saves itself every minute and when you leave the app. One save, on the iPad only. The save holds the whole rules state and its checksum, which must match after loading. `SAVE_FORMAT` is 3: saves from 0.8.0 on load.
+
+## Not built yet
+
+Fog of war, veterancy, crushing, garrisons, abilities, Field Maintenance (4A2); Electrical and Chemical, Maps 2 and 3 (4B); Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
