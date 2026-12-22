@@ -8,11 +8,11 @@
   between buildings. A unit that got ahead of its group waits for it.
 - **Pause, Continue and Cancel** for a building that is going up and for a repair, in the
   building's panel.
-- **Garrisons:** the Pillbox (Civil) now holds 12 soldiers. The Rotary Cannon Turret (Mechanical)
-  holds 5. The building turns blue while the selected soldiers are on their way in.
-- **Overdrive** wears off its 10% of HP bit by bit over the 8 seconds, not all at the start.
-- **Field Maintenance** starts after 10 seconds without damage (firing no longer matters) and is
-  slower: 1% of full HP a second, was 2%.
+- **Garrisons:** the Pillbox (Civil) now holds 12 soldiers. The building turns blue while the selected soldiers are on their way in.
+- **Overdrive** costs 20% of HP, was 10%, worn off bit by bit over the 8 seconds instead of all
+  at the start.
+- **Field Maintenance** starts after 10 seconds without firing or taking damage, was 8, and
+  is slower: 1.5% of full HP a second, was 2%.
 - **Repair buildings** mend vehicles at half the speed: 2.5% of HP a second. The Repair Gantry
   (Mechanical) is faster, at 3.75%.
 - Matches saved by 0.9.0 still load.

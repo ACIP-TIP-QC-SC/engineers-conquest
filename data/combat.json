@@ -45,7 +45,7 @@
     "ticks": 120,
     "cooldownTicks": 450,
     "ratePercent": 130,
-    "hpCostPercent": 10
+    "hpCostPercent": 20
   },
   "patrol": {
     "leash": 26624,
@@ -56,7 +56,7 @@
   },
   "maintenance": {
     "delayTicks": 150,
-    "percentPerSecond": 1
+    "tenthsPerSecond": 15
   },
   "opponent": {
     "firstWaveTicks": 3600,

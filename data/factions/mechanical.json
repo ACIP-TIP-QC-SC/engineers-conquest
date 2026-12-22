@@ -216,7 +216,6 @@
     },
     {
       "id": "rotaryCannonTurret",
-      "garrison": 5,
       "sight": 11,
       "name": "Rotary Cannon Turret",
       "role": "defense",

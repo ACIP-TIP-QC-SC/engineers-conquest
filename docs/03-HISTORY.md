@@ -22,7 +22,7 @@ From the first commit to v0.9.1. What each version changed in detail is in `CHAN
 | Walls are obstacles | 0.8.5 | `d33ece8` | Only Force fire breaks a wall, for both sides |
 | Repair buildings | 0.8.6 | `c03350e` | Motor Pool and Repair Gantry mend vehicles |
 | Phase 4 step 4A2, battle systems | 0.9.0 | see `git log` | Fog of war, ranks, crushing, the Ability button, Pillbox garrison, Field Maintenance |
-| Changes after the owner's check of 4A2 | 0.9.1 | see `git log` | Patrols wait while they fight, less shaking, Pause and Continue, garrisons of 12 and 5, draining Overdrive, slower repairs |
+| Changes after the owner's check of 4A2 | 0.9.1 | see `git log` | Patrols wait while they fight, less shaking, Pause and Continue, a Pillbox for 12, draining Overdrive, slower repairs |
 
 ## What the owner reported and what came of it
 

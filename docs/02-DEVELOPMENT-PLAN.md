@@ -204,7 +204,7 @@ The faction design needs these systems beyond a basic RTS. Each one is a rules f
 | --- | --- |
 | Passive income buildings | Civil Quarry Pit |
 | Build radius from any building, not just the HQ | Civil Rapid Formwork |
-| Garrisoned bunkers | Civil Pillbox (12 infantry), Mechanical Rotary Cannon Turret (5) |
+| Garrisoned bunkers | Civil Pillbox (12 infantry) |
 | Out-of-combat regeneration | Mechanical Field Maintenance, Chemical Bruiser and Apex Mutant, Catalyst Vats |
 | Researched upgrades | Mechanical Machine Shop |
 | Timed self-buffs with a cost | Mechanical Overdrive, Chemical Stim |
@@ -722,9 +722,9 @@ Mechanical Engineering is the balanced faction: solid gun turrets at home and an
 
 **Faction traits**
 
-- **Field Maintenance:** vehicles and mechs regain 2% HP a second after 8 s out of combat, all the way to full HP (your decision, 2026-12-22). Turrets do the same.
+- **Field Maintenance:** vehicles and mechs regain 1.5% HP a second after 10 s out of combat, all the way to full HP (your decision, 2026-12-22). Turrets do the same.
 - **Machine Shop upgrades:** one-time research that improves every vehicle and mech.
-- **Overdrive:** mechs can trigger +30% speed and fire rate for 8 s, at the cost of 10% of their HP.
+- **Overdrive:** mechs can trigger +30% speed and fire rate for 8 s, at the cost of 20% of their HP, drained over the 8 s.
 - **Weakness:** nearly the whole army is Light or Heavy armor, so Electric weapons hit it at 125%.
 
 The prototype’s Rivetman and Bulwark move to this faction.

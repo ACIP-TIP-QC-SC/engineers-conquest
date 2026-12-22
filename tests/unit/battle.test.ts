@@ -242,7 +242,7 @@ describe('abilities', () => {
     expect(men.map((m) => w.dug[m])).toEqual([0, 0, 0]);
   });
 
-  it('Overdrive: 30% faster and quicker to fire for 8 seconds, wearing off 10% of its HP bit by bit, then 30 seconds before the next', () => {
+  it('Overdrive: 30% faster and quicker to fire for 8 seconds, wearing off 20% of its HP bit by bit, then 30 seconds before the next', () => {
     const run = (quick: boolean): { far: number; shots: number; w: World; u: number } => {
       const w = field();
       const u = w.addUnit(0, unit('bulwark'), at(40), at(60));
@@ -271,7 +271,7 @@ describe('abilities', () => {
     const { w, u } = fast;
     steps(w, 10);
     expect(w.drive[u]).toBe(0);
-    expect(w.hp[u]).toBe(1050 - 105);
+    expect(w.hp[u]).toBe(1050 - 210);
     const hp = w.hp[u];
     w.applyCommand({ kind: CMD_ABILITY, units: [u] }); // still cooling down
     expect([w.drive[u], w.hp[u]]).toEqual([0, hp]);
@@ -289,14 +289,14 @@ describe('abilities', () => {
     expect(w.hp[u]).toBe(1050); // nothing up front
     w.hp[weak] = 20; // hit hard right after the start
     steps(w, 60);
-    expect(w.hp[u]).toBeGreaterThanOrEqual(1050 - 53);
-    expect(w.hp[u]).toBeLessThanOrEqual(1050 - 52);
+    expect(w.hp[u]).toBeGreaterThanOrEqual(1050 - 106);
+    expect(w.hp[u]).toBeLessThanOrEqual(1050 - 104);
     steps(w, 60);
-    expect([w.hp[u], w.hp[weak], w.alive[weak]]).toEqual([945, 1, 1]);
+    expect([w.hp[u], w.hp[weak], w.alive[weak]]).toEqual([840, 1, 1]);
     steps(w, COMBAT.maintenance.delayTicks - 5);
-    expect(w.hp[u]).toBe(945);
+    expect(w.hp[u]).toBe(840);
     steps(w, 30);
-    expect(w.hp[u]).toBeGreaterThan(945);
+    expect(w.hp[u]).toBeGreaterThan(840);
   });
 
   it('Demolition Crews go for the nearest enemy building within 12 tiles, and stay put without one', () => {
@@ -326,7 +326,6 @@ describe('the Pillbox garrison', () => {
 
   it.each([
     ['pillbox', 'hardhat', 12],
-    ['rotaryCannonTurret', 'rivetman', 5],
   ])('%s: takes %s, %i at most; they leave the map and can be told nothing until they come out', (type, who, room) => {
     const { w, id, men } = box(room + 1, type, who);
     const crew = w.addUnit(0, unit('compactor'), at(28), at(103));
@@ -476,8 +475,20 @@ describe('patrols', () => {
   });
 });
 
+describe('Mechanical garrison', () => {
+  it('has none: soldiers told to go into a Rotary Cannon Turret stay out', () => {
+    expect(BUILDINGS.filter((b) => b.faction === FACTION_MECHANICAL && b.garrison > 0)).toEqual([]);
+    const w = match(FACTION_MECHANICAL, 0);
+    const id = add(w, 'rotaryCannonTurret', 0, 30, 96);
+    const u = w.addUnit(0, unit('rivetman'), at(27), at(97));
+    w.applyCommand({ kind: CMD_GARRISON, units: [u], target: id });
+    steps(w, 100);
+    expect(w.inside[u]).toBe(-1);
+  });
+});
+
 describe('Field Maintenance', () => {
-  it('mends Mechanical vehicles and mechs all the way, for free, after 10 seconds without damage; no soldiers, no Civil tanks', () => {
+  it('mends Mechanical vehicles and mechs all the way, for free, after 10 seconds without fighting; no soldiers, no Civil tanks', () => {
     const w = field();
     const list = ['bulwark', 'strider', 'scrapCrawler', 'exoTrooper', 'compactor'];
     const us = list.map((s, k) => w.addUnit(0, unit(s), at(40 + 4 * k), at(60)));
@@ -485,15 +496,15 @@ describe('Field Maintenance', () => {
     steps(w, COMBAT.maintenance.delayTicks - 3);
     expect(us.map((u) => w.hp[u])).toEqual([10, 10, 10, 10, 10]);
     steps(w, 15 * 10);
-    expect(w.hp[us[0]!]).toBeGreaterThan(100); // about 1% a second
-    expect(w.hp[us[0]!]).toBeLessThan(130);
+    expect(w.hp[us[0]!]).toBeGreaterThan(150); // 1.5% a second
+    expect(w.hp[us[0]!]).toBeLessThan(182);
     steps(w, 15 * 105);
     expect(us.map((u, k) => w.hp[u] === UNITS[unit(list[k]!)]!.hp)).toEqual([true, true, true, false, false]);
     expect([w.hp[us[3]!], w.hp[us[4]!]]).toEqual([10, 10]);
     expect(w.base!.players[0]!.cScrap).toBe(0);
   });
 
-  it('firing does not stop it, only damage does', () => {
+  it('attacking stops it, for 10 seconds after the last shot', () => {
     const w = field();
     const u = w.addUnit(0, unit('bulwark'), at(40), at(60));
     const foe = w.addUnit(1, unit('hardhat'), at(43), at(60));
@@ -506,7 +517,20 @@ describe('Field Maintenance', () => {
       for (let e = 0; e < w.eventCount; e++) if (w.events[e * EVENT_STRIDE] === EV_FIRED) shots++;
     }
     expect(shots).toBeGreaterThan(3);
-    expect(w.hp[u]).toBeGreaterThan(550);
+    expect(w.hp[u]).toBe(500);
+    // The fight is over: it waits, then mends, and stops with the next shot.
+    w.alive[foe] = 0;
+    steps(w, COMBAT.maintenance.delayTicks - 30);
+    expect(w.hp[u]).toBe(500);
+    steps(w, 90);
+    expect(w.hp[u]).toBeGreaterThan(500);
+    const next = w.addUnit(1, unit('hardhat'), at(43), at(60));
+    w.hp[next] = 1_000_000;
+    w.reload[next] = 10_000;
+    for (let t = 0; t < 60 && w.tick - w.fought[u]! > 1; t++) w.step();
+    const hp = w.hp[u];
+    steps(w, 60);
+    expect(w.hp[u]).toBe(hp);
   });
 
   it('being hit starts the wait again', () => {

@@ -294,7 +294,8 @@ export interface Combat {
   charge: { seekTiles: number };
   /** Patrols: how far from its patrol a unit chases (sub-tiles), and how long it holds for a fight in which nobody fires. */
   patrol: { leash: number; giveUpTicks: number };
-  maintenance: { delayTicks: number; percentPerSecond: number };
+  /** Field Maintenance: the wait after firing or taking damage, and how much of full HP it gives back a second, in tenths of a percent. */
+  maintenance: { delayTicks: number; tenthsPerSecond: number };
   opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };
 }

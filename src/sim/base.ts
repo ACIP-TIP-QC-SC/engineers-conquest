@@ -76,7 +76,7 @@ export interface Building {
   aim: number;
   /** The scripted opponent: how many units this building has been told to train. */
   aiNext: number;
-  /** The update at which it last took damage. */
+  /** The update at which it last fired or took damage. */
   fought: number;
   /** One bit for each side that has seen it. */
   seenBy: number;
@@ -599,7 +599,7 @@ export class Base {
       const t = BUILDINGS[b.type]!;
       if (b.state !== B_DONE || t.weapon < 0 || b.hp >= t.hp || !FACTIONS[t.faction]!.fieldMaintenance) continue;
       if (this.world.tick - b.fought < COMBAT.maintenance.delayTicks) continue;
-      b.hp = Math.min(t.hp, b.hp + Math.max(1, Math.trunc((t.hp * COMBAT.maintenance.percentPerSecond) / 100)));
+      b.hp = Math.min(t.hp, b.hp + Math.max(1, Math.trunc((t.hp * COMBAT.maintenance.tenthsPerSecond) / 1000)));
     }
   }
 
@@ -895,6 +895,7 @@ export class Base {
         const sx = cx + ((A.cos(b.aim) * out) >> 10);
         const sy = cy + ((A.sin(b.aim) * out) >> 10);
         w.launch(sx, sy, w.x[tgt]!, w.y[tgt]!, tgt, weapon, b.owner, 0, -1 - id);
+        b.fought = w.tick;
         b.reload = powered && this.lowPower(b.owner) ? weapon.reload * 2 : weapon.reload;
       }
     }

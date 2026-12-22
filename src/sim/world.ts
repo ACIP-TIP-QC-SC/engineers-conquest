@@ -285,7 +285,7 @@ export class World {
   /** Updates of Overdrive left, and until the ability can be used again. */
   readonly drive: Int32Array;
   readonly cool: Int32Array;
-  /** The update at which each unit last took damage. */
+  /** The update at which each unit last fired or took damage. */
   readonly fought: Int32Array;
   /** The building each unit is inside, or -1. */
   readonly inside: Int32Array;
@@ -1042,6 +1042,7 @@ export class World {
     let ticks = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
     if (this.drive[i]! > 0) ticks = Math.trunc((ticks * 100) / COMBAT.overdrive.ratePercent);
     this.reload[i] = ticks;
+    this.fought[i] = this.tick;
     // A Demolition Crew's ability is its charge, so both are ready together.
     if (w.fuse > 0) this.cool[i] = ticks;
   }
@@ -1124,7 +1125,7 @@ export class World {
     this.fought[i] = this.tick;
   }
 
-  /** Whether Field Maintenance is mending unit i: a vehicle or mech of such a faction that has taken no damage for long enough. */
+  /** Whether Field Maintenance is mending unit i: a vehicle or mech of such a faction that has neither fired nor taken damage for long enough. */
   private maintained(i: number): boolean {
     const t = UNITS[this.utype[i]!]!;
     return (
@@ -1141,9 +1142,9 @@ export class World {
       if (!this.alive[i]) continue;
       const full = this.maxHp(i);
       if (this.hp[i]! >= full) continue;
-      let percent = COMBAT.veterancy.healPercentPerSecond[this.rank[i]!]!;
-      if (this.maintained(i)) percent += COMBAT.maintenance.percentPerSecond;
-      if (percent > 0) this.hp[i] = Math.min(full, this.hp[i]! + Math.max(1, Math.trunc((full * percent) / 100)));
+      let tenths = COMBAT.veterancy.healPercentPerSecond[this.rank[i]!]! * 10;
+      if (this.maintained(i)) tenths += COMBAT.maintenance.tenthsPerSecond;
+      if (tenths > 0) this.hp[i] = Math.min(full, this.hp[i]! + Math.max(1, Math.trunc((full * tenths) / 1000)));
     }
   }
 

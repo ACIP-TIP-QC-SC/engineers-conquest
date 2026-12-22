@@ -73,9 +73,9 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 | ra2-engine is not used | Confirmed | It rebuilds another game and needs its files |
 | No timeboxes | Confirmed | Owner's choice |
 | Field Maintenance repairs all the way to 100%, not only to 50% | Confirmed | Owner's choice, 2026-12-22. The Repair Gantry is the faster way, for Scrap |
-| Field Maintenance starts after 10 seconds without damage | Confirmed | Owner's choice, 2026-12-22. 1% a second was picked for "slowly" |
-| Garrisons: Civil strongest, 5 to 12 by faction | Confirmed | Owner's choice, 2026-12-22. 12 in the Pillbox, 5 in the Rotary Cannon Turret were picked within that |
-| Overdrive drains HP over its 8 seconds | Confirmed | Owner's choice, 2026-12-22. 10% in all, and it kept its 30% speed |
+| Field Maintenance: 1.5% a second after 10 seconds without firing or taking damage | Confirmed | Owner's choice, 2026-12-22 |
+| Garrisons: Civil strongest, 12 in the Pillbox; none for Mechanical | Confirmed | Owner's choice, 2026-12-22. Other factions 5 to 12 where they have one |
+| Overdrive drains 20% of HP over its 8 seconds, for +30% speed and fire rate | Confirmed | Owner's choice, 2026-12-22 |
 | Repair buildings at half speed, Mechanical faster | Confirmed | Owner's choice, 2026-12-22. 2.5% and 3.75% a second |
 | Pause, Continue, Cancel for construction and repair | Confirmed | Owner's choice, 2026-12-22. A second tap right after Repair doesn't pause it |
 | A patrol waits while its units fight | Confirmed | Owner's choice, 2026-12-22 |
@@ -145,10 +145,10 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 Menu > Stress panel shows 0.9.1. A match saved by 0.9.0 still loads.
 
 1. **Patrol:** set a patrol that passes an enemy. They stop, destroy it, then carry on. Watch a group between buildings: does it still shake?
-2. **Garrison:** send up to 12 Hardhats into a Pillbox (5 Rivetmen into a Rotary Cannon Turret). It turns blue while they walk. Tap it, then Ability: they come out.
+2. **Garrison:** send up to 12 Hardhats into a Pillbox. It turns blue while they walk. Tap it, then Ability: they come out.
 3. **Pause:** tap a building that is going up: Pause, Continue, Cancel site. Tap a damaged one: Repair, then Pause, Continue or Cancel repair.
 4. **Overdrive:** the health bar goes down slowly over the 8 seconds.
-5. **Field Maintenance:** a damaged Mechanical vehicle starts to mend after 10 seconds without damage.
+5. **Field Maintenance:** a damaged Mechanical vehicle starts to mend after 10 seconds without firing or being hit, and stops when it does either.
 6. **Repair buildings:** half as fast as before; the Repair Gantry somewhat faster than the Motor Pool.
 
 ### 2. Step 4B

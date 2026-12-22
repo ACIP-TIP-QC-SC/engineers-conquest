@@ -111,9 +111,9 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 - **Abilities (Ability button):**
   - Hardhats dig in: damage taken is divided by 1.5, they still fire but don't move. Any order to move gets them up, and so does the button once all selected are dug in. Stop and Guard leave them dug in. 2 seconds between uses.
   - Demolition Crews go and charge the nearest known enemy building within 12 tiles (not walls).
-  - Striders and Bulwarks go into Overdrive: 30% faster and quicker to fire for 8 seconds, while it wears off 10% of full HP bit by bit (never below 1 HP). 30 seconds between uses. Not when they have 10% or less left.
-- **Garrisons:** 12 soldiers with guns (no Demolition Crews) in a Pillbox, 5 in a Rotary Cannon Turret. The building is marked blue while the selected soldiers are on their way. Inside they can't be hit, selected or seen; they fire from its walls at their own range and earn ranks. Ability with the building selected lets them out; they also step out unhurt when it is sold or destroyed.
-- **Field Maintenance (Mechanical):** vehicles, mechs, harvesters and turrets get 1% of full HP back a second, free, up to full HP, once they have taken no damage for 10 seconds. Overdrive counts as damage; firing doesn't. It adds to the Repair Gantry.
+  - Striders and Bulwarks go into Overdrive: 30% faster and quicker to fire for 8 seconds, while it wears off 20% of full HP bit by bit (never below 1 HP). 30 seconds between uses. Not when they have 20% or less left.
+- **Garrisons:** 12 soldiers with guns (no Demolition Crews) in a Pillbox (Civil). Mechanical has no garrison. The building is marked blue while the selected soldiers are on their way. Inside they can't be hit, selected or seen; they fire from its walls at their own range and earn ranks. Ability with the building selected lets them out; they also step out unhurt when it is sold or destroyed.
+- **Field Maintenance (Mechanical):** vehicles, mechs, harvesters and turrets get 1.5% of full HP back a second, free, up to full HP, once they have neither fired nor taken damage for 10 seconds. It stops as soon as they do either. Overdrive counts as damage. It adds to the Repair Gantry.
 - **Patrols** fight like an attack move: while any member has a target the group waits, and goes on once the enemies are gone (or after 10 seconds in which nobody fires). Enemies more than 26 tiles from the group are left alone.
 - The computer doesn't use abilities or garrisons yet (Phase 5).
 
