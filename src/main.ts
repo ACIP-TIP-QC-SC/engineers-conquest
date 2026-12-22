@@ -1824,6 +1824,8 @@ hudEl.hidden = !settings.hud;
     }),
   /** What the selection was told to attack, as marked in red: [building numbers, unit numbers]. */
   targets: () => scene.targets,
+  /** The range circle while placing a defense: centre x, y and radius in tiles, or null. */
+  placingRange: () => scene.placingRange,
   isLab: () => isLab(),
   overShown: () => overShown,
   /** Saves the match now, as the autosave does. */

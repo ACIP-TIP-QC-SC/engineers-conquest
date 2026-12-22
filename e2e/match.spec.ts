@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 interface Ec {
   worldMode(): string;
   buildings(): [string, number][];
+  placingRange(): [number, number, number] | null;
   placement(): { type: number; tx: number; ty: number; ok: boolean } | null;
   tileScreen(tx: number, ty: number): [number, number];
   scrap(): number;
@@ -75,6 +76,28 @@ test('place a power plant by touch: it goes up, Scrap goes down and power comes 
   await expect(page.locator('#econ')).toContainText('Scrap 4,520');
   await expect(page.locator('#econ')).toContainText('Power 0 / 100');
   await expect(page.locator('#toast')).toContainText('Generator Yard is ready');
+});
+
+test('placing a defense shows how far it fires; other buildings show no circle', async ({ page }) => {
+  test.setTimeout(60_000);
+  await ready(page);
+  await placeAndWait(page, 'generatorYard');
+  await placeAndWait(page, 'workerCamp');
+  await page.locator('#production-btn').click();
+  await page.getByRole('tab', { name: 'Defenses' }).click();
+  await page.locator('[data-building="pillbox"]').click();
+  const circle = (await ec(page, (e) => e.placingRange()))!;
+  expect(circle[2]).toBeGreaterThan(4);
+  // It moves along with the building.
+  const [x, y] = await ec(page, (e) => e.tileScreen(18, 112));
+  await tapAt(page, x, y);
+  await expect.poll(async () => (await ec(page, (e) => e.placingRange()))!.slice(0, 2)).not.toEqual(circle.slice(0, 2));
+  await page.locator('#place-cancel').click();
+  expect(await ec(page, (e) => e.placingRange())).toBeNull();
+  await page.locator('#production-btn').click();
+  await page.getByRole('tab', { name: 'Buildings' }).click();
+  await page.locator('[data-building="generatorYard"]').click();
+  expect(await ec(page, (e) => e.placingRange())).toBeNull();
 });
 
 test('hold cancels placing', async ({ page }) => {

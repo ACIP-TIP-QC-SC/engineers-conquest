@@ -92,6 +92,11 @@ function wholeCount(n: number | undefined): number {
   return n !== undefined && Number.isInteger(n) && n > 1 ? n : 1;
 }
 
+/** How far from its centre a defense picks targets (sub-tiles): range counts from its walls, as units' range to a building does. */
+export function defenseReach(t: (typeof BUILDINGS)[number]): Fixed {
+  return t.weapon < 0 ? 0 : WEAPONS[t.weapon]!.range + ((Math.max(t.w, t.h) * F.ONE) >> 1);
+}
+
 /** Harvester steps. */
 export const H_SEEK = 0;
 export const H_TO_FIELD = 1;
@@ -641,8 +646,7 @@ export class Base {
       if (b.reload > 0) b.reload--;
       const cx = F.fromInt(b.tx) + ((t.w * F.ONE) >> 1);
       const cy = F.fromInt(b.ty) + ((t.h * F.ONE) >> 1);
-      // Range counts from the building's walls, as units' range to a building does.
-      const reach = weapon.range + ((Math.max(t.w, t.h) * F.ONE) >> 1);
+      const reach = defenseReach(t);
       let tgt = b.target;
       if (tgt >= 0) {
         const [px, py] = this.nearestPoint(id, w.x[tgt]!, w.y[tgt]!);

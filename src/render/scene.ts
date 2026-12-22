@@ -14,6 +14,7 @@ import {
   BUILDING_STRIDE,
   EV_BUILDING_LOST,
   FIELD_STRIDE,
+  defenseReach,
 } from '../sim/base';
 import { B_DONE, B_RISING } from '../sim/placement';
 import {
@@ -100,6 +101,9 @@ export interface BuildingMark {
 /** Red of a building or unit the player's selection is attacking. */
 const TARGET_RED = new THREE.Color(0xff3b30);
 const MAX_TARGET_OUTLINES = 8;
+/** Range circles: orange for defenses that hit the ground, blue for those that hit aircraft only. */
+const RANGE_GROUND = new THREE.Color(0xffb03a);
+const RANGE_AIR = new THREE.Color(0x5ec8ff);
 const GHOST_MAX = 32;
 const GHOST_OK = new THREE.Color(0x6fe07a);
 const GHOST_BAD = new THREE.Color(0xff5a4a);
@@ -220,6 +224,9 @@ export class BattleScene {
   private readonly stacks: THREE.InstancedMesh;
   private readonly piles: THREE.InstancedMesh;
   private readonly ghostMesh: THREE.InstancedMesh;
+  /** How far a defense being placed will fire: a faint disc with a bright edge, one tile in radius before scaling. */
+  private readonly rangeMark: THREE.Group;
+  private readonly rangeMaterials: THREE.MeshBasicMaterial[];
   private readonly outline: THREE.LineSegments;
   /** Red outlines and rings on what the selected units were told to attack. */
   private readonly targetOutlines: THREE.LineSegments[] = [];
@@ -333,6 +340,12 @@ export class BattleScene {
     this.ghostMesh.visible = false;
     this.ghostMesh.renderOrder = 4;
     this.scene.add(this.ghostMesh);
+    this.rangeMaterials = [overlay(0xffffff, 0.12), overlay(0xffffff, 0.9)];
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2).translate(0, 0.07, 0), this.rangeMaterials[0]);
+    const edge = new THREE.Mesh(new THREE.RingGeometry(0.982, 1, 72).rotateX(-Math.PI / 2).translate(0, 0.08, 0), this.rangeMaterials[1]);
+    this.rangeMark = new THREE.Group().add(disc, edge);
+    this.rangeMark.visible = false;
+    this.scene.add(this.rangeMark);
 
     // The selected building: a bright outline, and a flag on a line to its rally point.
     const lineMat = new THREE.LineBasicMaterial({ color: 0x7dff8a, depthTest: false, transparent: true });
@@ -568,10 +581,17 @@ export class BattleScene {
     this.piles.instanceMatrix.needsUpdate = true;
   }
 
-  /** Shows or hides the see-through building used for placing. */
+  /** The range circle shown now while placing a defense: centre and radius in tiles, or null. */
+  get placingRange(): [number, number, number] | null {
+    const m = this.rangeMark;
+    return m.visible ? [m.position.x, m.position.z, m.scale.x] : null;
+  }
+
+  /** Shows or hides the see-through building used for placing, with its range if it fires. */
   setGhost(g: Ghost | null): void {
     if (!g) {
       this.ghostMesh.visible = false;
+      this.rangeMark.visible = false;
       return;
     }
     const t = BUILDINGS[g.type]!;
@@ -587,6 +607,13 @@ export class BattleScene {
     this.ghostMesh.instanceMatrix.needsUpdate = true;
     this.ghostMesh.instanceColor!.needsUpdate = true;
     this.ghostMesh.visible = true;
+    const reach = defenseReach(t) / SUB;
+    this.rangeMark.visible = reach > 0;
+    if (reach > 0) {
+      this.rangeMark.position.set(g.tx + t.w / 2, 0, g.ty + t.h / 2);
+      this.rangeMark.scale.set(reach, 1, reach);
+      for (const m of this.rangeMaterials) m.color.copy(WEAPONS[t.weapon]!.ground ? RANGE_GROUND : RANGE_AIR);
+    }
   }
 
   /** What is marked in red now: building numbers, then unit numbers. */
@@ -885,7 +912,7 @@ export class BattleScene {
     this.lastFire.fill(-1e9);
     this.markerList = [];
     this.queueSpots = [];
-    this.ghostMesh.visible = false;
+    this.setGhost(null);
     this.setBuildingMark(null);
     this.setTargets(new Set(), []);
     this.selected.fill(0);

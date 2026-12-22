@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.4: range circles
+
+- While you place a defense, a circle shows how far it will fire: orange for ground
+  targets, blue for aircraft only.
+
 ## 0.8.3: repairs always finish
 
 - A repair goes on until the building has all its HP back. A second tap no longer stops

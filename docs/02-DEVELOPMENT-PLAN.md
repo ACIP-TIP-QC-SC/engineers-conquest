@@ -617,7 +617,7 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] You: check v0.8.1 on the iPad (2026-12-22: all passed except the back rows)
 - [x] Claude: whole armies fight, the opponent repairs, slower repairs (v0.8.2)
 - [x] You: check v0.8.2 on the iPad (passed 2026-12-22)
-- [x] Claude: repairs always finish, anti-air defenses say so (v0.8.3)
+- [x] Claude: repairs always finish, anti-air defenses say so (v0.8.3); range circle while placing a defense (v0.8.4)
 - [ ] You: approve Phase 3 and 4A1; 4A2 waits for this
 - [ ] You: decide who repairs vehicles in the field without the Fitter
 - [ ] Claude: build and publish step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities
