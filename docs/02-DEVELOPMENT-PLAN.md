@@ -621,8 +621,10 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] You: check v0.8.5 on the iPad (passed 2026-12-22)
 - [x] You: decide who repairs vehicles without the Fitter: a repair building (2026-12-22)
 - [x] Claude: repair buildings, the Motor Pool and the Repair Gantry (v0.8.6)
-- [ ] You: check v0.8.6 on the iPad and say go for 4A2
-- [ ] Claude: build and publish step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities
+- [x] You: say go for 4A2, with Field Maintenance up to 100% (2026-12-22)
+- [x] Claude: build step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities, Field Maintenance (v0.9.0)
+- [ ] You: say yes to publishing v0.9.0, then check it and the v0.8.6 repair buildings on the iPad
+- [ ] Claude: step 4B, Electrical and Chemical Tier 1
 
 ## Appendix A: faction design (approved)
 
@@ -717,7 +719,7 @@ Mechanical Engineering is the balanced faction: solid gun turrets at home and an
 
 **Faction traits**
 
-- **Field Maintenance:** vehicles and mechs regain 2% HP a second after 8 s out of combat. Turrets do the same.
+- **Field Maintenance:** vehicles and mechs regain 2% HP a second after 8 s out of combat, all the way to full HP (your decision, 2026-12-22). Turrets do the same.
 - **Machine Shop upgrades:** one-time research that improves every vehicle and mech.
 - **Overdrive:** mechs can trigger +30% speed and fire rate for 8 s, at the cost of 10% of their HP.
 - **Weakness:** nearly the whole army is Light or Heavy armor, so Electric weapons hit it at 125%.

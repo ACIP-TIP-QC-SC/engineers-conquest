@@ -253,6 +253,15 @@ button:active:not(:disabled) {
   color: #fff;
 }
 
+/* The Ability button fills from the left while it gets ready again. */
+#commands button[data-cmd='ability'] {
+  background: linear-gradient(to right, rgb(255 255 255 / 0.18) var(--wait, 0%), transparent var(--wait, 0%)), var(--panel);
+}
+
+#commands button.waiting {
+  color: #9aa294;
+}
+
 #selection-info {
   position: fixed;
   left: calc(max(10px, env(safe-area-inset-left)) + 84px);
@@ -825,8 +834,8 @@ body[data-mode='match'] #hud {
 
 /* Minimap: bottom-left, above the command bar. */
 #minimap {
+  /* No z-index: menus, which come later in the page, cover it. */
   position: fixed;
-  z-index: 2;
   left: calc(max(10px, env(safe-area-inset-left)) + 78px);
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px);
   width: 160px;

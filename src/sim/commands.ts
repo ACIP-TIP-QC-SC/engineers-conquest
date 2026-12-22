@@ -40,6 +40,17 @@ export const CMD_BUILD_WALL = 14;
 /** Match mode: repair building `target` until it has all its hit points back. */
 export const CMD_REPAIR = 15;
 
+/**
+ * Match mode: the units use their ability. Soldiers dig in (or get up again when
+ * all of them are dug in), Demolition Crews go for the nearest enemy building,
+ * mechs go into Overdrive.
+ */
+export const CMD_ABILITY = 16;
+/** Match mode: soldiers go inside building `target`, as many as fit. */
+export const CMD_GARRISON = 17;
+/** Match mode: everyone inside building `target` comes out. */
+export const CMD_UNLOAD = 18;
+
 /** Fire at targets of opportunity while driving. */
 export const MOVE_NORMAL = 0;
 /** Stop to fight anything met on the way, then carry on. */
@@ -59,7 +70,7 @@ export interface Command {
   thenGuard?: number;
   /**
    * For CMD_ATTACK: the unit to attack or escort. For CMD_HARVEST: a field. For
-   * CMD_QUEUE, CMD_DEQUEUE, CMD_RALLY, CMD_SELL and CMD_REPAIR: a building.
+   * CMD_QUEUE, CMD_DEQUEUE, CMD_RALLY, CMD_SELL, CMD_REPAIR, CMD_GARRISON and CMD_UNLOAD: a building.
    */
   target?: number;
   /** For CMD_WAYPOINTS: x, y pairs. */
@@ -96,3 +107,5 @@ export const ORDER_AI = 7;
 // 8 was building work, until buildings went up by themselves (0.8.0).
 /** Working a salvage field and taking Scrap to a refinery. */
 export const ORDER_HARVEST = 9;
+/** On the way into a building that takes a garrison. */
+export const ORDER_ENTER = 10;

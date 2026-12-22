@@ -70,7 +70,7 @@ function fight(a: [string, number][], b: [string, number][]): number {
 
 /** A base match without the scripted opponent, for tests that set up their own fights. */
 function quietMatch(faction = FACTION_MECHANICAL): World {
-  const setup: MatchSetup = { kind: 'base', map: 0, opponent: 0, armies: [[], []] };
+  const setup: MatchSetup = { kind: 'base', map: 0, opponent: 0, armies: [[], []], fog: 0 };
   return new World(1, ECONOMY.unitCap, 'match', matchConfig(), [faction, 1 - faction], setup);
 }
 

@@ -3,16 +3,19 @@ import { Controls, type ControlsHost, type Placement, type Spot } from '../../sr
 import { BUILDINGS } from '../../src/sim/catalog';
 import { PLACE_OK, PLACE_TOO_FAR } from '../../src/sim/placement';
 import {
+  CMD_ABILITY,
   CMD_ATTACK,
   CMD_BUILD,
   CMD_BUILD_WALL,
   CMD_RALLY,
   CMD_FORCE_FIRE,
+  CMD_GARRISON,
   CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
   CMD_SCATTER,
   CMD_STOP,
+  CMD_UNLOAD,
   CMD_WAYPOINTS,
   MOVE_ATTACK,
   MOVE_FORCE,
@@ -65,7 +68,7 @@ function setup() {
   const at = (u: number) => screenOf(u);
   const tap = (x: number, y: number) => c.gesture({ kind: 'tap', x, y });
   const tapUnit = (u: number) => tap(at(u).x, at(u).y);
-  return { c, sent, said, looked, markers, alive, tap, tapUnit, at };
+  return { c, host, sent, said, looked, markers, alive, tap, tapUnit, at };
 }
 
 describe('selecting', () => {
@@ -548,5 +551,72 @@ describe('enemy walls', () => {
     s.c.button('forceFire', 0);
     s.tap(600, 600);
     expect(s.sent.at(-1)).toMatchObject({ kind: CMD_FORCE_FIRE, units: [1] });
+  });
+});
+
+describe('the Ability button', () => {
+  /** Units 0 and 1 are Hardhats, 2 a Demolition Crew, 3 a mech, 4 has none. Building 7 is a Pillbox at y >= 6000. */
+  function abilities() {
+    const s = setup();
+    const dug = new Set<number>();
+    const waits = new Map<number, number>();
+    const box = { inside: 0, room: 2 };
+    s.host.abilityOf = (u) => (['digIn', 'digIn', 'charge', 'overdrive', ''] as const)[u] ?? '';
+    s.host.abilityWait = (u) => waits.get(u) ?? 0;
+    s.host.dugIn = (u) => dug.has(u);
+    s.host.soldier = (u) => u < 2;
+    s.host.garrison = (b) => (b === 7 ? { ...box } : null);
+    s.host.buildingAt = (p) => (p.y >= 6000 ? 7 : -1);
+    return { ...s, dug, waits, box };
+  }
+
+  it('is named after what it does, and sends only the units that have it', () => {
+    const s = abilities();
+    expect(s.c.ability()).toBeNull();
+    s.c.button('ability', 0);
+    expect(s.said).toEqual(['Select units first']);
+    s.c.select([4]);
+    expect(s.c.ability()).toBeNull();
+    s.c.select([0, 1, 4]);
+    expect(s.c.ability()).toEqual({ label: 'Dig in', ready: true, wait: 0 });
+    s.c.button('ability', 1000);
+    expect(s.sent).toEqual([{ kind: CMD_ABILITY, units: [0, 1] }]);
+    s.dug.add(0).add(1);
+    expect(s.c.ability()!.label).toBe('Get up');
+    s.c.select([2]);
+    expect(s.c.ability()!.label).toBe('Charge');
+    s.c.select([3]);
+    expect(s.c.ability()!.label).toBe('Overdrive');
+    s.c.select([2, 3]);
+    expect(s.c.ability()!.label).toBe('Ability');
+  });
+
+  it('waits until one unit is ready, and says why nothing happens', () => {
+    const s = abilities();
+    s.c.select([0, 1]);
+    s.waits.set(0, 30).set(1, 12);
+    expect(s.c.ability()).toEqual({ label: 'Dig in', ready: false, wait: 12 });
+    s.c.button('ability', 0);
+    s.c.select([2]);
+    s.waits.set(2, -1);
+    s.c.button('ability', 1000);
+    expect(s.sent).toEqual([]);
+    expect(s.said).toEqual(['Not ready yet', 'No enemy building near enough']);
+  });
+
+  it('soldiers tapped onto a Pillbox go in while there is room; Ability lets them out', () => {
+    const s = abilities();
+    s.c.select([0, 1, 3]);
+    s.tap(100, 700);
+    expect(s.sent).toEqual([{ kind: CMD_GARRISON, units: [0, 1], target: 7 }]);
+    s.box.inside = 2;
+    s.tap(100, 700); // full: it is selected instead
+    expect(s.sent).toHaveLength(1);
+    expect(s.c.selectedBuilding).toBe(7);
+    expect(s.c.ability()).toEqual({ label: 'Unload', ready: true, wait: 0 });
+    s.c.button('ability', 0);
+    expect(s.sent[1]).toEqual({ kind: CMD_UNLOAD, units: [], target: 7 });
+    s.box.inside = 0;
+    expect(s.c.ability()!.ready).toBe(false);
   });
 });

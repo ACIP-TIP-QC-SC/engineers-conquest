@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.0: battle systems
+
+- **Fog of war**, for both sides. You see only around your own units and buildings. Enemy
+  units out of sight are hidden; enemy buildings stay as you last saw them. A powered minimap
+  tower sees 22 tiles. The computer is held to the same rules. The Battle lab has a switch.
+- **Ability button:** Hardhats dig in (a third less damage, no moving), Demolition Crews go
+  for the nearest enemy building within 12 tiles, Striders and Bulwarks go into Overdrive
+  (30% faster and quicker to fire for 8 seconds, for 10% of their HP, every 30 seconds).
+  The button names what it does and counts down.
+- **Pillbox garrison:** select soldiers and tap the Pillbox; two fit, and fire from inside.
+  Ability lets them out. They step out unhurt when it is sold or destroyed.
+- **Ranks:** a unit that destroys 3 times its own price becomes a Veteran (+10% damage and
+  HP), at 7 times Elite (+20%, and it heals slowly). Chevrons show over the unit.
+- **Crushing:** Compactors kill enemy soldiers they drive over.
+- **Field Maintenance:** Mechanical vehicles, mechs and turrets mend themselves for free, up
+  to full HP, after 8 seconds without fighting.
+- The minimap no longer covers the corner of a menu.
+- Matches saved by earlier versions can't be loaded.
+
 ## 0.8.6: repair buildings for vehicles
 
 - New Tier 1 building for each faction: the Motor Pool (Civil, 800 Scrap) and the Repair

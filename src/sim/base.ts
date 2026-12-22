@@ -1,18 +1,21 @@
 import * as A from './angle';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
-import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, UNITS, WEAPONS, type FieldDef, type MapDef, type Weapon } from './catalog';
+import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, UNITS, WEAPONS, canGarrison, type FieldDef, type MapDef, type Weapon } from './catalog';
 import {
   CMD_BUILD,
   CMD_BUILD_WALL,
   CMD_DEQUEUE,
+  CMD_GARRISON,
   CMD_HARVEST,
   CMD_QUEUE,
   CMD_RALLY,
   CMD_REPAIR,
   CMD_SELL,
+  CMD_UNLOAD,
   ORDER_ATTACK,
   ORDER_ATTACK_MOVE,
+  ORDER_ENTER,
   ORDER_FORCE_FIRE,
   ORDER_GUARD,
   ORDER_HARVEST,
@@ -31,6 +34,7 @@ import {
 } from './placement';
 import { World, type MatchSetup } from './world';
 import { SMALL, WIDE } from './map';
+import { reveal } from './fog';
 import { pack, unpack, type Packed } from './save';
 
 /**
@@ -68,6 +72,15 @@ export interface Building {
   aim: number;
   /** The scripted opponent: how many units this building has been told to train. */
   aiNext: number;
+  /** The update at which it last fired or was hit. */
+  fought: number;
+  /** One bit for each side that has seen it. */
+  seenBy: number;
+  /** What the player last saw of an enemy building: state (B_GONE for nothing), progress, HP and gun facing. */
+  mState: number;
+  mProgress: number;
+  mHp: number;
+  mAim: number;
 }
 
 export interface Player {
@@ -115,7 +128,7 @@ export const H_UNLOAD = 4;
 export const H_WAIT = 5;
 
 /** Values per building in a snapshot. */
-export const BUILDING_STRIDE = 29;
+export const BUILDING_STRIDE = 30;
 export const BS_TYPE = 0;
 export const BS_OWNER = 1;
 export const BS_TX = 2;
@@ -140,6 +153,8 @@ export const BS_RALLY_X = 26;
 export const BS_RALLY_Y = 27;
 /** A defense's gun facing (0..4095). */
 export const BS_AIM = 28;
+/** Soldiers inside (0 for the other side's). */
+export const BS_INSIDE = 29;
 
 /**
  * Values per player in a snapshot: faction, Scrap (whole), power made, power
@@ -392,6 +407,12 @@ export class Base {
       reload: 0,
       aim: 0,
       aiNext: 0,
+      fought: this.world.tick,
+      seenBy: 1 << owner,
+      mState: B_GONE,
+      mProgress: 0,
+      mHp: 0,
+      mAim: 0,
     });
     this.world.map.setFootprint(tx, ty, t.w, t.h, id);
     return id;
@@ -466,6 +487,7 @@ export class Base {
     this.updateConstruction();
     this.updateProduction();
     if (tick % 15 === 7) this.updateBays();
+    if (tick % 15 === 3) this.maintainTurrets();
     if (tick % 60 === 59) {
       const income = Math.trunc((ECONOMY.quarryIncomePerMinute * 100) / 15);
       for (const b of this.buildings) {
@@ -544,7 +566,8 @@ export class Base {
     for (let i = 0; i < w.unitCount; i++) {
       if (!w.alive[i] || !isVehicle(w.utype[i]!)) continue;
       const u = UNITS[w.utype[i]!]!;
-      if (w.hp[i]! >= u.hp) continue;
+      const full = w.maxHp(i);
+      if (w.hp[i]! >= full) continue;
       const near = bays.some((b) => {
         const t = BUILDINGS[b.type]!;
         const cx = F.fromInt(b.tx) + ((t.w * F.ONE) >> 1);
@@ -555,13 +578,163 @@ export class Base {
       const p = this.players[w.team[i]!]!;
       let percent = ECONOMY.bayPercentPerSecond * 100;
       if (this.lowPower(w.team[i]!)) percent = Math.trunc((percent * ECONOMY.lowPowerPercent) / 100);
-      const gain = Math.min(u.hp - w.hp[i]!, Math.max(1, Math.trunc((u.hp * percent) / 10_000)));
+      const gain = Math.min(full - w.hp[i]!, Math.max(1, Math.trunc((full * percent) / 10_000)));
       // In hundredths of Scrap, rounded up.
-      const pay = Math.trunc((gain * u.cost * ECONOMY.bayCostPercent + u.hp - 1) / u.hp);
+      const pay = Math.trunc((gain * u.cost * ECONOMY.bayCostPercent + full - 1) / full);
       if (p.cScrap < pay) continue;
       p.cScrap -= pay;
       w.hp[i]! += gain;
     }
+  }
+
+  /** Once a second, Field Maintenance mends finished turrets of factions that have it, out of combat, for free. */
+  private maintainTurrets(): void {
+    for (const b of this.buildings) {
+      const t = BUILDINGS[b.type]!;
+      if (b.state !== B_DONE || t.weapon < 0 || b.hp >= t.hp || !FACTIONS[t.faction]!.fieldMaintenance) continue;
+      if (this.world.tick - b.fought < COMBAT.maintenance.delayTicks) continue;
+      b.hp = Math.min(t.hp, b.hp + Math.max(1, Math.trunc((t.hp * COMBAT.maintenance.percentPerSecond) / 100)));
+    }
+  }
+
+  // ---- fog of war ------------------------------------------------------------
+
+  /** Adds what each building sees to the fog map (one bit a side). */
+  revealFog(map: Uint8Array): void {
+    for (const b of this.buildings) {
+      if (b.state === B_GONE) continue;
+      const t = BUILDINGS[b.type]!;
+      let r = b.state === B_DONE ? t.sight : COMBAT.fog.risingSight;
+      // A minimap tower needs power to see far.
+      if (t.role === 'radar' && this.lowPower(b.owner)) r = Math.min(r, COMBAT.fog.buildingSight);
+      reveal(map, this.world.map.size, b.tx + (t.w >> 1), b.ty + (t.h >> 1), r, 1 << b.owner);
+    }
+  }
+
+  /** Whether `team` sees any tile of the ground building `id` stands (or stood) on. */
+  inSight(id: number, team: number): boolean {
+    const b = this.buildings[id]!;
+    if (b.owner === team || !this.world.fogOn) return true;
+    const t = BUILDINGS[b.type]!;
+    const size = this.world.map.size;
+    for (let y = b.ty; y < b.ty + t.h; y++) {
+      for (let x = b.tx; x < b.tx + t.w; x++) if ((this.world.fogNow[y * size + x]! >> team) & 1) return true;
+    }
+    return false;
+  }
+
+  /** Whether `team` has ever seen building `id`. */
+  known(id: number, team: number): boolean {
+    return !this.world.fogOn || ((this.buildings[id]!.seenBy >> team) & 1) === 1;
+  }
+
+  /** Whether the player's screen still shows enemy building `id`, seen earlier. */
+  remembered(id: number): boolean {
+    return this.buildings[id]!.mState !== B_GONE;
+  }
+
+  /** After sight was worked out: each side takes note of the enemy buildings it sees. */
+  remember(): void {
+    this.buildings.forEach((b, id) => {
+      if (b.state === B_GONE && b.mState === B_GONE) return;
+      const enemy = 1 - b.owner;
+      if (!this.inSight(id, enemy)) return;
+      if (b.state !== B_GONE) b.seenBy |= 1 << enemy;
+      if (enemy === 0) this.note(b);
+    });
+  }
+
+  private note(b: Building): void {
+    b.mState = b.state;
+    b.mProgress = this.progressOf(b);
+    b.mHp = b.hp;
+    b.mAim = b.aim;
+  }
+
+  private progressOf(b: Building): number {
+    const cost = BUILDINGS[b.type]!.cost * 100;
+    return cost > 0 ? Math.trunc((b.spent * 1000) / cost) : 1000;
+  }
+
+  /** The nearest building of an enemy of `team` that it knows of within `range`, walls left out, or -1. */
+  nearestKnownEnemy(team: number, x: Fixed, y: Fixed, range: number): number {
+    return this.buildingInRange(team, x, y, range, true);
+  }
+
+  /** The middle of building `id` and half its longer side. */
+  middle(id: number): [Fixed, Fixed, number] {
+    const t = BUILDINGS[this.buildings[id]!.type]!;
+    const [x, y] = this.middleOf(id);
+    return [x, y, (Math.max(t.w, t.h) * F.ONE) >> 1];
+  }
+
+  // ---- garrisons ---------------------------------------------------------------
+
+  /** The soldiers inside building `id`. */
+  garrisonOf(id: number): number[] {
+    const w = this.world;
+    const out: number[] = [];
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && w.inside[i] === id) out.push(i);
+    return out;
+  }
+
+  /** The nearest of `units` that can go in head for building `id`, as many as there is room for. */
+  private commandGarrison(cmd: Command, units: number[]): void {
+    const w = this.world;
+    const id = cmd.target ?? -1;
+    const b = this.ownDone(cmd.target);
+    if (!b) return;
+    const goal = w.unitCount + id;
+    let room = BUILDINGS[b.type]!.garrison - this.garrisonOf(id).length;
+    const can = units.filter((u) => canGarrison(w.utype[u]!));
+    for (let i = 0; i < w.unitCount; i++) {
+      if (w.alive[i] && w.order[i] === ORDER_ENTER && w.orderTarget[i] === goal && !can.includes(i)) room--;
+    }
+    const far = (u: number): number => this.edgeDistance(w.x[u]!, w.y[u]!, id);
+    can.sort((p, q) => far(p) - far(q) || p - q);
+    for (const u of can.slice(0, Math.max(0, room))) {
+      w.resetOrder(u);
+      w.dug[u] = 0;
+      w.order[u] = ORDER_ENTER;
+      w.orderTarget[u] = goal;
+    }
+  }
+
+  /** Drives a soldier to the building it was told to go into, and in. */
+  steerEnter(i: number): number {
+    const w = this.world;
+    const id = w.orderTarget[i]! - w.unitCount;
+    const b = this.buildings[id];
+    if (!b || b.state !== B_DONE || this.garrisonOf(id).length >= BUILDINGS[b.type]!.garrison) {
+      w.resetOrder(i);
+      return 0;
+    }
+    return this.approach(i, id, () => {
+      w.resetOrder(i);
+      w.inside[i] = id;
+      [w.x[i], w.y[i]] = this.middleOf(id);
+    });
+  }
+
+  /** Everyone inside building `id` comes out beside it (or where it stood, once it is gone). */
+  private unload(id: number): void {
+    const w = this.world;
+    const b = this.buildings[id]!;
+    const t = BUILDINGS[b.type]!;
+    this.garrisonOf(id).forEach((u, k) => {
+      w.inside[u] = -1;
+      w.resetOrder(u);
+      if (b.state === B_GONE) {
+        w.x[u] = F.fromInt(b.tx + (k % t.w)) + F.HALF;
+        w.y[u] = F.fromInt(b.ty + (Math.trunc(k / t.w) % t.h)) + F.HALF;
+        return;
+      }
+      const [dx, dy] = this.dock(id);
+      const [x, y] = this.besideCell(id, dx, dy, SMALL, w.map.mainRegion[SMALL]!);
+      // Side by side, so they don't stand in each other.
+      w.x[u] = x + (k % 2 === 0 ? -260 : 260);
+      w.y[u] = y;
+    });
   }
 
   /** Units train one at a time in each building's queue, paying as they go. */
@@ -611,6 +784,10 @@ export class Base {
     b.repairing = 0;
     b.repairRem = 0;
     this.world.map.setFootprint(b.tx, b.ty, t.w, t.h, -1);
+    // Soldiers inside step out unhurt.
+    if (t.garrison > 0) this.unload(id);
+    // The player saw it go: nothing is left to remember.
+    if (b.owner === 1 && this.inSight(id, 0)) b.mState = B_GONE;
     this.mapChanged();
     this.updatePower();
   }
@@ -653,7 +830,7 @@ export class Base {
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
-      if (!this.targetable(id, team) || this.isWall(id)) continue;
+      if (!this.targetable(id, team) || this.isWall(id) || !this.known(id, team)) continue;
       const t = BUILDINGS[this.buildings[id]!.type]!;
       if (!any && t.weapon < 0) continue;
       const [px, py] = this.nearestPoint(id, x, y);
@@ -689,7 +866,7 @@ export class Base {
       let tgt = b.target;
       if (tgt >= 0) {
         const [px, py] = this.nearestPoint(id, w.x[tgt]!, w.y[tgt]!);
-        if (!w.alive[tgt] || w.team[tgt] === b.owner || F.distance(px, py, w.x[tgt]!, w.y[tgt]!) > weapon.range) tgt = -1;
+        if (!w.alive[tgt] || w.team[tgt] === b.owner || !w.sees(b.owner, w.x[tgt]!, w.y[tgt]!) || w.inside[tgt]! >= 0 || F.distance(px, py, w.x[tgt]!, w.y[tgt]!) > weapon.range) tgt = -1;
       }
       if (tgt < 0 && (id + w.tick) % COMBAT.targetScanTicks === 0) {
         tgt = w.nearestEnemyAt(b.owner, cx, cy, reach, weapon);
@@ -708,20 +885,21 @@ export class Base {
         const sx = cx + ((A.cos(b.aim) * out) >> 10);
         const sy = cy + ((A.sin(b.aim) * out) >> 10);
         w.launch(sx, sy, w.x[tgt]!, w.y[tgt]!, tgt, weapon, b.owner, 0, -1 - id);
+        b.fought = w.tick;
         b.reload = powered && this.lowPower(b.owner) ? weapon.reload * 2 : weapon.reload;
       }
     }
   }
 
   /** A force-fired shot landed at (x, y): it damages the building there, whoever owns it. */
-  hitAt(x: Fixed, y: Fixed, weapon: Weapon, by: number): void {
+  hitAt(x: Fixed, y: Fixed, weapon: Weapon, by: number, percent = 100, source = -1): void {
     const w = this.world;
     const id = w.map.building[w.map.cellAt(x, y)]!;
-    if (id >= 0) this.hurtBuilding(id, weapon, 100, by);
+    if (id >= 0) this.hurtBuilding(id, weapon, percent, by, source);
   }
 
   /** Building `id` takes `percent` of a weapon's damage, as structure armor allows; `by` is the side that fired. */
-  hurtBuilding(id: number, weapon: Weapon, percent: number, by: number): void {
+  hurtBuilding(id: number, weapon: Weapon, percent: number, by: number, source = -1): void {
     const w = this.world;
     const b = this.buildings[id];
     if (!b || (b.state !== B_RISING && b.state !== B_DONE)) return;
@@ -729,12 +907,16 @@ export class Base {
     if (p <= 0) return;
     const dmg = Math.max(1, Math.trunc((weapon.damage * p * percent) / 10000));
     b.hp -= dmg;
+    b.fought = w.tick;
     const t = BUILDINGS[b.type]!;
     if (b.hp <= 0) {
       b.hp = 0;
       this.removeBuilding(id);
       this.players[b.owner]!.bLost++;
-      if (by !== b.owner) this.players[by]!.bKilled++;
+      if (by !== b.owner) {
+        this.players[by]!.bKilled++;
+        w.credit(source, by, t.cost);
+      }
       w.emit(EV_BUILDING_LOST, id, b.type, b.owner, 0, 0, 0);
     } else if (b.owner === 0) {
       w.emit(EV_BUILDING_HIT, id, b.type, F.fromInt(b.tx) + ((t.w * F.ONE) >> 1), F.fromInt(b.ty) + ((t.h * F.ONE) >> 1), 0, 0);
@@ -833,12 +1015,13 @@ export class Base {
     this.aiNextWave = w.tick + COMBAT.opponent.waveTicks;
   }
 
-  /** The player's building nearest (x, y), walls left out, or -1. */
+  /** The player's building nearest (x, y) that the computer has seen, walls left out, or -1. It always knows where the HQ is: the start spots are on the map. */
   private opponentTarget(x: Fixed, y: Fixed): number {
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
       if (!this.targetable(id, 1) || this.isWall(id)) continue;
+      if (!this.known(id, 1) && BUILDINGS[this.buildings[id]!.type]!.role !== 'hq') continue;
       const [cx, cy] = this.middleOf(id);
       const d = F.distance(x, y, cx, cy);
       if (best < 0 || d < bestD) {
@@ -870,7 +1053,7 @@ export class Base {
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
-      if (!this.targetable(id, 1) || !this.isWall(id)) continue;
+      if (!this.targetable(id, 1) || !this.isWall(id) || !this.known(id, 1)) continue;
       const [cx, cy] = this.middleOf(id);
       const d = F.distance(sx, sy, cx, cy) + this.edgeDistance(cx, cy, goal);
       if (best < 0 || d < bestD) {
@@ -893,12 +1076,20 @@ export class Base {
     let cy = 0;
     let n = 0;
     for (let i = 0; i < w.unitCount; i++) {
-      if (!w.alive[i] || w.team[i] !== 0) continue;
+      if (!w.alive[i] || w.team[i] !== 0 || !w.sees(1, w.x[i]!, w.y[i]!)) continue;
       cx += w.x[i]!;
       cy += w.y[i]!;
       n++;
     }
-    if (n === 0) return;
+    if (n === 0) {
+      // Nobody in sight (fog): search the player's start, the middle, the other corners and its own start in turn.
+      const m = this.map.tiles;
+      const [px, py] = this.map.hq[0];
+      const at = [[px, py], [m >> 1, m >> 1], [px, m - 1 - py], [m - 1 - px, py], [m - 1 - px, m - 1 - py]][Math.trunc(w.tick / 600) % 5]!;
+      cx = F.fromInt(at[0]!);
+      cy = F.fromInt(at[1]!);
+      n = 1;
+    }
     const idle: number[] = [];
     for (let i = 0; i < w.unitCount; i++) {
       if (!w.alive[i] || w.team[i] !== 1 || UNITS[w.utype[i]!]!.weapon < 0) continue;
@@ -944,6 +1135,12 @@ export class Base {
         return;
       case CMD_BUILD_WALL:
         this.commandWall(cmd);
+        return;
+      case CMD_GARRISON:
+        this.commandGarrison(cmd, units);
+        return;
+      case CMD_UNLOAD:
+        if (this.ownDone(cmd.target)) this.unload(cmd.target!);
         return;
       case CMD_REPAIR: {
         const b = this.ownDone(cmd.target);
@@ -1255,17 +1452,30 @@ export class Base {
 
   // ---- output -----------------------------------------------------------------
 
-  writeBuildings(): Int32Array {
+  /** Every building's state, BUILDING_STRIDE whole numbers each. With fog, for side `viewer` 0, enemy buildings are as last seen. */
+  writeBuildings(viewer = -1): Int32Array {
+    const inside = new Map<number, number>();
+    const w = this.world;
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && w.inside[i]! >= 0) inside.set(w.inside[i]!, (inside.get(w.inside[i]!) ?? 0) + 1);
     const out = new Int32Array(this.buildings.length * BUILDING_STRIDE);
     this.buildings.forEach((b, id) => {
       const o = id * BUILDING_STRIDE;
-      const cost = BUILDINGS[b.type]!.cost * 100;
       out[o + BS_TYPE] = b.type;
       out[o + BS_OWNER] = b.owner;
       out[o + BS_TX] = b.tx;
       out[o + BS_TY] = b.ty;
+      if (viewer === 0 && b.owner !== 0 && !this.inSight(id, 0)) {
+        out[o + BS_STATE] = b.mState;
+        out[o + BS_PROGRESS] = b.mProgress;
+        out[o + BS_HP] = b.mHp;
+        out[o + BS_AIM] = b.mAim;
+        for (let k = 0; k < QUEUE_GROUPS; k++) out[o + BS_QUEUE + 2 * k] = -1;
+        out[o + BS_RALLY_X] = -1;
+        out[o + BS_RALLY_Y] = -1;
+        return;
+      }
       out[o + BS_STATE] = b.state;
-      out[o + BS_PROGRESS] = cost > 0 ? Math.trunc((b.spent * 1000) / cost) : 1000;
+      out[o + BS_PROGRESS] = this.progressOf(b);
       out[o + BS_HP] = b.hp;
       out[o + BS_WORKING] = (b.state === B_RISING ? 1 : b.repairing ? 2 : 0) + (b.working ? 4 : 0);
       out[o + BS_QUEUE_LEN] = b.queue.length;
@@ -1280,6 +1490,7 @@ export class Base {
       out[o + BS_RALLY_X] = b.rallyX;
       out[o + BS_RALLY_Y] = b.rallyY;
       out[o + BS_AIM] = b.aim;
+      out[o + BS_INSIDE] = viewer >= 0 && b.owner !== viewer ? 0 : (inside.get(id) ?? 0);
     });
     return out;
   }
@@ -1347,6 +1558,12 @@ export class Base {
       mix(b.reload);
       mix(b.aim);
       mix(b.aiNext);
+      mix(b.fought);
+      mix(b.seenBy);
+      mix(b.mState);
+      mix(b.mProgress);
+      mix(b.mHp);
+      mix(b.mAim);
     }
     for (const f of this.fields) mix(f.amount);
     const w = this.world;

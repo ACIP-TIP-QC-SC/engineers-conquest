@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
-import { BUILDINGS, ECONOMY, FACTIONS, MAP1, UNITS, WEAPONS, type BuildingRole, type BuildingType, type MapDef } from '../sim/catalog';
+import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
+import { BUILDINGS, ECONOMY, FACTIONS, MAP1, UNITS, WEAPONS, fullHp, type BuildingRole, type BuildingType, type MapDef } from '../sim/catalog';
 import {
   BS_AIM,
   BS_HP,
+  BS_INSIDE,
   BS_OWNER,
   BS_PROGRESS,
   BS_STATE,
@@ -25,9 +27,15 @@ import {
   FLAG_ALIVE,
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
+  STATE_DUG,
+  STATE_INSIDE,
+  STATE_MENDING,
+  STATE_OVERDRIVE,
+  STATE_RANK,
   U_FLAGS,
   U_HP,
   U_HULL,
+  U_STATE,
   U_TURRET,
   U_X,
   U_Y,
@@ -124,6 +132,13 @@ const MAX_MARKERS = 64;
 const BAR_W = 1.5;
 const BAR_H = 0.2;
 const BAR_Y = 1.7;
+/** How dark the fog of war is (0..255): ground seen before, and ground never seen. */
+const FOG_DIM = 115;
+const FOG_DARK = 205;
+/** The most the fog changes per drawn frame, so its edge glides. */
+const FOG_STEP = 14;
+const OVERDRIVE_GLOW = new THREE.Color(0xff6a1a);
+const GARRISON_PIP = new THREE.Color(0x7dff8a);
 
 /** Colours of the ground marker left by an order. */
 export const MARKER_COLOURS = {
@@ -184,6 +199,15 @@ export class BattleScene {
   private readonly barBacks: THREE.InstancedMesh;
   private readonly barFills: THREE.InstancedMesh;
   private readonly markers: THREE.InstancedMesh;
+  /** One chevron for a Veteran, two for an Elite, over the health bar. */
+  private readonly chevrons: THREE.InstancedMesh;
+  /** The low bank of earth round a dug-in soldier. */
+  private readonly banks: THREE.InstancedMesh;
+  private readonly fogTexture: THREE.DataTexture;
+  private readonly fogPlane: THREE.Mesh;
+  /** The darkness each tile is gliding to. */
+  private readonly fogGoal: Uint8Array;
+  private fogMoving = false;
   private markerList: Marker[] = [];
   /** Stops waiting in Queue moves, shown until sent. Tiles. */
   private queueSpots: { x: number; z: number }[] = [];
@@ -309,6 +333,27 @@ export class BattleScene {
     const markerGeo = new THREE.RingGeometry(0.55, 0.85, 24).rotateX(-Math.PI / 2).translate(0, 0.06, 0);
     this.markers = this.instanced(markerGeo, overlay(0xffffff), MAX_MARKERS, false, true);
 
+    this.markers.renderOrder = 2; // over the fog
+    const arm = (side: number): THREE.BufferGeometry =>
+      new THREE.PlaneGeometry(0.42, 0.13).rotateZ(-side * 0.6).translate(side * 0.16, 0, 0);
+    this.chevrons = this.instanced(mergeBoxes([arm(-1), arm(1)]), overlay(0xffd24a), MAX_UNITS * 2, false);
+    this.chevrons.renderOrder = 3;
+    this.banks = this.instanced(new THREE.TorusGeometry(0.42, 0.13, 5, 12).rotateX(-Math.PI / 2).translate(0, 0.08, 0), lambert(0x6b5a40), 512, false);
+
+    // Fog of war: a dark sheet over the ground, one texture pixel per tile, drawn over everything standing in it.
+    this.fogGoal = new Uint8Array(tiles * tiles);
+    this.fogTexture = new THREE.DataTexture(new Uint8Array(tiles * tiles * 4), tiles, tiles);
+    this.fogTexture.magFilter = THREE.LinearFilter;
+    this.fogTexture.minFilter = THREE.LinearFilter;
+    this.fogPlane = new THREE.Mesh(
+      // The texture's first row is the map's top edge.
+      new THREE.PlaneGeometry(tiles, tiles).rotateX(Math.PI / 2).translate(tiles / 2, 0.1, tiles / 2),
+      new THREE.MeshBasicMaterial({ map: this.fogTexture, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    this.fogPlane.renderOrder = 1;
+    this.fogPlane.visible = false;
+    this.scene.add(this.fogPlane);
+
     // Harvesters: a long chassis with a bin.
     this.carriers = this.instanced(new THREE.BoxGeometry(2.0, 0.55, 1.3).translate(0, 0.42, 0), lambert(0xffffff), 512, true);
     this.bins = this.instanced(new THREE.BoxGeometry(1.1, 0.55, 1.1).translate(-0.3, 0.95, 0), lambert(0xffffff), 512, true);
@@ -350,6 +395,8 @@ export class BattleScene {
     this.rangeMaterials = [overlay(0xffffff, 0.12), overlay(0xffffff, 0.9)];
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2).translate(0, 0.07, 0), this.rangeMaterials[0]);
     const edge = new THREE.Mesh(new THREE.RingGeometry(0.982, 1, 72).rotateX(-Math.PI / 2).translate(0, 0.08, 0), this.rangeMaterials[1]);
+    disc.renderOrder = 2; // over the fog
+    edge.renderOrder = 2;
     this.rangeMark = new THREE.Group().add(disc, edge);
     this.rangeMark.visible = false;
     this.scene.add(this.rangeMark);
@@ -436,6 +483,42 @@ export class BattleScene {
     this.setShadows(this.shadows);
   }
 
+  /** The player's fog of war (a FOG_ value per tile), or null for none. */
+  setFog(tiles: Uint8Array | null): void {
+    const first = !this.fogPlane.visible;
+    this.fogPlane.visible = tiles !== null;
+    if (!tiles) return;
+    const size = CONFIG.map.tiles;
+    const dark = (c: number): number => (tiles[c] === FOG_CLEAR ? 0 : tiles[c] === FOG_SEEN ? FOG_DIM : FOG_DARK);
+    // Each tile takes the average of the tiles round it, so the edge is a soft curve rather than steps.
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const row = Math.max(0, Math.min(size - 1, y + dy)) * size;
+          for (let dx = -1; dx <= 1; dx++) sum += dark(row + Math.max(0, Math.min(size - 1, x + dx)));
+        }
+        this.fogGoal[y * size + x] = Math.round(sum / 9);
+      }
+    }
+    this.fogMoving = true;
+    if (first) this.glideFog(255);
+  }
+
+  /** Moves the fog drawn toward what it should be, by at most `step` a tile. */
+  private glideFog(step: number): void {
+    if (!this.fogMoving) return;
+    const px = this.fogTexture.image.data as Uint8Array;
+    this.fogMoving = false;
+    for (let c = 0; c < this.fogGoal.length; c++) {
+      const d = this.fogGoal[c]! - px[4 * c + 3]!;
+      if (d === 0) continue;
+      px[4 * c + 3]! += Math.max(-step, Math.min(step, d));
+      this.fogMoving = true;
+    }
+    this.fogTexture.needsUpdate = true;
+  }
+
   /** The factions in the match (player first), so units take their faction's colours; null for the tank tests. */
   setFactions(f: [number, number] | null): void {
     this.factions = f;
@@ -515,6 +598,12 @@ export class BattleScene {
         writeYaw(gun, ng, Math.cos(a), Math.sin(a), cx, height + 0.25, cz);
         writeColour(gc, ng, trim);
         ng++;
+      }
+      // A green stub on the roof for each soldier inside.
+      for (let k = 0; k < buf[o + BS_INSIDE]! && ns < MAX_BUILDINGS * 2; k++) {
+        this.tmp.makeScale(0.28, 0.4, 0.28).setPosition(cx + (k % 2 ? 0.55 : -0.55), height + 0.2, cz + 0.55).toArray(stack, ns * 16);
+        writeColour(sc, ns, GARRISON_PIP);
+        ns++;
       }
       const hp = buf[o + BS_HP]!;
       if (hp < t.hp && nh < MAX_BUILDINGS) {
@@ -750,6 +839,8 @@ export class BattleScene {
     const emc = this.helmets.instanceColor!.array as Float32Array;
     const rm = this.rifles.instanceMatrix.array as Float32Array;
     const lm = this.legs.instanceMatrix.array as Float32Array;
+    const dm = this.banks.instanceMatrix.array as Float32Array;
+    let nd = 0;
     let nc = 0;
     let ns = 0;
     let nl = 0;
@@ -758,14 +849,16 @@ export class BattleScene {
     for (let i = 0; i < count; i++) {
       const o = i * UNIT_STRIDE;
       const flags = next[o + U_FLAGS]!;
-      if (!(flags & FLAG_ALIVE)) {
+      const state = next[o + U_STATE]!;
+      // A soldier inside a building isn't drawn, picked or selected.
+      if (!(flags & FLAG_ALIVE) || state & STATE_INSIDE) {
         this.drawFlags[i] = 0;
         continue;
       }
       const type = UNITS[flags >> FLAG_TYPE_SHIFT];
       const team = flags & FLAG_TEAM ? 1 : 0;
       // Don't slide a unit that just came back from its old spot.
-      const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0;
+      const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0 && !(prev[o + U_STATE]! & STATE_INSIDE);
       const nx = next[o + U_X]! / SUB;
       const ny = next[o + U_Y]! / SUB;
       const x = smooth ? lerp(prev[o + U_X]! / SUB, nx, t) : nx;
@@ -778,6 +871,7 @@ export class BattleScene {
       this.drawFlags[i] = flags;
       const faction = type?.faction ?? -1;
       this.unitColour(faction, team, body);
+      if (state & STATE_OVERDRIVE) body.lerp(OVERDRIVE_GLOW, 0.55);
       const trim = FACTION_TRIMS[faction] ?? TEAM_COLOURS[team]!;
       if (type && type.role === 'harvester') {
         if (nc < 512) {
@@ -799,6 +893,7 @@ export class BattleScene {
           writeYawScaled(rm, ns, Math.cos(ta), Math.sin(ta), x, 0, y, big);
           writeColour(smc, ns, body);
           writeColour(emc, ns, trim);
+          if (state & STATE_DUG) writeYaw(dm, nd++, 1, 0, x, 0, y);
           ns++;
         }
         continue;
@@ -835,6 +930,7 @@ export class BattleScene {
       [this.helmets, ns],
       [this.rifles, ns],
       [this.legs, nl],
+      [this.banks, nd],
     ] as const) {
       m.count = c;
       // Skip empty kinds entirely (no draw call or shadow pass for them).
@@ -843,6 +939,7 @@ export class BattleScene {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     this.updateSelection(next, count);
+    this.glideFog(FOG_STEP);
     this.updateEffects(now);
   }
 
@@ -862,11 +959,13 @@ export class BattleScene {
     this.markerList.push({ x, z, colour: new THREE.Color(MARKER_COLOURS[kind]), start: now });
   }
 
-  /** Whether unit i is a damaged vehicle of the player's beside one of their repair buildings: its health bar shows. */
+  /** Whether unit i of the player's is being mended, by Field Maintenance or beside a repair building: its health bar shows. */
   private underRepair(i: number, next: Int32Array): boolean {
-    if (this.bays.length === 0 || this.drawFlags[i]! & FLAG_TEAM) return false;
+    if (this.drawFlags[i]! & FLAG_TEAM) return false;
+    if (next[i * UNIT_STRIDE + U_STATE]! & STATE_MENDING) return true;
+    if (this.bays.length === 0) return false;
     const type = next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT;
-    if (!UNITS[type] || !isVehicle(type) || next[i * UNIT_STRIDE + U_HP]! >= UNITS[type]!.hp) return false;
+    if (!UNITS[type] || !isVehicle(type) || next[i * UNIT_STRIDE + U_HP]! >= fullHp(type, next[i * UNIT_STRIDE + U_STATE]! & STATE_RANK)) return false;
     return this.bays.some(([x, z]) => Math.hypot(this.drawX[i]! - x, this.drawZ[i]! - z) <= ECONOMY.bayRadius / SUB);
   }
 
@@ -878,7 +977,14 @@ export class BattleScene {
     const fillCol = this.barFills.instanceColor!.array as Float32Array;
     let k = 0;
     let picked = 0;
+    let ranks = 0;
+    const chev = this.chevrons.instanceMatrix.array as Float32Array;
     for (let i = 0; i < count; i++) {
+      const rank = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! & STATE_RANK : 0;
+      for (let c = 0; c < rank; c++) {
+        this.pos.set(this.drawX[i]!, BAR_Y + 0.35 + c * 0.24, this.drawZ[i]!);
+        this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(chev, ranks++ * 16);
+      }
       if (!(this.drawFlags[i]! & FLAG_ALIVE) || (!this.selected[i] && !this.underRepair(i, next))) continue;
       const x = this.drawX[i]!;
       const z = this.drawZ[i]!;
@@ -887,7 +993,7 @@ export class BattleScene {
       this.scl.set(BAR_W + 0.08, BAR_H + 0.08, 1);
       this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, k * 16);
       const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
-      const maxHp = !type || type.index === 0 ? CONFIG.tank.hp : type.hp;
+      const maxHp = !type || type.index === 0 ? CONFIG.tank.hp : fullHp(type.index, rank);
       const f = Math.max(0, Math.min(1, next[i * UNIT_STRIDE + U_HP]! / maxHp));
       // Start the fill at the bar's left edge, measured along the camera's right.
       this.pos.set(-BAR_W / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(x, BAR_Y, z));
@@ -899,6 +1005,9 @@ export class BattleScene {
       fillCol[k * 3 + 2] = this.col.b;
       k++;
     }
+    this.chevrons.count = ranks;
+    this.chevrons.visible = ranks > 0;
+    this.chevrons.instanceMatrix.needsUpdate = true;
     for (const m of [this.rings, this.barBacks, this.barFills]) {
       m.count = m === this.rings ? picked : k;
       m.instanceMatrix.needsUpdate = true;

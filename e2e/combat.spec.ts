@@ -52,12 +52,43 @@ test('the Battle lab: pick two armies, fight, and the end screen shows who won',
   expect(await page.evaluate('window.__ec.overShown()')).toBe(false);
 });
 
-test('a base match: the opponent starts built up and its buildings show', async ({ page }) => {
+test('a base match: the enemy base starts hidden in the fog of war, your own is in sight', async ({ page }) => {
   await ready(page);
-  await expect.poll(() => page.evaluate('window.__ec.buildingsOf(1).length')).toBe(7);
+  await expect.poll(() => page.evaluate('window.__ec.buildingsOf(0).length')).toBe(1);
+  expect(await page.evaluate('window.__ec.buildingsOf(1).length')).toBe(0);
+  const [, , , , x, y] = (await page.evaluate('window.__ec.buildingsOf(0)[0]')) as number[];
+  expect(await page.evaluate(`window.__ec.fogAt(${x}, ${y})`)).toBe(2);
+  expect(await page.evaluate(`window.__ec.fogAt(${127 - x!}, ${127 - y!})`)).toBe(0);
   expect(await page.evaluate('window.__ec.isLab()')).toBe(false);
   await expect(page.locator('#main-menu-title')).toBeHidden();
   await page.locator('#main-menu-btn').click();
   await expect(page.locator('#main-menu .note')).toContainText('destroy the enemy HQ');
   await expect(page.locator('#mm-lab')).toBeVisible();
+});
+
+test('the Battle lab has a fog switch, and mechs go into Overdrive with the Ability button', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    localStorage.setItem('ec-lab', JSON.stringify({ factions: [1, 0], map: 1, attack: false, counts: [{ strider: 3 }, { hardhat: 3 }] }));
+  });
+  await ready(page);
+  const start = async (fog: string): Promise<void> => {
+    await page.locator('#main-menu-btn').click();
+    await page.locator('#mm-lab').click();
+    await page.locator(`[data-lab-fog="${fog}"]`).click();
+    await expect(page.locator(`[data-lab-fog="${fog}"]`)).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#lab-start').click();
+    await expect.poll(() => page.evaluate('window.__ec.mine().length')).toBe(3);
+  };
+  await start('0');
+  expect(await page.evaluate('window.__ec.fogAt(1, 1)')).toBe(2);
+  await start('1');
+  await expect.poll(() => page.evaluate('window.__ec.fogAt(1, 1)')).toBe(0);
+  const ability = page.locator('[data-cmd="ability"]');
+  await expect(ability).toBeDisabled();
+  await page.locator('[data-cmd="allOnScreen"]').dblclick();
+  await expect(ability).toHaveText('Overdrive');
+  await ability.click();
+  await expect(ability).toContainText(/Overdrive \d+ s/);
+  expect(await page.evaluate('window.__ec.mine().every((u) => (window.__ec.state(u) & 8) !== 0)')).toBe(true);
 });

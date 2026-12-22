@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
-import { EVENT_STRIDE, UNIT_STRIDE, World, defaultSetup, matchConfig } from './world';
+import { PLAYER_TEAM, EVENT_STRIDE, UNIT_STRIDE, World, defaultSetup, matchConfig } from './world';
 import { CONFIG } from './config';
-import { ECONOMY, MAP1, MAPS } from './catalog';
+import { COMBAT, ECONOMY, MAP1, MAPS } from './catalog';
 import { TICK_MS } from './protocol';
 import type { FromWorker, ToWorker } from './protocol';
 import type { Command } from './commands';
@@ -19,6 +19,8 @@ let world: World | null = null;
 let run = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let paused = false;
+/** Whether the screen still needs the fog map of a game that just started. */
+let freshFog = true;
 /** Orders waiting for the next update; the world logs each with its update number. */
 let pending: Command[] = [];
 
@@ -34,6 +36,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
         world = new World(msg.seed, msg.unitCount, msg.mode);
       }
       run++;
+      freshFog = true;
       pending = [];
       paused = false;
       if (timer !== null) clearInterval(timer);
@@ -53,6 +56,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
     }
     case 'load': {
       run++;
+      freshFog = true;
       pending = [];
       let reply: FromWorker;
       try {
@@ -84,8 +88,9 @@ function tick(): void {
   const stepMs = performance.now() - started;
 
   const units = new Int32Array(world.unitCount * UNIT_STRIDE);
-  world.writeUnits(units);
-  const events = world.events.slice(0, world.eventCount * EVENT_STRIDE);
+  // In a match the screen gets only what the player's side can see.
+  world.writeUnits(units, world.base ? PLAYER_TEAM : -1);
+  const events = world.base ? world.eventsFor(PLAYER_TEAM) : world.events.slice(0, world.eventCount * EVENT_STRIDE);
   const message: FromWorker = {
     type: 'snapshot',
     run,
@@ -99,11 +104,17 @@ function tick(): void {
   };
   const transfer: Transferable[] = [units.buffer, events.buffer];
   if (world.base) {
-    message.buildings = world.base.writeBuildings();
+    message.buildings = world.base.writeBuildings(PLAYER_TEAM);
     message.players = world.base.writePlayers();
     message.fields = world.base.writeFields();
     message.winner = world.base.winner;
     transfer.push(message.buildings.buffer, message.players.buffer, message.fields.buffer);
+    // The update just made was number tick - 1.
+    if (world.fogOn && (freshFog || (world.tick - 1) % COMBAT.fog.everyTicks === 0)) {
+      message.fog = world.writeFog(PLAYER_TEAM);
+      transfer.push(message.fog.buffer);
+      freshFog = false;
+    }
   }
   // Transfer the buffers instead of copying them.
   self.postMessage(message, transfer);

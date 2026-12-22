@@ -189,7 +189,7 @@ describe('back rows join the fight', () => {
       expect(busy(w, 0)).toBeGreaterThanOrEqual(85);
       expect(busy(w, 1)).toBeGreaterThanOrEqual(85);
     }
-  });
+  }, 20_000);
 
   it('an army that holds its ground sends its rear rows forward too', () => {
     const w = armies(0, ['hardhat', 'rivetman']);

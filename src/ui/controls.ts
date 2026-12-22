@@ -1,14 +1,17 @@
 import {
+  CMD_ABILITY,
   CMD_ATTACK,
   CMD_BUILD,
   CMD_BUILD_WALL,
   CMD_FORCE_FIRE,
+  CMD_GARRISON,
   CMD_HARVEST,
   CMD_GUARD,
   CMD_MOVE,
   CMD_RALLY,
   CMD_SCATTER,
   CMD_STOP,
+  CMD_UNLOAD,
   CMD_WAYPOINTS,
   MOVE_ATTACK,
   MOVE_FORCE,
@@ -16,7 +19,7 @@ import {
   type Command,
 } from '../sim/commands';
 import type { GestureEvent } from './gestures/recognizer';
-import { BUILDINGS } from '../sim/catalog';
+import { BUILDINGS, type AbilityName } from '../sim/catalog';
 import { PLACE_MESSAGES, PLACE_OK } from '../sim/placement';
 import { wallLine } from '../sim/base';
 
@@ -81,6 +84,25 @@ export interface ControlsHost {
   vehicle?(unit: number): boolean;
   /** The salvage field at a ground spot, or -1. */
   fieldAt?(spot: Spot): number;
+  /** What a unit's Ability button does, '' for nothing. */
+  abilityOf?(unit: number): AbilityName;
+  /** Updates until the unit's ability is ready: 0 for ready, -1 when it can't be used at all now. */
+  abilityWait?(unit: number): number;
+  /** Whether a soldier is dug in. */
+  dugIn?(unit: number): boolean;
+  /** Soldiers inside the player's building and how many fit, or null when it takes none. */
+  garrison?(building: number): { inside: number; room: number } | null;
+  /** Whether a unit can go inside such a building. */
+  soldier?(unit: number): boolean;
+}
+
+/** What the Ability button shows. */
+export interface AbilityButton {
+  label: string;
+  /** Whether a press would do something. */
+  ready: boolean;
+  /** Updates until the first unit is ready again, 0 when one is. */
+  wait: number;
 }
 
 /**
@@ -482,6 +504,16 @@ export class Controls {
           return;
         }
       }
+      const garrison = own >= 0 && have ? this.host.garrison?.(own) : null;
+      if (garrison) {
+        // Soldiers tapped onto a Pillbox go inside, as many as there is room for.
+        const soldiers = this.sel.filter((u) => this.host.soldier?.(u));
+        if (soldiers.length && garrison.inside < garrison.room) {
+          this.send({ kind: CMD_GARRISON, units: soldiers, target: own }, spot, 'guard');
+          return;
+        }
+        if (soldiers.length) this.host.say(`Full: ${garrison.inside} soldiers inside`);
+      }
       if (own >= 0) {
         this.selectBuilding(own);
         this.host.sound('select');
@@ -607,6 +639,9 @@ export class Controls {
     this.lastButton = { name, t: twice ? -1e9 : now };
 
     switch (name) {
+      case 'ability':
+        this.useAbility();
+        return;
       case 'guard':
       case 'stop':
       case 'scatter': {
@@ -673,6 +708,50 @@ export class Controls {
       default:
         return;
     }
+  }
+
+  /** What the Ability button does for the selection, or null for nothing. */
+  ability(): AbilityButton | null {
+    if (this.building >= 0) {
+      const g = this.host.garrison?.(this.building);
+      return g ? { label: 'Unload', ready: g.inside > 0, wait: 0 } : null;
+    }
+    const able = this.sel.filter((u) => this.host.abilityOf?.(u));
+    if (able.length === 0) return null;
+    const kinds = new Set(able.map((u) => this.host.abilityOf!(u)));
+    const kind = kinds.size === 1 ? [...kinds][0]! : '';
+    const label =
+      kind === 'digIn'
+        ? able.every((u) => this.host.dugIn?.(u))
+          ? 'Get up'
+          : 'Dig in'
+        : kind === 'charge'
+          ? 'Charge'
+          : kind === 'overdrive'
+            ? 'Overdrive'
+            : 'Ability';
+    const waits = able.map((u) => this.host.abilityWait?.(u) ?? 0).filter((w) => w >= 0);
+    const wait = waits.length ? Math.min(...waits) : 0;
+    return { label, ready: waits.length > 0 && wait === 0, wait };
+  }
+
+  private useAbility(): void {
+    const a = this.ability();
+    if (!a) {
+      this.host.say(this.sel.length ? 'These units have no ability' : 'Select units first');
+      return;
+    }
+    if (!a.ready) {
+      if (a.label === 'Unload') this.host.say('Nobody is inside. Select soldiers, then tap the building');
+      else if (a.label === 'Charge') this.host.say(a.wait > 0 ? 'The next charge is not ready' : 'No enemy building near enough');
+      else this.host.say(a.wait > 0 ? 'Not ready yet' : 'Too damaged for that');
+      this.host.sound('cancel');
+      return;
+    }
+    this.clearMode();
+    if (this.building >= 0) this.host.send({ kind: CMD_UNLOAD, units: [], target: this.building });
+    else this.host.send({ kind: CMD_ABILITY, units: this.sel.filter((u) => this.host.abilityOf?.(u)) });
+    this.host.sound('order');
   }
 
   private needSelection(): boolean {

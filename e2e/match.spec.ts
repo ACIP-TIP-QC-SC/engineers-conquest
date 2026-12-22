@@ -363,3 +363,35 @@ test('a repair building shows its circle while placing and when selected, and it
   await expect(page.locator('#bp-status')).toContainText('repairs vehicles near it');
   await expect.poll(async () => (await ec(page, (e) => e.placingRange()))?.[2]).toBe(9);
 });
+
+test('Hardhats dig in with Ability, go into a Pillbox with a tap, and come out again', async ({ page }) => {
+  test.setTimeout(90_000);
+  await ready(page);
+  await placeAndWait(page, 'generatorYard');
+  await placeAndWait(page, 'workerCamp');
+  await placeAndWait(page, 'pillbox', 'Defenses');
+  await page.evaluate(`(() => {
+    const e = window.__ec;
+    const camp = e.buildingList().find((b) => b[1] === 'workerCamp')[0];
+    e.command({ kind: 10, units: [], target: camp, unit: Number(e.unitType('hardhat')), count: 2 });
+  })()`);
+  await expect.poll(() => page.evaluate('window.__ec.mine().length'), { timeout: 30_000 }).toBe(2);
+  const ability = page.locator('[data-cmd="ability"]');
+  const all = page.locator('[data-cmd="allOnScreen"]');
+  await all.dblclick();
+  await expect(ability).toHaveText('Dig in');
+  await ability.click();
+  await expect(ability).toContainText('Get up');
+  expect(await page.evaluate('window.__ec.mine().every((u) => (window.__ec.state(u) & 4) !== 0)')).toBe(true);
+  // Dug in or not, a tap on the Pillbox sends them in; they leave the selection.
+  const box = await tapBuilding(page, 'pillbox');
+  await expect.poll(() => page.evaluate(`window.__ec.inside(${box})`), { timeout: 30_000 }).toBe(2);
+  await expect.poll(() => page.evaluate('window.__ec.mine().length')).toBe(0);
+  await expect(page.locator('body')).toHaveAttribute('data-selected', '0');
+  await tapBuilding(page, 'pillbox');
+  await expect(page.locator('#bp-status')).toContainText('2 of 2 soldiers inside');
+  await expect(ability).toHaveText('Unload');
+  await ability.click();
+  await expect.poll(() => page.evaluate('window.__ec.mine().length')).toBe(2);
+  await expect(page.locator('#bp-status')).toContainText('0 of 2');
+});

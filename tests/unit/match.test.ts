@@ -80,7 +80,7 @@ function spotFor(w: World, type: number): [number, number] {
 function addFake(w: World, type: number, tx: number, ty: number): void {
   const b = w.base!;
   const t = BUILDINGS[type]!;
-  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0 });
+  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, mState: 0, mProgress: 0, mHp: 0, mAim: 0 });
 }
 
 /** Places `type` near the HQ; returns the building's number. */
@@ -377,7 +377,7 @@ describe('replays', () => {
       [
         1596,
         4280,
-        426620075,
+        2570740308,
       ]
     `);
   });
@@ -401,7 +401,7 @@ describe('replays', () => {
       [
         1150,
         3780,
-        3866949682,
+        446671150,
       ]
     `);
   });
@@ -471,9 +471,12 @@ describe('repair buildings mend vehicles', () => {
     expect(ticks).toBeLessThan(25 * 15);
     const paid = before - p.cScrap;
     const quarter = UNITS[unitId(vehicle)]!.cost * 25;
-    expect(paid).toBeGreaterThan(quarter * 0.9);
-    expect(paid).toBeLessThan(quarter * 1.05);
-    expect(w.hp[far]).toBe(1);
+    // Mechanical vehicles also mend for free after 8 seconds (Field Maintenance), so they need less of it.
+    const free = FACTIONS[faction]!.fieldMaintenance === 1;
+    expect(paid).toBeGreaterThan(quarter * (free ? 0.75 : 0.9));
+    expect(paid).toBeLessThan(quarter * (free ? 0.9 : 1.05));
+    if (free) expect(w.hp[far]).toBeLessThan(full >> 1);
+    else expect(w.hp[far]).toBe(1);
     expect(w.hp[man]).toBe(1);
   });
 

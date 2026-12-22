@@ -1,4 +1,5 @@
 import type { MapDef } from '../sim/catalog';
+import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
 
 /**
  * The minimap in the bottom-left corner: the ground, buildings, units and the
@@ -30,6 +31,9 @@ export class Minimap {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly ground: HTMLCanvasElement;
+  /** The fog as one pixel per tile, painted when it changes. */
+  private readonly fog: HTMLCanvasElement;
+  private foggy = false;
   private tiles = 1;
   private size = 0;
 
@@ -37,6 +41,19 @@ export class Minimap {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
     this.ground = document.createElement('canvas');
+    this.fog = document.createElement('canvas');
+  }
+
+  /** The player's fog of war (a FOG_ value per tile), or null for none. */
+  setFog(tiles: Uint8Array | null): void {
+    this.foggy = tiles !== null;
+    if (!tiles) return;
+    this.fog.width = this.tiles;
+    this.fog.height = this.tiles;
+    const g = this.fog.getContext('2d')!;
+    const img = g.createImageData(this.tiles, this.tiles);
+    for (let c = 0; c < tiles.length; c++) img.data[4 * c + 3] = tiles[c] === FOG_CLEAR ? 0 : tiles[c] === FOG_SEEN ? 105 : 225;
+    g.putImageData(img, 0, 0);
   }
 
   /** Paints the ground once per map: snow, city blocks, forest and salvage fields. */
@@ -97,6 +114,7 @@ export class Minimap {
       ctx.fillStyle = b.colour;
       ctx.fillRect(b.tx, b.ty, b.w, b.h);
     }
+    if (this.foggy) ctx.drawImage(this.fog, 0, 0, this.tiles, this.tiles);
     const dot = Math.max(1.2, 2.4 / k);
     ctx.fillStyle = '#ff5a4a';
     for (let i = 0; i + 1 < state.theirs.length; i += 2) ctx.fillRect(state.theirs[i]! - dot / 2, state.theirs[i + 1]! - dot / 2, dot, dot);

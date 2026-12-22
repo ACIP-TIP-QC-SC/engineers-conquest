@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.8.6)
+# Engineer's Conquest: game rules as built (v0.9.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -9,7 +9,6 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 - **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. (With allies, in a later version: a player is out when their HQ falls, and the last team standing wins.)
 - The match holds 512 units, at most 250 a side, harvesters included. There is no selection limit.
 - The rules run 15 updates a second. Distances are sub-tiles, 1,024 to a tile.
-- There is no fog of war yet: both sides see the whole map (4A2 adds it).
 
 ## Economy
 
@@ -102,15 +101,30 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Strider | 600 | 500 | light | 4.0 | Ballistic 20, range 6, every 0.4 s, also aircraft at 50% |  |
 | Bulwark | 1000 | 1050 | heavy | 2.3 | Explosive 95, range 7, every 2.7 s, splash 0.5 |  |
 
+## Battle systems
+
+Values are in `data/combat.json`; sight, crushing and abilities are on each unit and building.
+
+- **Fog of war:** each side sees circles round its own units and buildings; nothing blocks sight. Sight in tiles: harvesters 7, soldiers 8, Compactor and Bulwark 9, Strider 11; most buildings 8, HQ and defenses 11, a building going up 4, the Survey Tower and Gyro Tower 22 (8 in a power shortage). It is worked out 3 times a second. Enemy units out of sight are hidden, can't be targeted and make no sound or mark. Enemy buildings stay as last seen until someone looks again; attacking one that is already gone sends the units to look. A target that slips into the fog is searched for where it was. The computer follows the same rules, except that it always knows where your HQ is, as you do of its (both start spots are fixed).
+- **Ranks:** a unit's rank comes from the price of what it destroys: Veteran at 3 times its own price (+10% damage and HP), Elite at 7 times (+20%, and 1% of HP back a second). One chevron or two.
+- **Crushing:** a Compactor on the move kills enemy soldiers under it.
+- **Abilities (Ability button):**
+  - Hardhats dig in: damage taken is divided by 1.5, they still fire but don't move. Any order to move gets them up, and so does the button once all selected are dug in. Stop and Guard leave them dug in. 2 seconds between uses.
+  - Demolition Crews go and charge the nearest known enemy building within 12 tiles (not walls).
+  - Striders and Bulwarks go into Overdrive: 30% faster and quicker to fire for 8 seconds, for 10% of full HP. 30 seconds between uses. Not when it would destroy them.
+- **Pillbox garrison:** two soldiers with guns (no Demolition Crews). Inside they can't be hit, selected or seen; they fire from its walls at their own range and earn ranks. Ability with the Pillbox selected lets them out; they also step out unhurt when it is sold or destroyed.
+- **Field Maintenance (Mechanical):** vehicles, mechs, harvesters and turrets get 2% of full HP back a second, free, up to full HP, once they have neither fired nor been hit for 8 seconds. It adds to the Repair Gantry.
+- The computer doesn't use abilities or garrisons yet (Phase 5).
+
 ## Other modes
 
-- **Battle lab:** pick each side's faction and units, up to 250 a side, on open ground or Snowline City; the enemy attacks or holds. Never saved.
+- **Battle lab:** pick each side's faction and units, up to 250 a side, on open ground or Snowline City; the enemy attacks or holds, with fog of war off or on. Never saved.
 - **Tank battle** (Phase 2) and **stress test** (Phase 1) stay in the menus.
 
 ## Saving
 
-A match saves itself every minute and when you leave the app. One save, on the iPad only. The save holds the whole rules state and its checksum, which must match after loading. `SAVE_FORMAT` is 3: saves from 0.8.0 on load.
+A match saves itself every minute and when you leave the app. One save, on the iPad only. The save holds the whole rules state and its checksum, which must match after loading. `SAVE_FORMAT` is 4: saves from 0.9.0 on load.
 
 ## Not built yet
 
-Fog of war, veterancy, crushing, garrisons, abilities, Field Maintenance (4A2); Electrical and Chemical, Maps 2 and 3 (4B); Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+Electrical and Chemical, Maps 2 and 3 (4B); Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).

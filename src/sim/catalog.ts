@@ -25,6 +25,8 @@ export type BuildingRole =
   | 'wall';
 /** 'tank' is any fighting unit; its look says how it is drawn. */
 export type UnitRole = 'tank' | 'harvester';
+/** What the Ability button does for a unit ('' for nothing). */
+export type AbilityName = '' | 'digIn' | 'charge' | 'overdrive';
 export type UnitLook = 'tank' | 'mech' | 'infantry' | 'harvester';
 
 /** Damage types and armor classes, in the order of data/combat.json. */
@@ -83,6 +85,10 @@ export interface BuildingType {
   trains: number[];
   /** Index in WEAPONS for a defense that fires, or -1. */
   weapon: number;
+  /** How far it sees, in tiles. */
+  sight: number;
+  /** How many soldiers can go inside and fire from it. */
+  garrison: number;
 }
 
 export interface UnitType {
@@ -109,6 +115,11 @@ export interface UnitType {
   turn: number;
   /** Ballistic damage taken, in percent (Exo Trooper 75). */
   ballisticTaken: number;
+  /** How far it sees, in tiles. */
+  sight: number;
+  /** 1 when it kills enemy soldiers it drives over. */
+  crush: number;
+  ability: AbilityName;
 }
 
 export interface Faction {
@@ -122,6 +133,8 @@ export interface Faction {
   repairPercent: number;
   /** 1 when defenses may go up near any of the faction's buildings (Rapid Formwork). */
   formwork: number;
+  /** 1 when vehicles, mechs and turrets mend themselves out of combat (Field Maintenance). */
+  fieldMaintenance: number;
   hq: number;
   harvester: number;
 }
@@ -193,6 +206,7 @@ interface RawFaction {
   buildRatePercent: number;
   repairPercent: number;
   formwork: number;
+  fieldMaintenance?: number;
   units: {
     id: string;
     name: string;
@@ -206,6 +220,9 @@ interface RawFaction {
     radius?: number;
     turn?: number;
     ballisticTaken?: number;
+    sight?: number;
+    crush?: number;
+    ability?: string;
     weapon?: RawWeapon;
   }[];
   buildings: {
@@ -222,6 +239,8 @@ interface RawFaction {
     /** 1 for buildings added after 0.8.5: they go at the end of the list, so older saves keep their type numbers. */
     later?: number;
     trains?: string[];
+    sight?: number;
+    garrison?: number;
     weapon?: RawWeapon;
   }[];
 }
@@ -261,6 +280,16 @@ export interface Combat {
   callCrowd: number;
   callCrowdBuilding: number;
   playerUnitCap: number;
+  /** Fog of war: how often sight is worked out, and sight in tiles for whatever doesn't give its own. */
+  fog: { everyTicks: number; unitSight: number; buildingSight: number; risingSight: number };
+  /** By rank: recruit, Veteran, Elite. */
+  veterancy: { atPercentOfCost: number[]; damagePercent: number[]; hpPercent: number[]; healPercentPerSecond: number[] };
+  /** Crushing: how near the middle of the vehicle a soldier dies (sub-tiles), and the least speed that crushes. */
+  crush: { reach: number; minSpeed: number };
+  digIn: { armorPercent: number; cooldownTicks: number };
+  overdrive: { ticks: number; cooldownTicks: number; ratePercent: number; hpCostPercent: number };
+  charge: { seekTiles: number };
+  maintenance: { delayTicks: number; percentPerSecond: number };
   opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };
 }
@@ -296,6 +325,12 @@ function armorOf(name: string | undefined, path: string): number {
   return a;
 }
 
+function abilityOf(name: string | undefined, path: string): AbilityName {
+  if (name === undefined) return '';
+  if (name !== 'digIn' && name !== 'charge' && name !== 'overdrive') throw new Error(`${path}: unknown ability ${name}`);
+  return name;
+}
+
 export const FACTIONS: Faction[] = [];
 export const BUILDINGS: BuildingType[] = [];
 export const UNITS: UnitType[] = [
@@ -316,6 +351,9 @@ export const UNITS: UnitType[] = [
     radius: 820,
     turn: 128,
     ballisticTaken: 100,
+    sight: COMBAT.fog.unitSight,
+    crush: 0,
+    ability: '',
   },
 ];
 
@@ -338,6 +376,8 @@ function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][
     max: b.max ?? 0,
     trains: [],
     weapon: addWeapon(b.weapon, `${raw.id}.${b.id}`),
+    sight: b.sight ?? COMBAT.fog.buildingSight,
+    garrison: b.garrison ?? 0,
   });
 }
 
@@ -364,6 +404,9 @@ for (const raw of RAW_FACTIONS) {
       radius: u.radius ?? 820,
       turn: u.turn ?? 128,
       ballisticTaken: u.ballisticTaken ?? 100,
+      sight: u.sight ?? COMBAT.fog.unitSight,
+      crush: u.crush ?? 0,
+      ability: abilityOf(u.ability, `${raw.id}.${u.id}`),
     });
     if (u.role === 'harvester') harvester = index;
   }
@@ -377,6 +420,7 @@ for (const raw of RAW_FACTIONS) {
     buildRatePercent: raw.buildRatePercent,
     repairPercent: raw.repairPercent,
     formwork: raw.formwork,
+    fieldMaintenance: raw.fieldMaintenance ?? 0,
     hq,
     harvester,
   });
@@ -403,6 +447,23 @@ RAW_FACTIONS.forEach((raw, f) => {
     });
   }
 });
+
+/** Ranks a unit can earn. */
+export const RANK_RECRUIT = 0;
+export const RANK_VETERAN = 1;
+export const RANK_ELITE = 2;
+export const RANK_NAMES = ['', 'Veteran', 'Elite'] as const;
+
+/** Full hit points of a unit type at a rank. */
+export function fullHp(type: number, rank: number): number {
+  return Math.trunc((UNITS[type]!.hp * COMBAT.veterancy.hpPercent[rank]!) / 100);
+}
+
+/** Whether a unit can go inside a building that takes a garrison: soldiers with a gun (not charges). */
+export function canGarrison(type: number): boolean {
+  const u = UNITS[type]!;
+  return u.look === 'infantry' && u.weapon >= 0 && !WEAPONS[u.weapon]!.buildingsOnly;
+}
 
 checkWhole(map1Raw, 'map1');
 export const MAP1 = map1Raw as unknown as MapDef;

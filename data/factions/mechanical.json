@@ -7,9 +7,11 @@
   "buildRatePercent": 100,
   "repairPercent": 100,
   "formwork": 0,
+  "fieldMaintenance": 1,
   "units": [
     {
       "id": "scrapCrawler",
+      "sight": 7,
       "name": "Scrap Crawler",
       "role": "harvester",
       "cost": 1400,
@@ -22,6 +24,7 @@
     },
     {
       "id": "rivetman",
+      "sight": 8,
       "name": "Rivetman",
       "role": "tank",
       "look": "infantry",
@@ -41,6 +44,7 @@
     },
     {
       "id": "exoTrooper",
+      "sight": 8,
       "name": "Exo Trooper",
       "role": "tank",
       "look": "infantry",
@@ -61,6 +65,8 @@
     },
     {
       "id": "strider",
+      "sight": 11,
+      "ability": "overdrive",
       "name": "Strider",
       "role": "tank",
       "look": "mech",
@@ -82,6 +88,8 @@
     },
     {
       "id": "bulwark",
+      "sight": 9,
+      "ability": "overdrive",
       "name": "Bulwark",
       "role": "tank",
       "look": "tank",
@@ -104,6 +112,7 @@
   "buildings": [
     {
       "id": "assemblyHall",
+      "sight": 11,
       "name": "Assembly Hall",
       "role": "hq",
       "size": [
@@ -189,6 +198,7 @@
     },
     {
       "id": "gyroTower",
+      "sight": 22,
       "name": "Gyro Tower",
       "role": "radar",
       "size": [
@@ -205,6 +215,7 @@
     },
     {
       "id": "rotaryCannonTurret",
+      "sight": 11,
       "name": "Rotary Cannon Turret",
       "role": "defense",
       "size": [
@@ -228,6 +239,7 @@
     },
     {
       "id": "flakTurret",
+      "sight": 11,
       "name": "Flak Turret",
       "role": "defense",
       "size": [

@@ -7,19 +7,23 @@ import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache, NONE_PARKED } from '.
 import type { FlowField, SavedRoute } from './flowfield';
 import { SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
-import { Base, type BaseSave } from './base';
+import { Base, EV_BUILDING_LOST, EV_BUILT, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
-import { ARMOR_AIR, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, MAPS, MAP1, UNITS, WEAPONS, type MapDef, type Weapon } from './catalog';
+import { ARMOR_AIR, ARMOR_INFANTRY, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, MAP1, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
+import { FOG_CLEAR, FOG_SEEN, FOG_UNSEEN, reveal } from './fog';
 import { BucketGrid } from './spatial';
 import {
+  CMD_ABILITY,
   CMD_ATTACK,
   CMD_BUILD,
   CMD_FORCE_FIRE,
+  CMD_GARRISON,
   CMD_GUARD,
   CMD_MOVE,
   CMD_REPAIR,
   CMD_SCATTER,
   CMD_STOP,
+  CMD_UNLOAD,
   CMD_WAYPOINTS,
   MOVE_ATTACK,
   MOVE_NORMAL,
@@ -27,6 +31,7 @@ import {
   ORDER_AI,
   ORDER_ATTACK,
   ORDER_ATTACK_MOVE,
+  ORDER_ENTER,
   ORDER_FORCE_FIRE,
   ORDER_FORCE_MOVE,
   ORDER_GUARD,
@@ -51,7 +56,7 @@ import type { Command, LoggedCommand } from './commands';
 export const MAP_TILES = CONFIG.map.tiles;
 
 /** Values per unit in a snapshot written by writeUnits(). */
-export const UNIT_STRIDE = 8;
+export const UNIT_STRIDE = 10;
 /** Unit snapshot fields. */
 export const U_X = 0;
 export const U_Y = 1;
@@ -63,6 +68,17 @@ export const U_HP = 5;
 export const U_ORDER = 6;
 /** What the unit was told to attack or fire at: a unit, or the unit count plus a building's number; -1 for nothing. */
 export const U_AIMS_AT = 7;
+/** Rank in the two lowest bits (0 recruit, 1 Veteran, 2 Elite), then the STATE_ bits. */
+export const U_STATE = 8;
+/** Updates until the unit's ability can be used again. */
+export const U_COOL = 9;
+export const STATE_RANK = 3;
+export const STATE_DUG = 4;
+export const STATE_OVERDRIVE = 8;
+/** Inside a building: not on the map, not selectable. */
+export const STATE_INSIDE = 16;
+/** Mending itself (Field Maintenance). */
+export const STATE_MENDING = 32;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
 export const FLAG_TEAM = 2;
@@ -78,6 +94,8 @@ export const EV_DESTROYED = 2;
 /** [EV_ATTACKED, unit, x, y, 0, 0, 0]: one of the player's units was hit (play mode). */
 export const EV_ATTACKED = 3;
 // Events 4 to 10 are the base's (base.ts).
+/** [EV_PROMOTED, unit, unit type, team, rank, 0, 0] */
+export const EV_PROMOTED = 11;
 
 /** The player's team in play mode. */
 export const PLAYER_TEAM = 0;
@@ -94,10 +112,12 @@ export interface MatchSetup {
   opponent: number;
   /** Lab only: each side's army as [unit type, count] pairs. */
   armies: [[number, number][], [number, number][]];
+  /** 1 for fog of war, 0 for none. Left out: on in a base match, off in the Battle lab. */
+  fog?: number;
 }
 
 export function defaultSetup(): MatchSetup {
-  return { kind: 'base', map: 0, opponent: 1, armies: [[], []] };
+  return { kind: 'base', map: 0, opponent: 1, armies: [[], []], fog: 1 };
 }
 
 /** Rules values for a match: the stress-test numbers with the map's ground. */
@@ -188,7 +208,7 @@ export interface WorldSave {
   setup: MatchSetup;
 }
 
-export const SAVE_FORMAT = 3;
+export const SAVE_FORMAT = 4;
 
 /** World fields that saveState handles itself, or that never change or are rebuilt each update. */
 const WORLD_SKIP = new Set([
@@ -211,6 +231,8 @@ const WORLD_SKIP = new Set([
   'setup',
   'parked',
   'parkedMap',
+  'onMap',
+  'rolling',
 ]);
 
 export class World {
@@ -247,6 +269,29 @@ export class World {
   readonly radius: Int32Array;
   /** Match mode: the enemy unit that last hit each unit, or -1 (an idle unit fires back). */
   private readonly hitBy: Int32Array;
+
+  // Battle systems (match mode).
+  /** What each unit has destroyed, in Scrap, and the rank that earned it. */
+  readonly worth: Int32Array;
+  readonly rank: Uint8Array;
+  /** 1 while dug in. */
+  readonly dug: Uint8Array;
+  /** Updates of Overdrive left, and until the ability can be used again. */
+  readonly drive: Int32Array;
+  readonly cool: Int32Array;
+  /** The update at which each unit last fired or was hit. */
+  readonly fought: Int32Array;
+  /** The building each unit is inside, or -1. */
+  readonly inside: Int32Array;
+  /** 1 for living units on the map, not inside a building. Worked out anew each update. */
+  private readonly onMap: Uint8Array;
+  /** 1 with fog of war. */
+  readonly fogOn: number = 0;
+  /** Tiles each side sees now, and has ever seen: one bit a side. Empty without fog. */
+  readonly fogNow: Uint8Array;
+  readonly fogEver: Uint8Array;
+  /** A sum over the fog maps, for the checksum. */
+  private fogSum = 0;
 
   // Player orders (play mode, team 0). See commands.ts.
   readonly order: Uint8Array;
@@ -312,6 +357,8 @@ export class World {
   private shellTeam: Uint8Array;
   private shellForce: Uint8Array;
   private shellSource: Int32Array;
+  /** Percent of its weapon's damage each shell does (the rank of who fired it). */
+  private shellBoost: Int32Array;
 
   readonly squads: Squad[] = [];
   private readonly fields: FlowFieldCache;
@@ -361,6 +408,19 @@ export class World {
     this.pushY = new Int32Array(n);
     this.radius = new Int32Array(n).fill(config.tank.radius);
     this.hitBy = new Int32Array(n).fill(-1);
+    this.worth = new Int32Array(n);
+    this.rank = new Uint8Array(n);
+    this.dug = new Uint8Array(n);
+    this.drive = new Int32Array(n);
+    this.cool = new Int32Array(n);
+    this.fought = new Int32Array(n);
+    this.inside = new Int32Array(n).fill(-1);
+    this.onMap = new Uint8Array(n);
+    this.rolling = new Int32Array(n);
+    if (mode === 'match') this.fogOn = (setup.fog ?? (setup.kind === 'base' ? 1 : 0)) ? 1 : 0;
+    const fogTiles = this.fogOn ? config.map.tiles * config.map.tiles : 0;
+    this.fogNow = new Uint8Array(fogTiles);
+    this.fogEver = new Uint8Array(fogTiles);
     // Defenses fire too in a match.
     const shellCap = n + 16 + (mode === 'match' ? 512 : 0);
     this.shellImpact = new Int32Array(shellCap);
@@ -371,6 +431,7 @@ export class World {
     this.shellTeam = new Uint8Array(shellCap);
     this.shellForce = new Uint8Array(shellCap);
     this.shellSource = new Int32Array(shellCap);
+    this.shellBoost = new Int32Array(shellCap);
     this.order = new Uint8Array(n).fill(ORDER_AI);
     this.destX = new Int32Array(n);
     this.destY = new Int32Array(n);
@@ -408,6 +469,7 @@ export class World {
         this.resetOrder(i);
       }
       this.base = new Base(this, MAPS[this.setup.map] ?? MAP1, factions, this.setup);
+      this.updateFog();
       return;
     }
     if (mode === 'play') {
@@ -456,11 +518,21 @@ export class World {
     this.buildBudget = this.updateSquads();
     if (this.base) this.base.update();
     else this.updateRespawns();
-    this.grid.rebuild(this.x, this.y, this.alive, this.count);
+    if (this.base) {
+      if (this.tick % 15 === 3) this.mend();
+      for (let i = 0; i < this.count; i++) {
+        this.onMap[i] = this.alive[i] && this.inside[i]! < 0 ? 1 : 0;
+        if (this.drive[i]! > 0) this.drive[i]!--;
+        if (this.cool[i]! > 0) this.cool[i]!--;
+      }
+      if (this.tick % COMBAT.fog.everyTicks === 0) this.updateFog();
+    }
+    this.grid.rebuild(this.x, this.y, this.base ? this.onMap : this.alive, this.count);
     if (this.mode !== 'stress' && this.tick % this.config.orders.parkedTicks === 0) this.findParked();
     if (this.base) {
       this.updateCombatMatch();
       this.updateMovement();
+      this.crushUnderfoot();
       this.updateShellsMatch();
     } else {
       this.updateCombat();
@@ -690,16 +762,16 @@ export class World {
     return armor === ARMOR_AIR ? Math.trunc((p * w.airPercent) / 100) : p;
   }
 
-  /** Whether unit j is a living enemy of `team` that weapon w can hurt. */
+  /** Whether unit j is a living enemy that `team` can see and weapon w can hurt. */
   private canHitUnit(j: number, team: number, w: Weapon): boolean {
-    return !!this.alive[j] && this.team[j] !== team && !w.buildingsOnly && World.hitPercent(w, UNITS[this.utype[j]!]!.armor) > 0;
+    return !!this.alive[j] && this.team[j] !== team && this.inside[j]! < 0 && this.sees(team, this.x[j]!, this.y[j]!) && !w.buildingsOnly && World.hitPercent(w, UNITS[this.utype[j]!]!.armor) > 0;
   }
 
   private validTarget(i: number, t: number, w: Weapon): boolean {
     if (t < 0) return false;
     if (t < this.count) return this.canHitUnit(t, this.team[i]!, w);
     // Walls are obstacles, not targets: only Force fire hits them.
-    return this.base!.targetable(t - this.count, this.team[i]!) && !this.base!.isWall(t - this.count) && World.hitPercent(w, ARMOR_STRUCTURE) > 0;
+    return this.base!.targetable(t - this.count, this.team[i]!) && this.base!.known(t - this.count, this.team[i]!) && !this.base!.isWall(t - this.count) && World.hitPercent(w, ARMOR_STRUCTURE) > 0;
   }
 
   /** The spot unit i aims at for target t: a unit's centre, or the nearest point of a building. */
@@ -751,7 +823,9 @@ export class World {
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
       const w = UNITS[this.utype[i]!]!.weapon;
-      if (w >= 0) this.combatUnit(i, WEAPONS[w]!);
+      if (w < 0) continue;
+      if (this.inside[i]! >= 0) this.combatInside(i, WEAPONS[w]!);
+      else this.combatUnit(i, WEAPONS[w]!);
     }
     this.base!.updateDefenses();
   }
@@ -795,6 +869,7 @@ export class World {
       for (let j = 0; j < this.count; j++) {
         if (!this.alive[j]) continue;
         if (this.team[j] !== team) {
+          if (!this.sees(team, this.x[j]!, this.y[j]!)) continue;
           if (F.distance(x, y, this.x[j]!, this.y[j]!) <= COMBAT.callRadius) n += COMBAT.callCrowd;
         } else if (this.target[j]! >= 0) {
           const [tx, ty] = this.targetSpot(this.target[j]!);
@@ -848,11 +923,14 @@ export class World {
       tgt = -1;
     } else if (o === ORDER_ATTACK) {
       const t = this.orderTarget[i]!;
+      tgt = -1;
       if (this.validTarget(i, t, w)) {
         tgt = t;
+      } else if (t >= 0 && t < this.count && this.alive[t] && this.team[t] !== this.team[i] && !this.sees(this.team[i]!, this.x[t]!, this.y[t]!)) {
+        // It slipped into the fog: look for it where it was last seen.
+        this.attackMove([i], this.x[t]!, this.y[t]!);
       } else {
         this.resetOrder(i);
-        tgt = -1;
       }
     } else if (o === ORDER_FORCE_FIRE) {
       tgt = -1;
@@ -863,13 +941,14 @@ export class World {
     } else {
       // Fire back: an idle unit hit by an enemy it can't reach guards its spot, which lets it chase.
       const by = this.hitBy[i]!;
-      if (o === ORDER_IDLE && tgt < 0 && by >= 0 && this.canHitUnit(by, this.team[i]!, w)) {
+      const dug = this.dug[i] === 1;
+      if (o === ORDER_IDLE && !dug && tgt < 0 && by >= 0 && this.canHitUnit(by, this.team[i]!, w)) {
         this.guardSpot(i, xi, yi);
         tgt = by;
       }
       this.hitBy[i] = -1;
       // Fire at what comes near. Guards chase enemy units further, but only around the spot they guard.
-      const guard = this.order[i] === ORDER_GUARD;
+      const guard = this.order[i] === ORDER_GUARD && !dug;
       // On an attack move, units look further than they can fire and close in, so the rows behind join the fight.
       const hunting = o === ORDER_ATTACK_MOVE;
       const radius = guard
@@ -903,7 +982,7 @@ export class World {
           // Part of the group is fighting: the rest comes too.
           tgt = this.groupsTarget(i, w);
           if (tgt >= 0) this.joinIn(this.team[i]!, tgt);
-        } else if (tgt < 0 && (this.order[i] === ORDER_IDLE || this.thenGuard[i] === GUARD_AUTO)) {
+        } else if (tgt < 0 && !dug && (this.order[i] === ORDER_IDLE || this.thenGuard[i] === GUARD_AUTO)) {
           // A unit with nothing to do joins in when a friend close by is fighting.
           const t = this.friendsTarget(i, w, cx, cy);
           if (t >= 0) {
@@ -940,8 +1019,184 @@ export class World {
         const sx = xi + ((A.cos(t) * barrel) >> 10);
         const sy = yi + ((A.sin(t) * barrel) >> 10);
         this.launch(sx, sy, ex, ey, ground ? -1 : tgt, w, this.team[i]!, ground ? 1 : 0, i);
-        this.reload[i] = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
+        this.reloadAfterShot(i, w);
       }
+    }
+  }
+
+  /** Unit i has fired weapon w: the time until its next shot. */
+  private reloadAfterShot(i: number, w: Weapon): void {
+    let ticks = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
+    if (this.drive[i]! > 0) ticks = Math.trunc((ticks * 100) / COMBAT.overdrive.ratePercent);
+    this.reload[i] = ticks;
+    this.fought[i] = this.tick;
+    // A Demolition Crew's ability is its charge, so both are ready together.
+    if (w.fuse > 0) this.cool[i] = ticks;
+  }
+
+  /** A soldier inside a building fires from it at enemy units, with the range counted from its walls. */
+  private combatInside(i: number, w: Weapon): void {
+    const id = this.inside[i]!;
+    const [cx, cy, half] = this.base!.middle(id);
+    if (this.reload[i]! > 0) this.reload[i]!--;
+    let tgt = this.target[i]!;
+    if (tgt >= this.count || !this.reachesFrom(id, tgt, w, this.team[i]!)) tgt = -1;
+    if (tgt < 0 && (i + this.tick) % COMBAT.targetScanTicks === 0) {
+      tgt = this.nearestEnemyAt(this.team[i]!, cx, cy, w.range + half, w);
+      if (!this.reachesFrom(id, tgt, w, this.team[i]!)) tgt = -1;
+    }
+    this.target[i] = tgt;
+    if (tgt < 0) return;
+    const a = A.atan2(this.y[tgt]! - cy, this.x[tgt]! - cx);
+    this.turret[i] = a;
+    if (this.reload[i]! > 0) return;
+    this.launch(cx + ((A.cos(a) * half) >> 10), cy + ((A.sin(a) * half) >> 10), this.x[tgt]!, this.y[tgt]!, tgt, w, this.team[i]!, 0, i);
+    this.reloadAfterShot(i, w);
+  }
+
+  private reachesFrom(id: number, t: number, w: Weapon, team: number): boolean {
+    if (t < 0 || !this.canHitUnit(t, team, w)) return false;
+    const [px, py] = this.base!.nearestPoint(id, this.x[t]!, this.y[t]!);
+    return F.distance(px, py, this.x[t]!, this.y[t]!) <= w.range;
+  }
+
+  // ---- battle systems: fog, ranks, mending, crushing, abilities ----------------
+
+  /** Whether `team` sees the spot (x, y) now. Always, without fog. */
+  sees(team: number, x: Fixed, y: Fixed): boolean {
+    return !this.fogOn || ((this.fogNow[this.map.cellAt(x, y)]! >> team) & 1) === 1;
+  }
+
+  /** Works out what each side sees: a circle round each of its units and buildings. */
+  private updateFog(): void {
+    if (!this.fogOn) return;
+    const size = this.map.size;
+    this.fogNow.fill(0);
+    for (let i = 0; i < this.count; i++) {
+      if (!this.alive[i] || this.inside[i]! >= 0) continue;
+      reveal(this.fogNow, size, this.x[i]! >> F.FRACTION_BITS, this.y[i]! >> F.FRACTION_BITS, UNITS[this.utype[i]!]!.sight, 1 << this.team[i]!);
+    }
+    this.base!.revealFog(this.fogNow);
+    let sum = 0;
+    for (let c = 0; c < this.fogNow.length; c++) {
+      this.fogEver[c]! |= this.fogNow[c]!;
+      sum = (Math.imul(sum, 31) + this.fogNow[c]! + 4 * this.fogEver[c]!) | 0;
+    }
+    this.fogSum = sum;
+    this.base!.remember();
+  }
+
+  /** What `team` knows of each tile, as FOG_ values for the screen. */
+  writeFog(team: number): Uint8Array {
+    const out = new Uint8Array(this.fogNow.length);
+    for (let c = 0; c < out.length; c++) {
+      out[c] = (this.fogNow[c]! >> team) & 1 ? FOG_CLEAR : (this.fogEver[c]! >> team) & 1 ? FOG_SEEN : FOG_UNSEEN;
+    }
+    return out;
+  }
+
+  /** Full hit points of unit i at its rank. */
+  maxHp(i: number): number {
+    return fullHp(this.utype[i]!, this.rank[i]!);
+  }
+
+  /** Whether Field Maintenance is mending unit i: a vehicle or mech of such a faction, out of combat for long enough. */
+  private maintained(i: number): boolean {
+    const t = UNITS[this.utype[i]!]!;
+    return (
+      t.faction >= 0 &&
+      FACTIONS[t.faction]!.fieldMaintenance === 1 &&
+      isVehicle(t.index) &&
+      this.tick - this.fought[i]! >= COMBAT.maintenance.delayTicks
+    );
+  }
+
+  /** Once a second: Elite units heal slowly, and Field Maintenance mends vehicles out of combat. */
+  private mend(): void {
+    for (let i = 0; i < this.count; i++) {
+      if (!this.alive[i]) continue;
+      const full = this.maxHp(i);
+      if (this.hp[i]! >= full) continue;
+      let percent = COMBAT.veterancy.healPercentPerSecond[this.rank[i]!]!;
+      if (this.maintained(i)) percent += COMBAT.maintenance.percentPerSecond;
+      if (percent > 0) this.hp[i] = Math.min(full, this.hp[i]! + Math.max(1, Math.trunc((full * percent) / 100)));
+    }
+  }
+
+  /** Unit `source` of side `by` destroyed something worth `value` Scrap; it may earn a rank. */
+  credit(source: number, by: number, value: number): void {
+    if (source < 0 || !this.alive[source] || this.team[source] !== by) return;
+    this.worth[source]! += value;
+    const cost = UNITS[this.utype[source]!]!.cost;
+    while (this.rank[source]! < RANK_ELITE && this.worth[source]! * 100 >= cost * COMBAT.veterancy.atPercentOfCost[this.rank[source]! + 1]!) {
+      const before = this.maxHp(source);
+      this.rank[source]!++;
+      this.hp[source]! += this.maxHp(source) - before;
+      this.emit(EV_PROMOTED, source, this.utype[source]!, by, this.rank[source]!, 0, 0);
+    }
+  }
+
+  /** Whether vehicle i, on the move, drives over soldier j instead of pushing it aside. */
+  private crushes(i: number, j: number): boolean {
+    return (
+      UNITS[this.utype[i]!]!.crush === 1 &&
+      !this.standing[i] &&
+      this.team[i] !== this.team[j] &&
+      UNITS[this.utype[j]!]!.armor === ARMOR_INFANTRY
+    );
+  }
+
+  /** Vehicles that crush kill the enemy soldiers they drove over in this update. */
+  private crushUnderfoot(): void {
+    const { start, items, side } = this.grid;
+    const r2 = COMBAT.crush.reach * COMBAT.crush.reach;
+    for (let i = 0; i < this.count; i++) {
+      if (!this.onMap[i] || !this.alive[i] || UNITS[this.utype[i]!]!.crush !== 1 || this.rolling[i]! < COMBAT.crush.minSpeed) continue;
+      const bx = this.grid.bucketCoord(this.x[i]!);
+      const by = this.grid.bucketCoord(this.y[i]!);
+      const hit: number[] = [];
+      for (let gy = Math.max(0, by - 1); gy <= Math.min(side - 1, by + 1); gy++) {
+        for (let gx = Math.max(0, bx - 1); gx <= Math.min(side - 1, bx + 1); gx++) {
+          const b = gy * side + gx;
+          for (let k = start[b]!; k < start[b + 1]!; k++) {
+            const j = items[k]!;
+            if (!this.alive[j] || !this.crushes(i, j)) continue;
+            const dx = this.x[j]! - this.x[i]!;
+            const dy = this.y[j]! - this.y[i]!;
+            if (dx * dx + dy * dy <= r2) hit.push(j);
+          }
+        }
+      }
+      hit.sort((a, b) => a - b);
+      for (const j of hit) this.kill(j, this.team[i]!, i);
+    }
+  }
+
+  /** The units use their ability (CMD_ABILITY); each kind does its own. */
+  private useAbility(units: readonly number[]): void {
+    const of = (name: string): number[] => units.filter((u) => UNITS[this.utype[u]!]!.ability === name);
+    const soldiers = of('digIn');
+    // Some still standing: those dig in. All dug in: they get up.
+    const down = soldiers.some((u) => !this.dug[u]) ? 1 : 0;
+    for (const u of soldiers) {
+      if (this.dug[u] === down || this.cool[u]! > 0) continue;
+      this.resetOrder(u);
+      this.dug[u] = down;
+      this.cool[u] = COMBAT.digIn.cooldownTicks;
+    }
+    for (const u of of('charge')) {
+      const id = this.base!.nearestKnownEnemy(this.team[u]!, this.x[u]!, this.y[u]!, COMBAT.charge.seekTiles * F.ONE);
+      if (id < 0) continue;
+      this.resetOrder(u);
+      this.order[u] = ORDER_ATTACK;
+      this.orderTarget[u] = this.count + id;
+    }
+    for (const u of of('overdrive')) {
+      const cost = Math.trunc((this.maxHp(u) * COMBAT.overdrive.hpCostPercent) / 100);
+      if (this.cool[u]! > 0 || this.hp[u]! <= cost) continue;
+      this.hp[u]! -= cost;
+      this.drive[u] = COMBAT.overdrive.ticks;
+      this.cool[u] = COMBAT.overdrive.cooldownTicks;
     }
   }
 
@@ -1023,6 +1278,7 @@ export class World {
     this.shellTeam[s] = team;
     this.shellForce[s] = force;
     this.shellSource[s] = source;
+    this.shellBoost[s] = source >= 0 ? COMBAT.veterancy.damagePercent[this.rank[source]!]! : 100;
     this.emit(EV_FIRED, source, sx, sy, ex, ey, flight);
   }
 
@@ -1039,29 +1295,30 @@ export class World {
       const tgt = this.shellTarget[s]!;
       const x = this.shellX[s]!;
       const y = this.shellY[s]!;
+      const boost = this.shellBoost[s]!;
       if (this.shellForce[s]) {
         // Force fire hits everything at the spot, friend or foe.
         const r = Math.max(w.splash, COMBAT.hitRadius);
         for (let j = 0; j < this.count; j++) {
-          if (!this.alive[j]) continue;
+          if (!this.alive[j] || this.inside[j]! >= 0) continue;
           const dx = this.x[j]! - x;
           const dy = this.y[j]! - y;
-          if (dx * dx + dy * dy <= r * r) this.hurtUnit(j, w, 100, team);
+          if (dx * dx + dy * dy <= r * r) this.hurtUnit(j, w, boost, team, this.shellSource[s]!);
         }
-        this.base!.hitAt(x, y, w, team);
+        this.base!.hitAt(x, y, w, team, boost, this.shellSource[s]!);
       } else {
         let direct = -1;
         if (tgt >= this.count) {
-          this.base!.hurtBuilding(tgt - this.count, w, 100, team);
+          this.base!.hurtBuilding(tgt - this.count, w, boost, team, this.shellSource[s]!);
         } else if (tgt >= 0 && this.alive[tgt]) {
           const dx = this.x[tgt]! - x;
           const dy = this.y[tgt]! - y;
           if (dx * dx + dy * dy <= hit2) {
             direct = tgt;
-            this.hurtUnit(tgt, w, 100, team, this.shellSource[s]!);
+            this.hurtUnit(tgt, w, boost, team, this.shellSource[s]!);
           }
         }
-        if (w.splash > 0) this.splash(x, y, w, team, direct, this.shellSource[s]!);
+        if (w.splash > 0) this.splash(x, y, w, team, direct, this.shellSource[s]!, boost);
       }
       // Remove by moving the last shell into this slot.
       const last = --this.shellCount;
@@ -1073,11 +1330,12 @@ export class World {
       this.shellTeam[s] = this.shellTeam[last]!;
       this.shellForce[s] = this.shellForce[last]!;
       this.shellSource[s] = this.shellSource[last]!;
+      this.shellBoost[s] = this.shellBoost[last]!;
     }
   }
 
   /** Enemies of `team` near a hit (except the one hit directly) take part of the damage. */
-  private splash(x: Fixed, y: Fixed, w: Weapon, team: number, skip: number, source: number): void {
+  private splash(x: Fixed, y: Fixed, w: Weapon, team: number, skip: number, source: number, boost: number): void {
     const r2 = w.splash * w.splash;
     const reach = Math.ceil(w.splash / (this.grid.bucketTiles * F.ONE));
     const { start, items, side } = this.grid;
@@ -1098,7 +1356,7 @@ export class World {
       }
     }
     hit.sort((a, b) => a - b);
-    for (const j of hit) this.hurtUnit(j, w, COMBAT.splashPercent, team, source);
+    for (const j of hit) this.hurtUnit(j, w, Math.trunc((COMBAT.splashPercent * boost) / 100), team, source);
   }
 
   /** Unit j takes `percent` of weapon w's damage, as its armor allows; `by` is the side that fired. */
@@ -1110,17 +1368,25 @@ export class World {
     if (p <= 0) return;
     let dmg = Math.trunc((w.damage * p * percent) / 10000);
     if (w.type === DMG_BALLISTIC) dmg = Math.trunc((dmg * type.ballisticTaken) / 100);
+    if (this.dug[j]) dmg = Math.trunc((dmg * 100) / COMBAT.digIn.armorPercent);
     if (dmg < 1) dmg = 1;
+    this.fought[j] = this.tick;
     this.hp[j]! -= dmg;
     if (this.hp[j]! <= 0) {
-      this.hp[j] = 0;
-      this.alive[j] = 0;
-      this.target[j] = -1;
-      this.emit(EV_DESTROYED, j, this.x[j]!, this.y[j]!, this.utype[j]!, this.team[j]!, 0);
-      this.base!.unitLost(j, by);
+      this.kill(j, by, source);
     } else if (this.team[j] === PLAYER_TEAM) {
       this.emit(EV_ATTACKED, j, this.x[j]!, this.y[j]!, 0, 0, 0);
     }
+  }
+
+  /** Unit j is destroyed by side `by`, by its unit `source` (or -1). */
+  private kill(j: number, by: number, source: number): void {
+    this.hp[j] = 0;
+    this.alive[j] = 0;
+    this.target[j] = -1;
+    this.emit(EV_DESTROYED, j, this.x[j]!, this.y[j]!, this.utype[j]!, this.team[j]!, 0);
+    this.base!.unitLost(j, by);
+    if (this.team[j] !== by) this.credit(source, by, UNITS[this.utype[j]!]!.cost);
   }
 
   /** Sends units on an attack move to a spot (the computer's side). Not a player command, so not logged. */
@@ -1172,7 +1438,8 @@ export class World {
 
     // 2. Drive along the squad's flow field.
     for (let i = 0; i < this.count; i++) {
-      if (!this.alive[i]) continue;
+      this.rolling[i] = 0;
+      if (!this.alive[i] || this.inside[i]! >= 0) continue;
       let x = this.x[i]!;
       let y = this.y[i]!;
       let speed = 0;
@@ -1203,6 +1470,7 @@ export class World {
           speed = off > 512 || off < -512 ? tank.speed >> 2 : tank.speed;
         }
       }
+      this.rolling[i] = speed;
       const h = this.hull[i]!;
       x += ((A.cos(h) * speed) >> 10) + this.pushX[i]!;
       y += ((A.sin(h) * speed) >> 10) + this.pushY[i]!;
@@ -1220,7 +1488,7 @@ export class World {
     for (let i = 0; i < this.count; i++) {
       this.pushX[i] = 0;
       this.pushY[i] = 0;
-      if (!this.alive[i]) continue;
+      if (!this.alive[i] || this.inside[i]! >= 0 || this.dug[i]) continue;
       const xi = this.x[i]!;
       const yi = this.y[i]!;
       const ri = rad[i]!;
@@ -1239,6 +1507,8 @@ export class World {
             const d2 = dx * dx + dy * dy;
             const minSep = ri + rad[j]!;
             if (d2 >= minSep * minSep) continue;
+            // A vehicle that crushes doesn't push soldiers out of its way, and they don't slow it.
+            if (this.base && (this.crushes(i, j) || this.crushes(j, i))) continue;
             const d = F.isqrt(d2);
             const push = (minSep - d) >> 1;
             if (d === 0) {
@@ -1258,6 +1528,8 @@ export class World {
     }
   }
 
+  /** How fast each unit drove in this update (sub-tiles), for crushing. */
+  private readonly rolling: Int32Array;
   private outX = 0;
   private outY = 0;
 
@@ -1325,10 +1597,12 @@ export class World {
     for (const u of cmd.units ?? []) {
       if (!Number.isInteger(u) || u < 0 || u >= this.count) continue;
       if (this.squadOf[u]! >= 0 || !this.alive[u] || units.includes(u)) continue;
-      if (this.base && this.team[u] !== PLAYER_TEAM) continue;
+      if (this.base && (this.team[u] !== PLAYER_TEAM || this.inside[u]! >= 0)) continue;
       units.push(u);
     }
-    if (cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) {
+    // Dug-in soldiers get up for any order that could move them.
+    if (cmd.kind !== CMD_STOP && cmd.kind !== CMD_GUARD && cmd.kind !== CMD_ABILITY && cmd.kind !== CMD_GARRISON) for (const u of units) this.dug[u] = 0;
+    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || cmd.kind === CMD_GARRISON || cmd.kind === CMD_UNLOAD) {
       units.sort((a, b) => a - b);
       this.base?.command(cmd, units);
       return;
@@ -1337,6 +1611,9 @@ export class World {
     units.sort((a, b) => a - b);
 
     switch (cmd.kind) {
+      case CMD_ABILITY:
+        if (this.base) this.useAbility(units);
+        break;
       case CMD_STOP:
         for (const u of units) this.resetOrder(u);
         break;
@@ -1384,7 +1661,13 @@ export class World {
         if (this.base && cmd.building !== undefined) {
           // Attack a building: armed units only.
           const id = cmd.building;
-          if (!Number.isInteger(id) || !this.base.targetable(id, this.team[units[0]!]!) || this.base.isWall(id)) return;
+          if (!Number.isInteger(id) || !this.base.buildings[id] || !this.base.known(id, PLAYER_TEAM) || this.base.isWall(id)) return;
+          if (!this.base.targetable(id, PLAYER_TEAM)) {
+            // Destroyed without the player seeing it: go and look.
+            const [x, y] = this.base.middle(id);
+            if (this.base.remembered(id)) this.attackMove(units, x, y);
+            return;
+          }
           for (const u of units) {
             if (UNITS[this.utype[u]!]!.weapon < 0) continue;
             this.resetOrder(u);
@@ -1395,6 +1678,7 @@ export class World {
         }
         const t = cmd.target ?? -1;
         if (!Number.isInteger(t) || t < 0 || t >= this.count || !this.alive[t]) return;
+        if (this.base && this.team[t] !== PLAYER_TEAM && !this.sees(PLAYER_TEAM, this.x[t]!, this.y[t]!)) return;
         for (const u of units) {
           if (u === t) continue;
           this.resetOrder(u);
@@ -1454,6 +1738,13 @@ export class World {
       this.hp[i] = UNITS[type]!.hp;
       this.radius[i] = UNITS[type]!.radius;
       this.hitBy[i] = -1;
+      this.worth[i] = 0;
+      this.rank[i] = 0;
+      this.dug[i] = 0;
+      this.drive[i] = 0;
+      this.cool[i] = 0;
+      this.fought[i] = this.tick;
+      this.inside[i] = -1;
       this.alive[i] = 1;
       this.team[i] = team;
       this.squadOf[i] = -1;
@@ -1550,7 +1841,7 @@ export class World {
    */
   mapChanged(): void {
     this.fields.reset();
-    for (let i = 0; i < this.count; i++) if (this.alive[i]) this.stepOut(i);
+    for (let i = 0; i < this.count; i++) if (this.alive[i] && this.inside[i]! < 0) this.stepOut(i);
     for (let g = 0, n = this.moveGroups.length; g < n; g++) this.replan(g);
   }
 
@@ -1605,14 +1896,14 @@ export class World {
     return [F.fromInt(cx) + F.HALF, F.fromInt((c - cx) / this.map.size) + F.HALF];
   }
 
-  /** The unit or building at a spot, as a target number, or -1. */
+  /** The unit or building the player knows of at a spot, as a target number, or -1. */
   private whatStandsAt(x: Fixed, y: Fixed): number {
     const id = this.map.building[this.map.cellAt(x, y)]!;
-    if (id >= 0) return this.count + id;
+    if (id >= 0 && this.base!.known(id, PLAYER_TEAM)) return this.count + id;
     let best = -1;
     let bestD = COMBAT.hitRadius + 1;
     for (let j = 0; j < this.count; j++) {
-      if (!this.alive[j]) continue;
+      if (!this.alive[j] || this.inside[j]! >= 0 || !(this.team[j] === PLAYER_TEAM || this.sees(PLAYER_TEAM, this.x[j]!, this.y[j]!))) continue;
       const d = F.distance(x, y, this.x[j]!, this.y[j]!);
       if (d < bestD) {
         best = j;
@@ -1626,7 +1917,7 @@ export class World {
   private findParked(): void {
     const seen = new Set<number>();
     for (let i = 0; i < this.count; i++) {
-      if (!this.alive[i] || !this.standing[i]) continue;
+      if (!this.alive[i] || !this.standing[i] || this.inside[i]! >= 0) continue;
       const half = this.radius[i]! >> 1;
       const c0 = this.map.cellAt(this.x[i]! - half, this.y[i]! - half);
       const c1 = this.map.cellAt(this.x[i]! + half, this.y[i]! + half);
@@ -1651,7 +1942,8 @@ export class World {
   /** Sub-tiles per update for unit i. */
   private speedOf(i: number): number {
     const t = this.utype[i]!;
-    return t === 0 ? this.config.tank.speed : UNITS[t]!.speed;
+    if (t === 0) return this.config.tank.speed;
+    return this.drive[i]! > 0 ? Math.trunc((UNITS[t]!.speed * COMBAT.overdrive.ratePercent) / 100) : UNITS[t]!.speed;
   }
 
   resetOrder(i: number): void {
@@ -1816,6 +2108,8 @@ export class World {
         }
       }
       let speed = orders.groupSpeed;
+      // A group all in Overdrive moves faster together.
+      if (grp.members.every((u) => this.drive[u]! > 0)) speed = Math.trunc((speed * COMBAT.overdrive.ratePercent) / 100);
       if (behind * 4 > grp.members.length) speed = 0;
       else if (behind * 8 > grp.members.length) speed >>= 1;
       // Never wait forever for a unit that is stuck: after a while, go on slowly.
@@ -2138,7 +2432,10 @@ export class World {
     const x = this.x[i]!;
     const y = this.y[i]!;
     const near = (this.rangeOf(i) * 7) >> 3; // close enough to fire with a margin
+    if (this.dug[i]) return 0;
     switch (o) {
+      case ORDER_ENTER:
+        return this.base ? this.base.steerEnter(i) : 0;
       case ORDER_MOVE:
       case ORDER_ATTACK_MOVE:
       case ORDER_FORCE_MOVE: {
@@ -2398,10 +2695,15 @@ export class World {
     this.eventCount++;
   }
 
-  /** Writes every unit's state, UNIT_STRIDE whole numbers each. */
-  writeUnits(out: Int32Array): void {
+  /** Writes every unit's state, UNIT_STRIDE whole numbers each. For side `viewer`, enemies it can't see are left out. */
+  writeUnits(out: Int32Array, viewer = -1): void {
     for (let i = 0; i < this.count; i++) {
       const o = i * UNIT_STRIDE;
+      if (viewer >= 0 && this.alive[i] && this.team[i] !== viewer && (this.inside[i]! >= 0 || !this.sees(viewer, this.x[i]!, this.y[i]!))) {
+        out.fill(0, o, o + UNIT_STRIDE);
+        out[o + U_AIMS_AT] = -1;
+        continue;
+      }
       out[o + U_X] = this.x[i]!;
       out[o + U_Y] = this.y[i]!;
       out[o + U_HULL] = this.hull[i]!;
@@ -2412,7 +2714,49 @@ export class World {
       out[o + U_ORDER] = this.order[i]!;
       const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE;
       out[o + U_AIMS_AT] = this.alive[i] && attacks ? this.orderTarget[i]! : -1;
+      out[o + U_STATE] =
+        this.rank[i]! |
+        (this.dug[i] ? STATE_DUG : 0) |
+        (this.drive[i]! > 0 ? STATE_OVERDRIVE : 0) |
+        (this.inside[i]! >= 0 ? STATE_INSIDE : 0) |
+        (this.base && this.alive[i] && this.hp[i]! < this.maxHp(i) && this.maintained(i) ? STATE_MENDING : 0);
+      out[o + U_COOL] = this.cool[i]!;
     }
+  }
+
+  /** The last update's events that side `viewer` may know of: its own, and what it sees. */
+  eventsFor(viewer: number): Int32Array {
+    const all = this.events;
+    const end = this.eventCount * EVENT_STRIDE;
+    if (!this.fogOn) return all.slice(0, end);
+    const out: number[] = [];
+    for (let e = 0; e < end; e += EVENT_STRIDE) {
+      const a = all[e + 1]!;
+      let ok = true;
+      switch (all[e]) {
+        case EV_FIRED: {
+          const own = a >= 0 ? this.team[a] === viewer : this.base!.buildings[-1 - a]!.owner === viewer;
+          ok = own || this.sees(viewer, all[e + 2]!, all[e + 3]!) || this.sees(viewer, all[e + 4]!, all[e + 5]!);
+          break;
+        }
+        case EV_DESTROYED:
+          ok = all[e + 5] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
+          break;
+        case EV_BUILDING_LOST:
+          ok = all[e + 3] === viewer || this.base!.inSight(a, viewer);
+          break;
+        case EV_BUILT:
+        case EV_UNIT_READY:
+        case EV_SOLD:
+        case EV_PROMOTED:
+          ok = all[e + 3] === viewer;
+          break;
+        default:
+          break;
+      }
+      if (ok) for (let k = 0; k < EVENT_STRIDE; k++) out.push(all[e + k]!);
+    }
+    return Int32Array.from(out);
   }
 
   get shellsInFlight(): number {
@@ -2511,13 +2855,22 @@ export class World {
         mix(this.utype[i]!);
         mix(this.radius[i]!);
         mix(this.hitBy[i]!);
+        mix(this.worth[i]!);
+        mix(this.rank[i]!);
+        mix(this.dug[i]!);
+        mix(this.drive[i]!);
+        mix(this.cool[i]!);
+        mix(this.fought[i]!);
+        mix(this.inside[i]!);
       }
       for (let s = 0; s < this.shellCount; s++) {
         mix(this.shellWeapon[s]!);
         mix(this.shellTeam[s]!);
         mix(this.shellForce[s]!);
         mix(this.shellSource[s]!);
+        mix(this.shellBoost[s]!);
       }
+      mix(this.fogSum);
       this.base.mixInto(mix);
     }
     return h >>> 0;

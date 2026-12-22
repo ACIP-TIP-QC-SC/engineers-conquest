@@ -1,11 +1,12 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS, WEAPONS } from './sim/catalog';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp } from './sim/catalog';
 import { CMD_DEQUEUE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import {
   BS_HP,
+  BS_INSIDE,
   BS_OWNER,
   BS_PROGRESS,
   BS_WORKING,
@@ -58,7 +59,13 @@ import {
   FLAG_ALIVE,
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
+  STATE_DUG,
+  STATE_INSIDE,
+  STATE_RANK,
+  U_COOL,
   U_FLAGS,
+  U_HP,
+  U_STATE,
   U_AIMS_AT,
   U_ORDER,
   U_X,
@@ -74,6 +81,7 @@ import { enableOffline } from './ui/offline';
 import { PerfMonitor } from './ui/perf';
 import { StressRun, clock, formatReport, judge } from './ui/stress-run';
 import type { RunRecord } from './ui/stress-run';
+import { FOG_CLEAR } from './sim/fog';
 import { TICK_MS } from './sim/protocol';
 import type { FromWorker, ToWorker, VerifyRequest, VerifyResult } from './sim/protocol';
 
@@ -225,6 +233,11 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   unitCount = msg.unitCount;
   lastSnapshotAt = now;
   scene.addEvents(msg.events, now);
+  if (msg.fog) {
+    fogBuf = msg.fog;
+    scene.setFog(fogBuf);
+    minimap.setFog(fogBuf);
+  }
   if (msg.buildings && msg.players && msg.fields) {
     buildingBuf = msg.buildings;
     playerBuf = msg.players;
@@ -241,6 +254,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   }
   // Every rules update, so a tank that dies (and later comes back) is never missed.
   controls.prune();
+  refreshAbility();
   for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) {
     if (msg.events[e] === EV_ATTACKED) controls.attacked({ x: msg.events[e + 2]!, y: msg.events[e + 3]! }, now);
   }
@@ -260,6 +274,8 @@ let paused = false;
 let buildingBuf: Int32Array = new Int32Array(0);
 let playerBuf: Int32Array = new Int32Array(0);
 let fieldBuf: Int32Array = new Int32Array(0);
+/** The player's fog of war in the latest snapshot that had it: a FOG_ value per tile. Empty without fog. */
+let fogBuf: Uint8Array = new Uint8Array(0);
 /** The buildings in the latest snapshot, as placement reads them. */
 const placed: PlacedBuilding[] = [];
 const mapRock = new Uint8Array(MAP1.tiles * MAP1.tiles);
@@ -358,6 +374,9 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   buildingBuf = new Int32Array(0);
   playerBuf = new Int32Array(0);
   fieldBuf = new Int32Array(0);
+  fogBuf = new Uint8Array(0);
+  scene.setFog(null);
+  minimap.setFog(null);
   placed.length = 0;
   scene.setMap(mode !== 'match' ? 'test' : setup.map === MAP_OPEN ? 'open' : 'match');
   scene.setFactions(mode === 'match' ? matchFactions : null);
@@ -515,6 +534,11 @@ function typeOf(u: number): number {
   return (next[u * UNIT_STRIDE + U_FLAGS] ?? 0) >> FLAG_TYPE_SHIFT;
 }
 
+/** The STATE_ bits of unit u in the latest snapshot. */
+function stateOf(u: number): number {
+  return next[u * UNIT_STRIDE + U_STATE] ?? 0;
+}
+
 function mineWhere(test: (x: number, y: number) => boolean): number[] {
   const out: number[] = [];
   for (let u = 0; u < scene.unitCount; u++) {
@@ -571,7 +595,8 @@ const host: ControlsHost = {
   },
   isMine,
   // From the latest rules update rather than the drawing, which can skip frames.
-  isAlive: (u) => ((next[u * UNIT_STRIDE + U_FLAGS] ?? 0) & FLAG_ALIVE) !== 0,
+  // Soldiers inside a building can't be given orders, so they leave the selection too.
+  isAlive: (u) => ((next[u * UNIT_STRIDE + U_FLAGS] ?? 0) & FLAG_ALIVE) !== 0 && !(stateOf(u) & STATE_INSIDE),
   typeOf,
   mineInRect: (x0, y0, x1, y1) =>
     mineWhere((x, y) => x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && y >= Math.min(y0, y1) && y <= Math.max(y0, y1)),
@@ -603,6 +628,21 @@ const host: ControlsHost = {
   trains,
   repairs: (id) => placed[id]?.state === B_DONE && BUILDINGS[placed[id]!.type]!.role === 'repair',
   vehicle: (u) => isVehicle(typeOf(u)),
+  abilityOf: (u) => (mode === 'match' ? (UNITS[typeOf(u)]?.ability ?? '') : ''),
+  abilityWait(u) {
+    const t = UNITS[typeOf(u)]!;
+    const hp = next[u * UNIT_STRIDE + U_HP] ?? 0;
+    if (t.ability === 'overdrive' && hp <= Math.trunc((fullHp(t.index, stateOf(u) & STATE_RANK) * COMBAT.overdrive.hpCostPercent) / 100)) return -1;
+    if (t.ability === 'charge' && !enemyBuildingNear(u)) return -1;
+    return next[u * UNIT_STRIDE + U_COOL] ?? 0;
+  },
+  dugIn: (u) => (stateOf(u) & STATE_DUG) !== 0,
+  garrison(id) {
+    const b = placed[id];
+    const room = b && b.owner === 0 && b.state === B_DONE ? BUILDINGS[b.type]!.garrison : 0;
+    return room > 0 ? { inside: bval(id, BS_INSIDE), room } : null;
+  },
+  soldier: (u) => canGarrison(typeOf(u)),
   fieldAt(spot) {
     for (let f = 0; f < MAP1.fields.length; f++) {
       const d = MAP1.fields[f]!;
@@ -611,6 +651,19 @@ const host: ControlsHost = {
     return -1;
   },
 };
+
+/** Whether an enemy building the player knows of (not a wall) is near enough for unit u's charge. */
+function enemyBuildingNear(u: number): boolean {
+  const x = (next[u * UNIT_STRIDE + U_X] ?? 0) / SUB;
+  const y = (next[u * UNIT_STRIDE + U_Y] ?? 0) / SUB;
+  return placed.some((b) => {
+    const t = BUILDINGS[b.type]!;
+    if (b.owner === 0 || b.state === B_GONE || t.role === 'wall') return false;
+    const dx = Math.max(b.tx - x, 0, x - b.tx - t.w);
+    const dy = Math.max(b.ty - y, 0, y - b.ty - t.h);
+    return Math.hypot(dx, dy) <= COMBAT.charge.seekTiles;
+  });
+}
 
 const controls = new Controls(host);
 const recognizer = new GestureRecognizer();
@@ -1001,7 +1054,7 @@ function airOnly(weapon: number): boolean {
 
 /** A short note on a building's card and panel, when what it does isn't obvious. */
 function purpose(t: (typeof BUILDINGS)[number]): string {
-  return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : '';
+  return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
 }
 
 function refreshCards(): void {
@@ -1146,7 +1199,7 @@ function refreshBuildingPanel(): void {
   $('#bp-name').textContent = t.name;
   $('#bp-status').textContent =
     b.state === B_DONE
-      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${purpose(t)}`
+      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${t.garrison ? ` · ${bval(id, BS_INSIDE)} of ${t.garrison} soldiers inside` : purpose(t)}`
       : `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%${bval(id, BS_WORKING) & 4 ? '' : ' · waiting for Scrap'}`;
   $('#bpanel .hp i').style.width = `${Math.max(0, Math.min(100, (hp / t.hp) * 100))}%`;
   const training = b.state === B_DONE && t.trains.length > 0;
@@ -1449,6 +1502,23 @@ $('#place-ok').addEventListener('click', () => {
 });
 $('#place-cancel').addEventListener('click', () => controls.cancelPlacement());
 
+const abilityBtn = commandButtons.find((b) => b.dataset.cmd === 'ability')!;
+
+/** The Ability button: what it does for the selection, and how long until it can again. */
+function refreshAbility(): void {
+  const a = controls.ability();
+  const kind = a && controls.selection.length ? controls.selection.map((u) => host.abilityOf!(u)).find((k) => k) : undefined;
+  const full = kind === 'overdrive' ? COMBAT.overdrive.cooldownTicks : kind === 'charge' ? CHARGE_TICKS : COMBAT.digIn.cooldownTicks;
+  const text = !a ? 'Ability' : a.wait > 0 ? `${a.label} ${Math.ceil(a.wait / 15)} s` : a.label;
+  if (abilityBtn.textContent !== text) abilityBtn.textContent = text;
+  const off = !a;
+  if (abilityBtn.disabled !== off) abilityBtn.disabled = off;
+  abilityBtn.classList.toggle('waiting', !!a && !a.ready);
+  abilityBtn.style.setProperty('--wait', a && a.wait > 0 ? `${Math.min(100, Math.round((a.wait * 100) / full))}%` : '0%');
+}
+/** The time between a Demolition Crew's charges. */
+const CHARGE_TICKS = Math.max(...UNITS.filter((u) => u.ability === 'charge').map((u) => WEAPONS[u.weapon]!.reload));
+
 function refreshViewLabel(): void {
   viewLabel.textContent = scene.rig.viewSize;
 }
@@ -1460,6 +1530,7 @@ function refreshPlayUi(): void {
     b.classList.toggle('lit', m === name);
     b.setAttribute('aria-pressed', String(m === name));
   }
+  refreshAbility();
   const q = controls.queue;
   scene.setQueue(q.map((p) => ({ x: p.x / SUB, z: p.y / SUB })));
   const n = controls.selection.length;
@@ -1650,10 +1721,11 @@ interface LabChoice {
   factions: [number, number];
   map: number;
   attack: boolean;
+  fog: boolean;
   /** Counts by unit catalog id, each side. */
   counts: [Record<string, number>, Record<string, number>];
 }
-const lab: LabChoice = { factions: [0, 1], map: MAP_OPEN, attack: true, counts: [{}, {}] };
+const lab: LabChoice = { factions: [0, 1], map: MAP_OPEN, attack: true, fog: false, counts: [{}, {}] };
 try {
   Object.assign(lab, JSON.parse(storage()?.getItem(LAB_KEY) ?? '{}') as Partial<LabChoice>);
 } catch {
@@ -1686,6 +1758,9 @@ function refreshLab(): void {
   }
   for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-attack]')) {
     b.setAttribute('aria-pressed', String((b.dataset.labAttack === '1') === lab.attack));
+  }
+  for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-fog]')) {
+    b.setAttribute('aria-pressed', String((b.dataset.labFog === '1') === lab.fog));
   }
   for (let side = 0; side < 2; side++) {
     const list = $(`#lab-army-${side}`);
@@ -1735,6 +1810,8 @@ labEl.addEventListener('click', (e) => {
     lab.map = Number(b.dataset.labMap) === MAP_MAP1 ? MAP_MAP1 : MAP_OPEN;
   } else if (b.dataset.labAttack) {
     lab.attack = b.dataset.labAttack === '1';
+  } else if (b.dataset.labFog) {
+    lab.fog = b.dataset.labFog === '1';
   } else {
     return;
   }
@@ -1755,7 +1832,7 @@ $('#lab-start').addEventListener('click', () => {
   }
   if (run.running) run.end('stopped');
   $('#mm-resume').hidden = false;
-  startWorld('match', undefined, { kind: 'lab', map: lab.map, opponent: lab.attack ? 1 : 0, armies }, [lab.factions[0], lab.factions[1]]);
+  startWorld('match', undefined, { kind: 'lab', map: lab.map, opponent: lab.attack ? 1 : 0, armies, fog: lab.fog ? 1 : 0 }, [lab.factions[0], lab.factions[1]]);
   closeOverlays();
 });
 
@@ -1843,6 +1920,11 @@ hudEl.hidden = !settings.hud;
   /** The range circle while placing a defense: centre x, y and radius in tiles, or null. */
   /** Also the circle of a selected repair building. */
   placingRange: () => scene.placingRange,
+  /** The fog on a tile as the player sees it (0 never seen, 1 seen before, 2 in sight); always 2 without fog. */
+  fogAt: (tx: number, ty: number) => (fogBuf.length ? fogBuf[ty * MAP1.tiles + tx]! : FOG_CLEAR),
+  /** A unit's STATE_ bits (rank, dug in, Overdrive, inside, mending). */
+  state: (u: number) => stateOf(u),
+  inside: (id: number) => bval(id, BS_INSIDE),
   isLab: () => isLab(),
   overShown: () => overShown,
   /** Saves the match now, as the autosave does. */

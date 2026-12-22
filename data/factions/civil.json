@@ -10,6 +10,7 @@
   "units": [
     {
       "id": "dumpHauler",
+      "sight": 7,
       "name": "Dump Hauler",
       "role": "harvester",
       "cost": 1550,
@@ -22,6 +23,8 @@
     },
     {
       "id": "hardhat",
+      "sight": 8,
+      "ability": "digIn",
       "name": "Hardhat",
       "role": "tank",
       "look": "infantry",
@@ -41,6 +44,8 @@
     },
     {
       "id": "demolitionCrew",
+      "sight": 8,
+      "ability": "charge",
       "name": "Demolition Crew",
       "role": "tank",
       "look": "infantry",
@@ -62,6 +67,8 @@
     },
     {
       "id": "compactor",
+      "sight": 9,
+      "crush": 1,
       "name": "Compactor",
       "role": "tank",
       "look": "tank",
@@ -84,6 +91,7 @@
   "buildings": [
     {
       "id": "siteOffice",
+      "sight": 11,
       "name": "Site Office",
       "role": "hq",
       "size": [
@@ -185,6 +193,7 @@
     },
     {
       "id": "surveyTower",
+      "sight": 22,
       "name": "Survey Tower",
       "role": "radar",
       "size": [
@@ -201,6 +210,8 @@
     },
     {
       "id": "pillbox",
+      "sight": 11,
+      "garrison": 2,
       "name": "Pillbox",
       "role": "defense",
       "size": [
@@ -224,6 +235,7 @@
     },
     {
       "id": "flakNest",
+      "sight": 11,
       "name": "Flak Nest",
       "role": "defense",
       "size": [

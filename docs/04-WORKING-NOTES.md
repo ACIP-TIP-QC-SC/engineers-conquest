@@ -27,8 +27,13 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - When something should gather around a building, test with 20 or more: the first repair building reached 6 tiles, but 20 vehicles park up to 8 tiles out.
 - In tests, put units on open ground (`snapToReachable`); one placed inside a rock block can't be shot.
 
+- Tests of a fight that isn't about fog should start the match with `fog: 0`, or units placed far apart won't see each other.
+- Sight must be longer than weapon range, or a unit can't use its gun alone (`battle.test.ts` checks every unit and defense).
+
 ## Known gaps
 
+- The opponent doesn't use abilities or garrisons (Phase 5).
+- Fog is drawn as a flat sheet over the ground, so the top of a tall building at the edge of sight can look darker than its foot.
 - The opponent does not rebuild, replace harvesters or build a repair building (Phase 5).
 - Labs can be built but unlock nothing until 4C and 4D.
 - Only one save, and no export to the Files app yet.

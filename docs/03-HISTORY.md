@@ -1,6 +1,6 @@
 # Engineer's Conquest: project history
 
-From the first commit to v0.8.6. What each version changed in detail is in `CHANGELOG.md`; this file tells how the project got here and why. Everything so far was built on 2026-12-21 and 2026-12-22.
+From the first commit to v0.9.0. What each version changed in detail is in `CHANGELOG.md`; this file tells how the project got here and why. Everything so far was built on 2026-12-21 and 2026-12-22.
 
 ## Timeline
 
@@ -20,7 +20,8 @@ From the first commit to v0.8.6. What each version changed in detail is in `CHAN
 | Repairs finish | 0.8.3 | `4c1560c` | A repair runs to 100%; "hits aircraft only" on the Flak Nest and Flak Turret |
 | Range circles | 0.8.4 | `25fda46` | A defense shows its range while being placed |
 | Walls are obstacles | 0.8.5 | `d33ece8` | Only Force fire breaks a wall, for both sides |
-| Repair buildings | 0.8.6 | see `git log` | Motor Pool and Repair Gantry mend vehicles |
+| Repair buildings | 0.8.6 | `c03350e` | Motor Pool and Repair Gantry mend vehicles |
+| Phase 4 step 4A2, battle systems | 0.9.0 | see `git log` | Fog of war, ranks, crushing, the Ability button, Pillbox garrison, Field Maintenance |
 
 ## What the owner reported and what came of it
 
@@ -36,6 +37,7 @@ From the first commit to v0.8.6. What each version changed in detail is in `CHAN
 | After 0.8.2 | A repair should run to 100%; why does the Flak Nest do nothing? | 0.8.3. The Flak Nest only hits aircraft, which come in 4C |
 | After 0.8.3 | Show a defense's range while placing; only Force fire should hit walls | 0.8.4, 0.8.5 |
 | After 0.8.5 | All six checks passed. A repair building for vehicles, not a repair unit | 0.8.6 |
+| Before 4A2 | Start it, with Field Maintenance to 100% rather than the proposed 50% | 0.9.0 |
 
 The lowest frame rate the owner has reported in any test is 60 fps, the screen's limit.
 

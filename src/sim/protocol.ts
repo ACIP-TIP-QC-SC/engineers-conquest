@@ -61,6 +61,8 @@ export interface SnapshotMessage {
   buildings?: Int32Array;
   players?: Int32Array;
   fields?: Int32Array;
+  /** Match mode with fog of war, whenever sight was worked out anew: a FOG_ value (fog.ts) per tile. */
+  fog?: Uint8Array;
   /** Match mode: -1 while the match goes on, then the winning side, or 2 for a draw. */
   winner?: number;
 }
