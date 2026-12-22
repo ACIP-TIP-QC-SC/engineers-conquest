@@ -1,10 +1,10 @@
-# Engineer's Conquest: game rules as built (v0.9.2)
+# Engineer's Conquest: game rules as built (v0.10.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
 ## The match
 
-- One player against one computer opponent on Map 1, Snowline City: 128 × 128 tiles, the same turned half a turn, with 8 salvage fields. The player picks Civil or Mechanical; the opponent plays the other.
+- One player against one computer opponent on Map 1, Snowline City: 192 × 192 tiles, the same turned half a turn, with 12 salvage fields. The map is chosen in the main menu (one so far). The player picks Civil or Mechanical; the opponent plays the other.
 - Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
 - **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. (In four-player matches, a later step: a player is out when their HQ falls, and the last team standing wins.)
 - The match holds 512 units, at most 250 a side, harvesters included. There is no selection limit.
@@ -21,6 +21,19 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 - **Repairing a building:** runs until it is whole; waits when Scrap runs out. It can be paused, carried on with, and cancelled (what was mended stays). So can a building that is going up. A full repair costs half the price, at 25% of the building speed. Civil buildings mend 50% faster.
 - **Repairing vehicles:** a Motor Pool or Repair Gantry mends its side's vehicles, mechs and harvesters within 9 tiles of its middle: 2.5% of full HP a second (Mechanical 3.75%), a full repair costing 25% of the vehicle's price. Two do not mend faster. Soldiers are not mended.
 - **Selling:** half the price back for a finished building, everything paid so far for one still going up. The HQ can't be sold.
+
+## Terrain
+
+Maps are in `data/maps/`; `src/sim/terrain.ts` turns their shapes into tiles. A map can be any rectangle.
+
+- **Two levels:** low ground and plateaus. A plateau's edge is a cliff one tile wide, which nothing crosses. Ramps join the levels and are entered only from their two ends.
+- **High ground:** a unit or defense on a plateau reaches 1 tile farther when it fires at low ground. Plateaus hide nothing: sight is a plain circle.
+- **Rock** (mountains and city blocks) stops movement and shots, for both sides, units and defenses. Shots pass over cliffs, water, buildings and walls. Units ordered to attack or force fire move until they have a clear line; units and defenses that choose for themselves pick targets they can hit.
+- **Rough ground** stops harvesters, except the Scrap Crawler.
+- **Lakes** stop everything on the ground. Bridges come in 4A3b.
+- **Building:** the whole footprint on one level, and not on a ramp, cliff, rock or water.
+- **Groups** close up where the ground narrows, such as at a ramp, and spread out again behind it.
+- The stress test and the tank battle keep their old flat ground.
 
 ## Combat
 
@@ -120,13 +133,13 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 ## Other modes
 
 - **Routes and fog:** each side plans its routes on the map as it knows it: all the rock, and only the buildings it has seen. When it sees a new building, or sees that one is gone, its units plan again. Both sides know from the start where the HQs are, because the start spots are on the map. Without fog, both sides know everything.
-- **Battle lab:** pick each side's faction and units, up to 250 a side, on open ground or Snowline City; the enemy attacks or holds, with fog of war off or on. Never saved.
+- **Battle lab:** pick each side's faction and units, up to 250 a side, on flat open ground or any map; the enemy attacks or holds, with fog of war off or on. Never saved.
 - **Tank battle** (Phase 2) and **stress test** (Phase 1) stay in the menus.
 
 ## Saving
 
-A match saves itself every minute and when you leave the app. One save, on the iPad only. The save holds the whole rules state and its checksum, which must match after loading. `SAVE_FORMAT` is 4: saves from 0.9.0 on load.
+A match saves itself every minute and when you leave the app. One save, on the iPad only. The save holds the whole rules state and its checksum, which must match after loading. `SAVE_FORMAT` is 5: only matches saved by 0.10.0 or later load; the game says so when it finds an older one. The map itself is not in the save, so changing a map file means raising `SAVE_FORMAT`.
 
 ## Not built yet
 
-Terrain, Maps 1 to 3 (4A3); Electrical and Chemical (4B); four-player matches on Maps 4 and 5; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+Bridges, Maps 2 and 3 (4A3b); Electrical and Chemical (4B); four-player matches on Maps 4 and 5; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).

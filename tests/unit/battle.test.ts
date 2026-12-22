@@ -12,7 +12,6 @@ import {
   ECONOMY,
   FACTION_CIVIL,
   FACTION_MECHANICAL,
-  MAP1,
   MAP_OPEN,
   OPEN_GROUND,
   RANK_ELITE,
@@ -51,6 +50,7 @@ import {
   World,
   matchConfig,
 } from '../../src/sim/world';
+import { MAP1 } from './flat-city';
 
 /** Phase 4 step 4A2: crushing, ranks, abilities, garrisons, Field Maintenance and fog of war. */
 
@@ -646,7 +646,7 @@ describe('fog of war', () => {
     const w = match();
     const [hx, hy] = MAP1.hq[0];
     const mine = w.writeFog(0);
-    const size = w.map.size;
+    const size = w.map.width;
     expect(mine[hy * size + hx]).toBe(FOG_CLEAR);
     expect(mine[ey * size + ex]).toBe(FOG_UNSEEN);
     expect(w.writeFog(1)[hy * size + hx]).toBe(FOG_UNSEEN);
@@ -675,7 +675,7 @@ describe('fog of war', () => {
     steps(w, 6);
     expect(b.inSight(hq, 0)).toBe(false);
     expect(state(hq)).toBe(B_DONE);
-    expect(w.writeFog(0)[(ey + 1) * w.map.size + ex + 1]).toBe(FOG_SEEN);
+    expect(w.writeFog(0)[(ey + 1) * w.map.width + ex + 1]).toBe(FOG_SEEN);
     // Another building falls unseen: still shown, until someone looks.
     const plant = add(w, 'generatorYard', 1, ex - 3, ey + 6);
     w.x[u] = at(ex - 3);

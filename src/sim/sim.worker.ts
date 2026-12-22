@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { PLAYER_TEAM, EVENT_STRIDE, UNIT_STRIDE, World, defaultSetup, matchConfig } from './world';
 import { CONFIG } from './config';
-import { COMBAT, ECONOMY, MAP1, MAPS } from './catalog';
+import { COMBAT, ECONOMY, MAPS } from './catalog';
 import { TICK_MS } from './protocol';
 import type { FromWorker, ToWorker } from './protocol';
 import type { Command } from './commands';
@@ -30,7 +30,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
     case 'start':
       if (msg.mode === 'match') {
         const setup = msg.setup ?? defaultSetup();
-        const config = matchConfig(CONFIG, MAPS[setup.map] ?? MAP1);
+        const config = matchConfig(CONFIG, MAPS[setup.map] ?? MAPS[0]!);
         world = new World(msg.seed, ECONOMY.unitCap, 'match', config, msg.factions ?? [0, 1], setup);
       } else {
         world = new World(msg.seed, msg.unitCount, msg.mode);

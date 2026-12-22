@@ -12,8 +12,9 @@ export const VIEW_SIZES = ['close', 'normal', 'wide'] as const;
 export type ViewSize = (typeof VIEW_SIZES)[number];
 
 export interface RigOptions {
-  /** Map width and height in tiles. */
-  tiles: number;
+  /** Size of the map in tiles. */
+  width: number;
+  height: number;
   /** Degrees below the horizon. */
   pitch: number;
   fov: number;
@@ -22,7 +23,7 @@ export interface RigOptions {
   maxDistance: number;
 }
 
-export const DEFAULT_RIG: Omit<RigOptions, 'tiles'> = {
+export const DEFAULT_RIG: Omit<RigOptions, 'width' | 'height'> = {
   pitch: 52,
   fov: 40,
   distances: { close: 38, normal: 72, wide: 140 },
@@ -51,12 +52,12 @@ export class CameraRig {
   private readonly v = new THREE.Vector3();
   private readonly plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-  constructor(camera: THREE.PerspectiveCamera, options: Partial<RigOptions> & { tiles: number }) {
+  constructor(camera: THREE.PerspectiveCamera, options: Partial<RigOptions> & { width: number; height: number }) {
     this.camera = camera;
     this.options = { ...DEFAULT_RIG, ...options };
     this.camera.fov = this.options.fov;
-    this.focusX = this.options.tiles / 2;
-    this.focusZ = this.options.tiles / 2;
+    this.focusX = this.options.width / 2;
+    this.focusZ = this.options.height / 2;
     this.distance = this.options.distances.wide;
     this.apply();
   }
@@ -170,6 +171,49 @@ export class CameraRig {
     return p ? { x: p.x, z: p.z } : null;
   }
 
+  /** The size of the map (tiles); the view's centre stays over it. */
+  setBounds(width: number, height: number): void {
+    this.options.width = width;
+    this.options.height = height;
+    this.clampFocus();
+    this.apply();
+  }
+
+  /**
+   * The spot on uneven ground under a screen point: the first place along the
+   * line of sight where it meets the ground, whose height `heightAt` gives (0 to `top`).
+   */
+  screenToTerrain(x: number, y: number, heightAt: (x: number, z: number) => number, top: number): GroundPoint | null {
+    const flat = this.screenToGround(x, y);
+    if (!flat) return null;
+    const { origin, direction } = this.ray.ray;
+    const from = Math.max(0, (top - origin.y) / direction.y);
+    const to = -origin.y / direction.y;
+    const under = (t: number): boolean => origin.y + direction.y * t <= heightAt(origin.x + direction.x * t, origin.z + direction.z * t);
+    const steps = Math.max(1, Math.ceil((to - from) / 0.1));
+    let a = from;
+    for (let k = 1; k <= steps; k++) {
+      const b = from + ((to - from) * k) / steps;
+      if (under(b)) {
+        let lo = a;
+        let hi = b;
+        for (let n = 0; n < 8; n++) {
+          const mid = (lo + hi) / 2;
+          if (under(mid)) hi = mid;
+          else lo = mid;
+        }
+        return { x: origin.x + direction.x * hi, z: origin.z + direction.z * hi };
+      }
+      a = b;
+    }
+    return flat;
+  }
+
+  /** Where the view's centre must be to have a spot `height` above the map's low ground in the middle: a little farther up the map. */
+  centreFor(z: number, height: number): number {
+    return z - height / Math.tan((this.options.pitch * Math.PI) / 180);
+  }
+
   /** Screen point of a 3D spot; `out` gets [x, y, inFront ? 1 : 0]. */
   project(x: number, height: number, z: number, out: Float64Array | number[]): void {
     this.v.set(x, height, z).project(this.camera);
@@ -192,9 +236,8 @@ export class CameraRig {
 
   /** Keeps the view centre over the map. */
   private clampFocus(): void {
-    const max = this.options.tiles;
-    this.focusX = Math.min(max, Math.max(0, this.focusX));
-    this.focusZ = Math.min(max, Math.max(0, this.focusZ));
+    this.focusX = Math.min(this.options.width, Math.max(0, this.focusX));
+    this.focusZ = Math.min(this.options.height, Math.max(0, this.focusZ));
   }
 
   private apply(): void {

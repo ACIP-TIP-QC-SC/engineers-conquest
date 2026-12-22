@@ -1,18 +1,18 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 6 · Last updated: 2026-12-22, at v0.9.2. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 7 · Last updated: 2026-12-22, at v0.10.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
-| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs. The owner checked v0.9.1 on 2026-12-22: all passed. v0.9.2 fixes routes that went round walls a side had not seen |
-| Next task | Step 4A3a (terrain and the new Map 1), then 4A3b, 4B, four-player matches |
-| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.9.1) |
+| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs. The owner checked v0.9.1 on 2026-12-22: all passed. v0.9.2 (published 2026-12-22) fixes routes that went round walls a side had not seen. v0.10.0 is step 4A3a: plateaus, ramps, rock that stops shots and the new Map 1. Built and tested, not published |
+| Next task | Step 4A3b (bridges, Maps 2 and 3), then 4B, four-player matches |
+| Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.9.2) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The yes to publish v0.9.2 |
+| Waiting on the owner | The yes to publish v0.10.0 |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -104,7 +104,7 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 
 ## What is in the repository now
 
-Built in Phases 0 to 3 and Phase 4 steps 4A1 and 4A2 (v0.9.2):
+Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2 and 4A3a (v0.10.0):
 
 | Part | What it does |
 | --- | --- |
@@ -115,17 +115,19 @@ Built in Phases 0 to 3 and Phase 4 steps 4A1 and 4A2 (v0.9.2):
 | `src/sim/map.ts`, `flowfield.ts`, `spatial.ts` | Tile map with rock and building footprints (largest open area counts as reachable), open steps and connected areas for soldiers and for wide units (`steps`, `region`), flow-field pathfinding with a fixed cache that resets when buildings go up, map buckets for neighbour searches |
 | `src/sim/base.ts`, `placement.ts`, `catalog.ts` | Match rules: buildings (rising, done) that go up by themselves, paying as it builds (Scrap in hundredths), power and the shortage slowdown, salvage fields, harvester loop, Quarry Pits, production queues and rally points, sell, repair, wall lines, buildings taking damage and being destroyed, defenses aiming and firing (`updateDefenses`), repair buildings (`updateBays`), victory check, the scripted opponent (`updateOpponent`) and the Battle lab armies (`startLab`, `updateLabOpponent`); placement rules shared with the screen; faction, economy and Map 1 data joined into one list each |
 | `src/sim/world.ts` | Rules: match mode (with `base.ts`) with combat (`updateCombatMatch`, `combatUnit`, `updateShellsMatch`, `hurtUnit`: weapons, armor, splash, fire back), and tank squads that drive, keep apart, aim, fire shells and respawn; in play mode team 0 follows player orders (move in formation groups that keep their shape along the route, attack, attack move, force move, force fire, guard, escort, scatter, stop, waypoints and patrol); every command logged with its tick; FNV-1a checksum |
+| `src/sim/terrain.ts` | Turns a map's shapes (plateaus, ramps, mountains, water, rough ground, blocks) into tiles: kind, level, what blocks movement, shots and building |
 | `src/sim/fog.ts` | Fog of war: sight circles on whole tiles, and the values the screen gets for each tile |
 | `src/sim/commands.ts` | Command and order numbers shared by the screen and the rules |
 | `src/sim/sim.worker.ts`, `verify.worker.ts`, `protocol.ts` | Rules thread at 15 updates a second (start with a mode, commands, pause); repeat check in its own thread |
-| `data/` | All rules values, whole numbers: `stress-test.json` (tanks, orders), `economy.json`, `combat.json` (damage table, splash, opponent waves, Battle lab), `factions/civil.json` and `mechanical.json` (Tier 1 buildings with defense weapons, the Tier 2 and 3 labs, harvester and Tier 1 fighting units), `maps/map1.json` (Snowline City: city blocks, forests, 8 salvage fields, the same turned half a turn) |
+| `data/` | All rules values, whole numbers: `stress-test.json` (tanks, orders), `economy.json`, `combat.json` (damage table, splash, opponent waves, Battle lab), `factions/civil.json` and `mechanical.json` (Tier 1 buildings with defense weapons, the Tier 2 and 3 labs, harvester and Tier 1 fighting units), `maps/map1.json` (Snowline City: plateaus, ramps, mountains, lakes, city blocks, 12 salvage fields, the same turned half a turn) |
+| `src/render/landscape.ts` | The ground's height at any point, its painted picture (also the minimap's), cliffs, mountains, city blocks and water |
 | `src/render/scene.ts`, `camera-rig.ts` | Instanced tanks (hull, turret, barrel), infantry figures and mechs on legs in faction colours, defense guns, building health bars, shells, flashes, explosions, rocks, shadows, selection rings, health bars, order markers; camera with anchored scroll and pinch, three view sizes and map-edge stops |
 | `src/ui/gestures/recognizer.ts` | Every touch rule in one pure state machine (tap, double-tap, box, hold, hold-tap, scroll, pinch threshold, mouse) |
 | `src/ui/controls.ts` | What taps, boxes, holds, the command bar and groups mean, without the DOM; also placing (walls by dragging), selecting a building and its rally point |
 | `src/ui/minimap.ts` | The minimap: ground painted once, buildings, units and the view outline drawn a few times a second; dark without a minimap tower or in a power shortage |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 260 unit tests (rules, battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 38 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 293 unit tests (rules, terrain and real maps (`terrain-rules.test.ts`, `maps.test.ts`, `map-play.test.ts`), battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 42 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `SPEC.md`, `docs/` | The rules as built; this hand-off, the development plan, the history and the working notes |
 
@@ -146,13 +148,17 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ### 1. Check on the iPad (owner, about 3 minutes)
 
-Menu > Stress panel shows 0.9.2. A match saved by 0.9.1 still loads.
+Menu > Stress panel shows 0.10.0. An older saved match can't be continued; the game says so once.
 
-- **Hidden walls:** build a wall line well outside your base. The computer's attack should come straight at it and turn only when it gets near, about 8 to 11 tiles away.
+- **Plateau:** tap and build on your base's plateau. Units and buildings go where you tap; nothing fits on a ramp or a cliff.
+- **Ramp:** send about 100 units from the base to the city. They close up at the ramp and spread out below.
+- **Mountain:** Battle lab on Snowline City: attack an enemy behind a mountain or city block. Your units move until they can hit it.
+- **200 against 200** in the Battle lab on Snowline City. Watch for slowdowns.
+- **A match** to the end. How long did it take?
 
-### 2. Step 4A3a, then 4A3b
+### 2. Step 4A3b
 
-Terrain and maps: see "Step 4A3 plan" in the plan for the rules, build steps, checks and measurements. Matches saved before 4A3a will stop loading. Update `SPEC.md` as each part is built.
+Terrain and maps: see "Step 4A3 plan" in the plan for the rules, build steps, checks and measurements. Bridges, Maps 2 and 3, and match lengths tuned to 12 to 20 minutes. Update `SPEC.md` as each part is built.
 
 ### 3. Step 4B, then four-player matches
 
@@ -166,6 +172,7 @@ Electrical and Chemical, Tier 1. The four-player step (Maps 4 and 5) needs its o
 
 - **Status bar blur:** in a Home Screen app, iPadOS blurs the picture under the status bar. The battlefield starts below a black strip (`--top-strip`, 1.5 times the status bar: at least 36 points), so touch positions are measured from the canvas corner, not the page.
 - **Buildings and routes:** a building blocks its tiles from the moment it is placed (`B_RISING`). Every footprint change must call `TileMap.refresh()` and `World.mapChanged()` (both in `Base.mapChanged`): it drops the cached routes, moves units out of the footprint (`stepOut`) and restarts groups whose way or destination changed (`replan`). Tanks are wider than a tile, so routes, areas and straight lines exist for two size classes (`SMALL`, `WIDE`); always pass the unit's class. Tiles where units stand still cost extra in new routes (`parked`, refreshed every `parkedTicks`; a route is rebuilt after `rerouteTicks`). Events from commands (such as a refused placement) are kept for the next update's snapshot (`commandEvents` in `world.ts`).
+- **Terrain:** `TileMap` has three size classes: soldiers, wide units, and harvesters that rough ground stops (`classOf`). Ask `World.canShoot` before any unit or defense fires, never distance alone: it knows the reach from high ground and whether rock is in the way. On screen, everything takes its height from `scene.heightAt`, and touches use `scene.pick`, not `screenToGround`.
 - **Saving:** a save holds every whole-number array and counter of `World` and `Base` by field name (`src/sim/save.ts`). New rules state must live in a typed array or a number field on them, or be added by hand to `saveState` and `loadState` (as the route cache, squads, moving groups and buildings are). The save tests in `tests/unit/save.test.ts` compare the whole state of a reloaded world with the original after hundreds of updates, so a forgotten field shows up there. Bump `SAVE_FORMAT` in `world.ts` (4 since 0.9.0) when the shape changes: older saves are then refused with a message instead of loading wrong. Saving is offered in match mode only; the app keeps one save (`ec-save` in localStorage).
 - **Production and building snapshots:** each building in a snapshot has `BUILDING_STRIDE` (30) values, including its queue (up to `QUEUE_GROUPS` pairs of unit type and number), the first unit's progress and its rally point (`BS_*` in `src/sim/base.ts`); add new values at the end and update the stride. A finished unit waits in its building while the match is full (`World.addUnit` returns -1). New units reach their rally point through `World.moveUnit`, which is not a player command and so is not logged.
 - **Big groups and routes:** a move makes a formation group (`MoveGroup` in `src/sim/world.ts`): one leader point follows the route (one shared route per stop) and each unit drives to its own place beside it. Never give each unit its own route: one route per unit overflows the route cache (64 routes, 4 builds per update in a match) and units stand still waiting. Stops and the leader keep a tank's width from rock (`roomy`), or the leader can be pushed back from a stop forever. Speed and waiting: `groupSpeed`, `groupLagDistance`, `groupWaitTicks`; blocked units sidestep right (`blockedTicks`, `dodgeTicks`, `dodgeAngle`), all in `data/stress-test.json`.

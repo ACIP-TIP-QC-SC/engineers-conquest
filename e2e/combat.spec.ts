@@ -20,7 +20,7 @@ test('the Battle lab: pick two armies, fight, and the end screen shows who won',
   await expect(page.locator('#lab')).toBeVisible();
   await page.locator('[data-lab-faction="0:0"]').click();
   await page.locator('[data-lab-faction="1:1"]').click();
-  await page.locator('[data-lab-map="1"]').click();
+  await page.locator('#lab-maps [data-map="1"]').click();
   await page.locator('[data-lab-attack="1"]').click();
   // Start waits for units on both sides.
   for (const side of [0, 1]) {
@@ -58,7 +58,7 @@ test('a base match: the enemy base starts hidden in the fog of war, your own is 
   expect(await page.evaluate('window.__ec.buildingsOf(1).length')).toBe(0);
   const [, , , , x, y] = (await page.evaluate('window.__ec.buildingsOf(0)[0]')) as number[];
   expect(await page.evaluate(`window.__ec.fogAt(${x}, ${y})`)).toBe(2);
-  expect(await page.evaluate(`window.__ec.fogAt(${127 - x!}, ${127 - y!})`)).toBe(0);
+  expect(await page.evaluate(`window.__ec.fogAt(${191 - x!}, ${191 - y!})`)).toBe(0);
   expect(await page.evaluate('window.__ec.isLab()')).toBe(false);
   await expect(page.locator('#main-menu-title')).toBeHidden();
   await page.locator('#main-menu-btn').click();

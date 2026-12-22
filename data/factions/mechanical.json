@@ -21,6 +21,7 @@
       "load": 500,
       "armor": "heavy",
       "look": "harvester",
+      "rough": 1,
       "radius": 820
     },
     {

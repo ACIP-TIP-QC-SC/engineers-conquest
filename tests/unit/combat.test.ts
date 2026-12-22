@@ -11,7 +11,6 @@ import {
   ECONOMY,
   FACTION_CIVIL,
   FACTION_MECHANICAL,
-  MAP1,
   MAP_OPEN,
   OPEN_GROUND,
   UNITS,
@@ -21,6 +20,7 @@ import { CMD_ATTACK, CMD_FORCE_FIRE, CMD_MOVE, CMD_QUEUE, MOVE_ATTACK, ORDER_ATT
 import { B_DONE, B_GONE } from '../../src/sim/placement';
 import { EV_BUILDING_LOST, EV_MATCH_OVER, WINNER_NONE } from '../../src/sim/base';
 import * as F from '../../src/sim/fixed';
+import { MAP1 } from './flat-city';
 
 const unit = (s: string): number => {
   const k = UNITS.findIndex((u) => u.id === s);
@@ -350,7 +350,7 @@ describe('walls are obstacles, not targets', () => {
     const walls: number[] = [];
     for (let y = ty - 10; y <= ty + 13; y++) {
       for (let x = tx - 10; x <= tx + 13; x++) {
-        if (x < 0 || y < 0 || x >= w.map.size || y >= w.map.size) continue;
+        if (x < 0 || y < 0 || x >= w.map.width || y >= w.map.width) continue;
         if (x !== tx - 10 && x !== tx + 13 && y !== ty - 10 && y !== ty + 13) continue;
         if (w.map.isBlocked(x, y) || (gap && x === tx + 13 && y >= ty && y <= ty + 2)) continue;
         walls.push(b.addBuilding(wallType, 0, x, y, B_DONE));

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.0: high ground and the new Snowline City
+
+- **The new Snowline City:** 192 x 192 tiles, more than twice the area of the old one. Both bases
+  stand on snowy plateaus in opposite corners, with a dense city, mountains and two lakes
+  between them, and 12 salvage fields.
+- **Plateaus, cliffs and ramps.** Cliffs can't be crossed; units go up and down by the ramps.
+  Buildings stand on one level only, never on a ramp or a cliff. Plateaus hide nothing.
+- **High ground:** units and defenses on a plateau reach one tile farther when they fire at low
+  ground.
+- **Rock stops shots,** for both sides: mountains and city blocks. Units ordered to attack move
+  until they have a clear line; units choosing for themselves pick what they can hit. Shots pass
+  over cliffs, water, buildings and walls.
+- **Rough ground** stops harvesters, except the Scrap Crawler (Mechanical).
+- **Large groups** close up at ramps and spread out again behind them.
+- **Choosing a map** in the main menu and the Battle lab, ready for the maps to come.
+- Matches saved by 0.9.2 and older can't be continued, because the map is new. The game says so
+  once and starts a new match.
+
 ## 0.9.2: no routes round walls nobody has seen
 
 - **Fog of war covers routes too.** Units used to plan their way round enemy walls and

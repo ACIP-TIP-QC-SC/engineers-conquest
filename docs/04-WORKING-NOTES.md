@@ -31,11 +31,16 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - `World.map` is the real ground, for running into things. Anything that plans (routes, straight lines, group places, spots beside a building) must use `viewOf(team)`, the map as that side knows it. The tests "routes know only what their side has seen" run two matches, with and without a hidden wall, and compare every step.
 - Sight must be longer than weapon range, or a unit can't use its gun alone (`battle.test.ts` checks every unit and defense).
 
+- Tests about fights, routes or buildings that need open flat ground import `tests/unit/flat-city.ts`, which puts the old 128 × 128 city in place of Map 1. `maps.test.ts` and `map-play.test.ts` check every real map; a new map is covered as soon as it is in `MAPS`.
+- A plateau's outline must run to the map's edge (y 192, not 191), or a cliff appears along the edge.
+- The browser tests use `vite preview`; one left open on another port makes the whole run fail at the start.
+
 ## Known gaps
 
 - The opponent doesn't use abilities or garrisons (Phase 5).
 - Fog is drawn as a flat sheet over the ground, so the top of a tall building at the edge of sight can look darker than its foot.
 - The opponent does not rebuild, replace harvesters or build a repair building (Phase 5).
+- The new map's match length has not been tuned: the computer still attacks after 4 minutes, then every 3 (4A3b).
 - Labs can be built but unlock nothing until 4C and 4D.
 - Only one save, and no export to the Files app yet.
 - The Flak Nest and Flak Turret do nothing until aircraft exist (4C).

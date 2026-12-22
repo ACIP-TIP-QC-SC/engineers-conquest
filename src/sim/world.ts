@@ -5,12 +5,13 @@ import { CONFIG } from './config';
 import type { Rect, StressConfig } from './config';
 import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache, NONE_PARKED } from './flowfield';
 import type { FlowField, SavedRoute } from './flowfield';
-import { SMALL, TileMap, WIDE } from './map';
+import { HAUL, SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
 import { Base, EV_BUILDING_LOST, EV_BUILT, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
-import { ARMOR_AIR, ARMOR_INFANTRY, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, MAP1, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
+import { ARMOR_AIR, ARMOR_INFANTRY, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
 import { FOG_CLEAR, FOG_SEEN, FOG_UNSEEN, reveal } from './fog';
+import { ROUGH, flatGround } from './terrain';
 import { BucketGrid } from './spatial';
 import {
   CMD_ABILITY,
@@ -124,7 +125,7 @@ export function defaultSetup(): MatchSetup {
 }
 
 /** Rules values for a match: the stress-test numbers with the map's ground. */
-export function matchConfig(base: StressConfig = CONFIG, map: MapDef = MAP1): StressConfig {
+export function matchConfig(base: StressConfig = CONFIG, map: MapDef = MAPS[0]!): StressConfig {
   return {
     ...base,
     pathfinding: {
@@ -133,10 +134,11 @@ export function matchConfig(base: StressConfig = CONFIG, map: MapDef = MAP1): St
       buildsPerTick: base.pathfinding.matchBuildsPerTick,
     },
     map: {
-      tiles: map.tiles,
+      tiles: Math.max(map.width, map.height),
       spawns: map.starts,
-      goalArea: [0, 0, map.tiles, map.tiles],
-      rocks: [...map.blocks, ...map.forests],
+      goalArea: [0, 0, map.width, map.height],
+      rocks: [],
+      ground: map.ground,
     },
   };
 }
@@ -202,7 +204,6 @@ export interface WorldSave {
   /** Checksum at the moment of saving: the reload check compares against it. */
   checksum: number;
   world: Packed;
-  map: Packed;
   rng: number;
   /** Cached routes, and the parked tiles they avoid (the first list is the latest one). */
   routes: { routes: SavedRoute[]; parked: number[][]; builds: number }[];
@@ -213,7 +214,7 @@ export interface WorldSave {
   setup: MatchSetup;
 }
 
-export const SAVE_FORMAT = 4;
+export const SAVE_FORMAT = 5;
 
 /** World fields that saveState handles itself, or that never change or are rebuilt each update. */
 const WORLD_SKIP = new Set([
@@ -238,6 +239,9 @@ const WORLD_SKIP = new Set([
   'parkedMap',
   'onMap',
   'rolling',
+  'pulledIn',
+  'outX',
+  'outY',
 ]);
 
 export class World {
@@ -401,7 +405,10 @@ export class World {
     this.factions = [factions[0], factions[1]];
     this.rng = new Rng(seed);
     this.count = unitCount;
-    this.map = new TileMap(config.map.tiles, config.map.rocks, config.map.spawns[0]);
+    const ground = config.map.ground ?? flatGround(config.map.tiles, config.map.rocks);
+    const cells = ground.width * ground.height;
+    const start = config.map.spawns[0][1] * ground.width + config.map.spawns[0][0];
+    this.map = new TileMap(ground, start);
     this.grid = new BucketGrid(config.map.tiles, BUCKET_TILES_LOG2);
 
     const n = unitCount;
@@ -432,12 +439,12 @@ export class World {
     this.rolling = new Int32Array(n);
     if (mode === 'match') this.fogOn = (setup.fog ?? (setup.kind === 'base' ? 1 : 0)) ? 1 : 0;
     this.views = this.fogOn
-      ? [0, 1].map(() => new TileMap(config.map.tiles, config.map.rocks, config.map.spawns[0]))
+      ? [0, 1].map(() => new TileMap(ground, start))
       : [this.map];
     this.routes = this.views.map((v) => new FlowFieldCache(v, config.pathfinding.cacheSize));
     this.parked = this.views.map(() => NONE_PARKED);
-    this.parkedMap = this.views.map(() => new Uint8Array(config.map.tiles * config.map.tiles));
-    const fogTiles = this.fogOn ? config.map.tiles * config.map.tiles : 0;
+    this.parkedMap = this.views.map(() => new Uint8Array(cells));
+    const fogTiles = this.fogOn ? cells : 0;
     this.fogNow = new Uint8Array(fogTiles);
     this.fogEver = new Uint8Array(fogTiles);
     // Defenses fire too in a match.
@@ -486,7 +493,7 @@ export class World {
         this.squadOf[i] = -1;
         this.resetOrder(i);
       }
-      this.base = new Base(this, MAPS[this.setup.map] ?? MAP1, factions, this.setup);
+      this.base = new Base(this, MAPS[this.setup.map] ?? MAPS[0]!, factions, this.setup);
       this.updateFog();
       for (let team = 0; team < 2; team++) this.viewChanged(team);
       return;
@@ -599,7 +606,7 @@ export class World {
 
   private randomOpenCell(rect: Rect): number {
     const [rx, ry, rw, rh] = rect;
-    const size = this.map.size;
+    const size = this.map.width;
     for (;;) {
       const tx = rx + this.rng.nextInt(rw);
       const ty = ry + this.rng.nextInt(rh);
@@ -612,13 +619,14 @@ export class World {
 
   private spawn(i: number): void {
     const cell = this.randomOpenCell(this.config.map.spawns[this.team[i]!]!);
-    const size = this.map.size;
+    const size = this.map.width;
     const tx = cell % size;
     const ty = (cell - tx) / size;
     this.x[i] = F.fromInt(tx) + this.rng.nextInt(F.ONE);
     this.y[i] = F.fromInt(ty) + this.rng.nextInt(F.ONE);
-    const centre = F.fromInt(size >> 1);
-    this.hull[i] = A.atan2(centre - this.y[i]!, centre - this.x[i]!);
+    const midX = F.fromInt(size >> 1);
+    const midY = F.fromInt(this.map.height >> 1);
+    this.hull[i] = A.atan2(midY - this.y[i]!, midX - this.x[i]!);
     this.turret[i] = this.hull[i]!;
     this.hp[i] = this.config.tank.hp;
     this.alive[i] = 1;
@@ -810,7 +818,7 @@ export class World {
    * Nearest unit within `radius` of (x, y) that an enemy of `team` with weapon
    * w can hurt, or -1 (nearest first, lowest number on a tie).
    */
-  nearestEnemyAt(team: number, x: Fixed, y: Fixed, radius: number, w: Weapon): number {
+  nearestEnemyAt(team: number, x: Fixed, y: Fixed, radius: number, w: Weapon, fits?: (j: number) => boolean): number {
     const r2 = radius * radius;
     const reach = Math.ceil(radius / (this.grid.bucketTiles * F.ONE));
     const { start, items, side } = this.grid;
@@ -827,7 +835,7 @@ export class World {
           const dx = this.x[j]! - x;
           const dy = this.y[j]! - y;
           const d2 = dx * dx + dy * dy;
-          if (d2 < best || (d2 === best && j < found)) {
+          if ((d2 < best || (d2 === best && j < found)) && (!fits || fits(j))) {
             best = d2;
             found = j;
           }
@@ -835,6 +843,77 @@ export class World {
       }
     }
     return found;
+  }
+
+  /** Whether a spot is on high ground. */
+  highAt(x: Fixed, y: Fixed): boolean {
+    return this.map.ground.level[this.map.cellAt(x, y)] === 1;
+  }
+
+  /**
+   * Whether a shot from (x0, y0) reaches (x1, y1) without a mountain or city
+   * block in between: looks at every tile the straight line crosses.
+   */
+  clearShot(x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed): boolean {
+    const { cover, stops, width } = this.map.ground;
+    if (!cover[this.map.cellAt(x0, y0)]) return true;
+    let cx = x0 >> F.FRACTION_BITS;
+    let cy = y0 >> F.FRACTION_BITS;
+    const ex = x1 >> F.FRACTION_BITS;
+    const ey = y1 >> F.FRACTION_BITS;
+    const sx = x1 > x0 ? 1 : -1;
+    const sy = y1 > y0 ? 1 : -1;
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    // How far it is to the next tile edge each way.
+    let nx = sx > 0 ? F.ONE - (x0 & (F.ONE - 1)) : x0 & (F.ONE - 1);
+    let ny = sy > 0 ? F.ONE - (y0 & (F.ONE - 1)) : y0 & (F.ONE - 1);
+    while (cx !== ex || cy !== ey) {
+      if (cy === ey || (cx !== ex && nx * dy <= ny * dx)) {
+        cx += sx;
+        nx += F.ONE;
+      } else {
+        cy += sy;
+        ny += F.ONE;
+      }
+      // The last tile is the target's own.
+      if (stops[cy * width + cx] && (cx !== ex || cy !== ey)) return false;
+    }
+    return true;
+  }
+
+  /** How far a weapon with range `range` reaches at (x, y) from high or low ground. */
+  private reachAt(range: Fixed, high: boolean, x: Fixed, y: Fixed): Fixed {
+    return high && !this.highAt(x, y) ? range + COMBAT.highGroundRange : range;
+  }
+
+  /** Whether unit i could hit the spot (x, y) from where it stands, as far as range and rock go. */
+  private canReach(i: number, x: Fixed, y: Fixed): boolean {
+    const xi = this.x[i]!;
+    const yi = this.y[i]!;
+    const d = F.distance(xi, yi, x, y);
+    const range = this.rangeOf(i);
+    if (d > range && (d > range + COMBAT.highGroundRange || d > this.reachAt(range, this.highAt(xi, yi), x, y))) return false;
+    return this.clearShot(xi, yi, x, y);
+  }
+
+  /** The same for target t. */
+  private canShoot(i: number, t: number): boolean {
+    const [x, y] = this.aimPoint(i, t);
+    return this.canReach(i, x, y);
+  }
+
+  /** Nearest enemy unit of `team` that weapon w could hit from (x, y): in range (`extra` more for a building's size) and with no rock in the way. */
+  nearestInSights(team: number, x: Fixed, y: Fixed, w: Weapon, extra = 0): number {
+    const high = this.highAt(x, y);
+    const range = w.range + extra;
+    const j = this.nearestEnemyAt(team, x, y, high ? range + COMBAT.highGroundRange : range, w);
+    if (j < 0) return -1;
+    const fits = (t: number): boolean =>
+      F.distance(x, y, this.x[t]!, this.y[t]!) <= this.reachAt(range, high, this.x[t]!, this.y[t]!) && this.clearShot(x, y, this.x[t]!, this.y[t]!);
+    if (fits(j)) return j;
+    // The nearest one is behind rock or out of reach: the nearest of the others that isn't.
+    return this.nearestEnemyAt(team, x, y, high ? range + COMBAT.highGroundRange : range, w, fits);
   }
 
   private updateCombatMatch(): void {
@@ -864,7 +943,7 @@ export class World {
       const t = this.target[i]!;
       if (!this.alive[i] || t < 0) continue;
       this.after[t]!++;
-      if (this.targetDistance(this.x[i]!, this.y[i]!, t) > this.rangeOf(i)) continue;
+      if (this.inside[i]! < 0 ? !this.canShoot(i, t) : this.targetDistance(this.x[i]!, this.y[i]!, t) > this.rangeOf(i)) continue;
       this.underFire[t] = 1;
       if (this.groupOf[i]! >= 0) this.calls.push(t, this.groupOf[i]!);
     }
@@ -986,13 +1065,17 @@ export class World {
         const reach = hunting ? COMBAT.groupCallRadius : this.thenGuard[i] === GUARD_AUTO ? COMBAT.callRadius : 0;
         const keep =
           this.validTarget(i, tgt, w) &&
-          ((this.underFire[tgt] && this.targetDistance(cx, cy, tgt) <= reach) || tgt < this.count || hunting ? this.targetDistance(cx, cy, tgt) <= radius : this.targetDistance(xi, yi, tgt) <= w.range);
+          (!hunting && !guard
+            ? this.canShoot(i, tgt)
+            : (this.underFire[tgt] && this.targetDistance(cx, cy, tgt) <= reach) || tgt < this.count || hunting
+              ? this.targetDistance(cx, cy, tgt) <= radius
+              : this.canShoot(i, tgt));
         if (!keep) tgt = -1;
       }
       const lost = this.target[i]! >= 0 && tgt < 0;
       if (lost || (i + this.tick) % COMBAT.targetScanTicks === 0) {
         // Still closing in: something nearer may have come into range.
-        const closing = tgt >= 0 && (hunting || guard) && this.targetDistance(xi, yi, tgt) > w.range;
+        const closing = tgt >= 0 && (hunting || guard) && !this.canShoot(i, tgt);
         if (tgt < 0 || closing) {
           const found = this.findTarget(i, w, cx, cy, radius, hunting);
           if (found >= 0) tgt = found;
@@ -1025,11 +1108,11 @@ export class World {
     let ey = 0;
     if (ground) {
       [ex, ey] = this.fireSpot(i);
-      inRange = F.distance(xi, yi, ex, ey) <= w.range;
+      inRange = this.canReach(i, ex, ey);
       ax = A.atan2(ey - yi, ex - xi);
     } else if (tgt >= 0) {
       [ex, ey] = this.aimPoint(i, tgt);
-      inRange = F.distance(xi, yi, ex, ey) <= w.range;
+      inRange = this.canReach(i, ex, ey);
       ax = A.atan2(ey - yi, ex - xi);
     }
     const type = UNITS[this.utype[i]!]!;
@@ -1066,7 +1149,7 @@ export class World {
     let tgt = this.target[i]!;
     if (tgt >= this.count || !this.reachesFrom(id, tgt, w, this.team[i]!)) tgt = -1;
     if (tgt < 0 && (i + this.tick) % COMBAT.targetScanTicks === 0) {
-      tgt = this.nearestEnemyAt(this.team[i]!, cx, cy, w.range + half, w);
+      tgt = this.nearestInSights(this.team[i]!, cx, cy, w, half);
       if (!this.reachesFrom(id, tgt, w, this.team[i]!)) tgt = -1;
     }
     this.target[i] = tgt;
@@ -1080,8 +1163,14 @@ export class World {
 
   private reachesFrom(id: number, t: number, w: Weapon, team: number): boolean {
     if (t < 0 || !this.canHitUnit(t, team, w)) return false;
-    const [px, py] = this.base!.nearestPoint(id, this.x[t]!, this.y[t]!);
-    return F.distance(px, py, this.x[t]!, this.y[t]!) <= w.range;
+    return this.buildingReaches(id, w.range, this.x[t]!, this.y[t]!);
+  }
+
+  /** Whether a gun in or on building `id` reaches (x, y): range counts from its walls, and rock stops the shot. */
+  buildingReaches(id: number, range: Fixed, x: Fixed, y: Fixed): boolean {
+    const [px, py] = this.base!.nearestPoint(id, x, y);
+    const [cx, cy] = this.base!.middle(id);
+    return F.distance(px, py, x, y) <= this.reachAt(range, this.highAt(cx, cy), x, y) && this.clearShot(cx, cy, x, y);
   }
 
   // ---- battle systems: fog, ranks, mending, crushing, abilities ----------------
@@ -1094,11 +1183,11 @@ export class World {
   /** Works out what each side sees: a circle round each of its units and buildings. */
   private updateFog(): void {
     if (!this.fogOn) return;
-    const size = this.map.size;
+    const size = this.map.width;
     this.fogNow.fill(0);
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i] || this.inside[i]! >= 0) continue;
-      reveal(this.fogNow, size, this.x[i]! >> F.FRACTION_BITS, this.y[i]! >> F.FRACTION_BITS, UNITS[this.utype[i]!]!.sight, 1 << this.team[i]!);
+      reveal(this.fogNow, size, this.map.height, this.x[i]! >> F.FRACTION_BITS, this.y[i]! >> F.FRACTION_BITS, UNITS[this.utype[i]!]!.sight, 1 << this.team[i]!);
     }
     this.base!.revealFog(this.fogNow);
     let sum = 0;
@@ -1240,13 +1329,13 @@ export class World {
     const team = this.team[i]!;
     const xi = this.x[i]!;
     const yi = this.y[i]!;
-    const near = this.nearestEnemyAt(team, xi, yi, w.range, w);
-    if (near >= 0 && this.targetDistance(cx, cy, near) <= radius) return near;
+    const near = this.nearestInSights(team, xi, yi, w);
+    if (near >= 0 && (radius <= w.range || this.targetDistance(cx, cy, near) <= radius)) return near;
     const breaks = World.hitPercent(w, ARMOR_STRUCTURE) > 0;
     if (breaks) {
       // No unit to fire at: buildings in range. On an attack move (or with charges), any
       // building; otherwise only defenses, which would fire back.
-      const id = this.base!.buildingInRange(team, xi, yi, w.range, hunting || w.buildingsOnly === 1);
+      const id = this.base!.buildingInRange(team, xi, yi, w.range, hunting || w.buildingsOnly === 1, (x, y) => this.canReach(i, x, y));
       if (id >= 0) return this.count + id;
     }
     if (radius <= w.range) return -1;
@@ -1427,19 +1516,19 @@ export class World {
   /** Sends units on an attack move to a spot (the computer's side). Not a player command, so not logged. */
   attackMove(units: number[], x: Fixed, y: Fixed): void {
     if (units.length === 0) return;
-    this.startGroup([...units].sort((a, b) => a - b), [this.clampCoord(x), this.clampCoord(y)], MOVE_ATTACK, 0, 0);
+    this.startGroup([...units].sort((a, b) => a - b), [this.clampX(x), this.clampY(y)], MOVE_ATTACK, 0, 0);
   }
 
   /** Whether unit i could fire at an enemy unit from where it stands. */
   enemyInRange(i: number): boolean {
     const w = WEAPONS[UNITS[this.utype[i]!]!.weapon]!;
-    return this.nearestEnemyAt(this.team[i]!, this.x[i]!, this.y[i]!, w.range, w) >= 0;
+    return this.nearestInSights(this.team[i]!, this.x[i]!, this.y[i]!, w) >= 0;
   }
 
   /** Whether unit i has no target in range. */
   idleGun(i: number): boolean {
     const t = this.target[i]!;
-    return t < 0 || this.targetDistance(this.x[i]!, this.y[i]!, t) > this.rangeOf(i);
+    return t < 0 || !this.canShoot(i, t);
   }
 
   /** Unit u fires at building `id` until it is gone, as with Force fire (the computer's side, to break a wall). */
@@ -1463,7 +1552,7 @@ export class World {
 
   private updateMovement(): void {
     const tank = this.config.tank;
-    const size = this.map.size;
+    const size = this.map.width;
     const arrive2 = this.config.squad.arriveRadius * this.config.squad.arriveRadius;
     const half = F.HALF;
 
@@ -1509,7 +1598,7 @@ export class World {
       const h = this.hull[i]!;
       x += ((A.cos(h) * speed) >> 10) + this.pushX[i]!;
       y += ((A.sin(h) * speed) >> 10) + this.pushY[i]!;
-      this.resolveRocks(x, y, this.radius[i]!);
+      this.resolveRocks(x, y, this.radius[i]!, this.map, this.base !== null && this.classOf(i) === HAUL);
       this.x[i] = this.outX;
       this.y[i] = this.outY;
     }
@@ -1573,13 +1662,16 @@ export class World {
   /** How fast each unit drove in this update (sub-tiles), for crushing. */
   private readonly rolling: Int32Array;
   private outX = 0;
+  private pulledIn = 0;
   private outY = 0;
 
-  /** Moves a circle of radius r out of rock tiles and inside the map edge; result in outX, outY. */
-  private resolveRocks(x: Fixed, y: Fixed, r: Fixed, map: TileMap = this.map): void {
-    const limit = F.fromInt(this.map.size);
-    x = x < r ? r : x > limit - r ? limit - r : x;
-    y = y < r ? r : y > limit - r ? limit - r : y;
+  /** Moves a circle of radius r out of rock tiles (with `haul`, out of rough ground too) and inside the map edge; result in outX, outY. */
+  private resolveRocks(x: Fixed, y: Fixed, r: Fixed, map: TileMap = this.map, haul = false): void {
+    const { width, blocked, ground } = map;
+    const right = F.fromInt(this.map.width) - r;
+    const bottom = F.fromInt(this.map.height) - r;
+    x = x < r ? r : x > right ? right : x;
+    y = y < r ? r : y > bottom ? bottom : y;
     const r2 = r * r;
     const tx0 = (x - r) >> F.FRACTION_BITS;
     const tx1 = (x + r) >> F.FRACTION_BITS;
@@ -1587,7 +1679,8 @@ export class World {
     const ty1 = (y + r) >> F.FRACTION_BITS;
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
-        if (!map.isBlocked(tx, ty)) continue;
+        const c = ty * width + tx;
+        if (!blocked[c] && !(haul && ground.kind[c] === ROUGH)) continue;
         const left = tx << F.FRACTION_BITS;
         const top = ty << F.FRACTION_BITS;
         const right = left + F.ONE;
@@ -1689,8 +1782,8 @@ export class World {
           for (let attempt = 0; attempt < 6; attempt++) {
             const spread = away ? this.rng.nextInt(A.TURN >> 2) - (A.TURN >> 3) : 0;
             const a = A.wrap(base + spread + attempt * (A.TURN / 6));
-            const px = this.clampCoord(this.x[u]! + ((A.cos(a) * dist) >> 10));
-            const py = this.clampCoord(this.y[u]! + ((A.sin(a) * dist) >> 10));
+            const px = this.clampX(this.x[u]! + ((A.cos(a) * dist) >> 10));
+            const py = this.clampY(this.y[u]! + ((A.sin(a) * dist) >> 10));
             if (!this.viewOf(this.team[u]!).reachable[this.map.cellAt(px, py)]) continue;
             // Drives straight unless rock is in the way; then it follows a route.
             this.startLeg(u, px, py, px, py, MOVE_NORMAL);
@@ -1738,8 +1831,8 @@ export class World {
         break;
       }
       case CMD_FORCE_FIRE: {
-        const fx = this.clampCoord(cmd.x ?? 0);
-        const fy = this.clampCoord(cmd.y ?? 0);
+        const fx = this.clampX(cmd.x ?? 0);
+        const fy = this.clampY(cmd.y ?? 0);
         const at = this.base ? this.whatStandsAt(fx, fy) : -1;
         for (const u of units) {
           this.resetOrder(u);
@@ -1755,7 +1848,7 @@ export class World {
         const raw = cmd.kind === CMD_MOVE ? [cmd.x ?? 0, cmd.y ?? 0] : (cmd.points ?? []);
         const spots: number[] = [];
         for (let k = 0; k + 1 < raw.length && spots.length < 64; k += 2) {
-          spots.push(this.clampCoord(raw[k]!), this.clampCoord(raw[k + 1]!));
+          spots.push(this.clampX(raw[k]!), this.clampY(raw[k + 1]!));
         }
         if (spots.length === 0) return;
         const mode = cmd.mode === MOVE_ATTACK || cmd.mode === MOVE_FORCE ? cmd.mode : 0;
@@ -1772,8 +1865,8 @@ export class World {
   addUnit(team: number, type: number, x: Fixed, y: Fixed): number {
     for (let i = 0; i < this.count; i++) {
       if (this.alive[i]) continue;
-      const cx = this.clampCoord(x);
-      const cy = this.clampCoord(y);
+      const cx = this.clampX(x);
+      const cy = this.clampY(y);
       this.x[i] = cx;
       this.y[i] = cy;
       this.hull[i] = 0;
@@ -1814,7 +1907,7 @@ export class World {
 
   /** Sends one unit to a spot (a new unit heading for its rally point). Not a player command, so not logged. */
   moveUnit(u: number, x: Fixed, y: Fixed): void {
-    this.startGroup([u], [this.clampCoord(x), this.clampCoord(y)], MOVE_NORMAL, 0, 0);
+    this.startGroup([u], [this.clampX(x), this.clampY(y)], MOVE_NORMAL, 0, 0);
   }
 
   // ---- saving ------------------------------------------------------------------
@@ -1830,7 +1923,6 @@ export class World {
       tick: this.tick,
       checksum: this.checksum(),
       world: pack(this, WORLD_SKIP),
-      map: pack(this.map, new Set(['size'])), // steps and areas are worked out again on loading
       rng: this.rng.seed,
       routes: this.routes.map((r, k) => ({ ...r.saveEntries(this.parked[k]!), builds: r.builds })),
       squads: this.squads.map((s) => ({
@@ -1850,7 +1942,7 @@ export class World {
   /** A world that carries on from a save. Throws if the save does not fit. */
   static fromSave(save: WorldSave): World {
     if (save.format !== SAVE_FORMAT) throw new Error(`save format ${save.format} is not ${SAVE_FORMAT}`);
-    const map = MAPS[save.setup.map] ?? MAP1;
+    const map = MAPS[save.setup.map] ?? MAPS[0]!;
     const config = save.mode === 'match' ? matchConfig(CONFIG, map) : CONFIG;
     const w = new World(save.seed, save.count, save.mode, config, save.factions, save.setup);
     w.loadState(save);
@@ -1859,15 +1951,15 @@ export class World {
 
   private loadState(save: WorldSave): void {
     unpack(this, save.world);
-    unpack(this.map, save.map);
-    this.map.relabel();
     this.rng.restore(save.rng);
     // Routes are rebuilt from the map as it was saved, with the same use history.
-    // (Saves from before 0.9.2 hold one list for both sides: those routes are planned afresh.)
-    if (this.base && save.base) this.base.loadState(save.base);
+    if (this.base && save.base) {
+      this.base.loadState(save.base);
+      this.base.drawMap(this.map);
+    }
     for (let k = 0; k < this.views.length; k++) {
       if (this.fogOn) this.base!.drawView(this.views[k]!, k);
-      const saved = Array.isArray(save.routes) ? save.routes[k] : undefined;
+      const saved = save.routes[k];
       if (!saved) continue;
       this.parked[k] = this.routes[k]!.restoreEntries(saved, saved.builds);
       this.markParked(k);
@@ -1878,7 +1970,7 @@ export class World {
       this.squads.push({ team: s.team, goal: s.goal, field, pendingGoal: s.pendingGoal, retargetAt: s.retargetAt });
     }
     this.moveGroups.length = 0;
-    for (const g of save.moveGroups) this.moveGroups.push(g ? { ...g, hx: g.hx ?? 0, hy: g.hy ?? 0, members: [...g.members], want: [...g.want], stops: [...g.stops] } : null);
+    for (const g of save.moveGroups) this.moveGroups.push(g ? { ...g, members: [...g.members], want: [...g.want], stops: [...g.stops] } : null);
     this.commandEvents = [...save.commandEvents];
     this.eventCount = 0;
   }
@@ -1944,9 +2036,16 @@ export class World {
     this.startGroup(members, want, mode, grp.loop, this.thenGuard[members[0]!]!);
   }
 
-  /** Size class of unit i for routes: whether it needs a gap of two tiles. */
-  private classOf(i: number): number {
-    return this.radius[i]! > F.HALF ? WIDE : SMALL;
+  /** Size class of unit i for routes: whether it needs a gap of two tiles, and whether rough ground stops it. */
+  classOf(i: number): number {
+    return this.radius[i]! > F.HALF ? this.classOfType(this.utype[i]!) : SMALL;
+  }
+
+  /** The same for a unit type. HAUL only where the map has rough ground: elsewhere harvesters go where tanks go. */
+  classOfType(type: number): number {
+    const u = UNITS[type]!;
+    if (type > 0 && u.radius <= F.HALF) return SMALL;
+    return this.map.ground.hasRough && u.role === 'harvester' && !u.rough ? HAUL : WIDE;
   }
 
   /** The connected area unit i stands in (or the nearest one), as its side knows the map, or -1. */
@@ -1958,8 +2057,8 @@ export class World {
   }
 
   private centreOf(c: number): [Fixed, Fixed] {
-    const cx = c % this.map.size;
-    return [F.fromInt(cx) + F.HALF, F.fromInt((c - cx) / this.map.size) + F.HALF];
+    const cx = c % this.map.width;
+    return [F.fromInt(cx) + F.HALF, F.fromInt((c - cx) / this.map.width) + F.HALF];
   }
 
   /** The unit or building the player knows of at a spot, as a target number, or -1. */
@@ -1993,7 +2092,7 @@ export class World {
       const half = this.radius[i]! >> 1;
       const c0 = this.map.cellAt(this.x[i]! - half, this.y[i]! - half);
       const c1 = this.map.cellAt(this.x[i]! + half, this.y[i]! + half);
-      const size = this.map.size;
+      const size = this.map.width;
       for (let c = c0; c <= c1; c += size) for (let n = c; n % size <= c1 % size; n++) {
         seen.add(n);
         if (n % size === size - 1) break;
@@ -2053,12 +2152,18 @@ export class World {
     };
     for (const u of units) if (this.classOf(u) === WIDE) add(this.areaOf(u), u);
     const wide = [...parts.entries()];
-    const cells = this.map.size * this.map.size;
+    const cells = this.map.width * this.map.height;
     const view = this.viewOf(this.team[units[0]!]!);
     for (const u of units) {
-      if (this.classOf(u) === WIDE) continue;
+      const cls = this.classOf(u);
+      if (cls === WIDE) continue;
       const area = this.areaOf(u);
       if (area < 0) continue;
+      if (cls === HAUL) {
+        // Harvesters may need another way than the rest.
+        add(2 * cells + area, u);
+        continue;
+      }
       // Soldiers join the largest group of vehicles on the same ground.
       let host = -1;
       let most = 0;
@@ -2074,7 +2179,7 @@ export class World {
     }
     for (const [key, list] of parts) {
       const cls = key >= cells || key < 0 ? this.classOf(list[0]!) : WIDE;
-      const area = key >= cells ? key - cells : key;
+      const area = key >= 2 * cells ? key - 2 * cells : key >= cells ? key - cells : key;
       if (area < 0) continue;
       this.startPart(list.sort((a, b) => a - b), want, mode, loop, thenGuard, cls, area);
     }
@@ -2128,7 +2233,7 @@ export class World {
       cx += this.x[u]!;
       cy += this.y[u]!;
     }
-    const start = this.spotIn(map, cls, area, this.clampCoord(Math.trunc(cx / n)), this.clampCoord(Math.trunc(cy / n)));
+    const start = this.spotIn(map, cls, area, this.clampX(Math.trunc(cx / n)), this.clampY(Math.trunc(cy / n)));
     let g = this.moveGroups.indexOf(null);
     if (g < 0) g = this.moveGroups.length;
     this.moveGroups[g] = {
@@ -2156,8 +2261,8 @@ export class World {
       this.thenGuard[u] = thenGuard;
       this.slack[u] = slack;
       if (mode === MOVE_FORCE) this.target[u] = -1;
-      this.destX[u] = this.clampCoord(start[0] + this.offX[u]!);
-      this.destY[u] = this.clampCoord(start[1] + this.offY[u]!);
+      this.destX[u] = this.clampX(start[0] + this.offX[u]!);
+      this.destY[u] = this.clampY(start[1] + this.offY[u]!);
     }
   }
 
@@ -2182,7 +2287,7 @@ export class World {
         const [tx, ty] = this.placeOf(u, grp);
         if (
           (this.order[u] === ORDER_ATTACK_MOVE && this.target[u]! >= 0) ||
-          (F.distance(this.x[u]!, this.y[u]!, tx, ty) > orders.groupLagDistance && !this.isAhead(u, grp, tx, ty))
+          (F.distance(this.x[u]!, this.y[u]!, tx, ty) > orders.groupLagDistance + this.pulledIn && !this.isAhead(u, grp, tx, ty))
         ) {
           behind++;
         }
@@ -2228,7 +2333,7 @@ export class World {
       if (!this.clearLine(team, grp.ax, grp.ay, sx, sy, grp.cls)) {
         const field = this.fieldFor(team, this.map.cellAt(sx, sy), grp.cls);
         if (!field) continue; // wait a moment for the route
-        const size = this.map.size;
+        const size = this.map.width;
         let cell = this.map.cellAt(grp.ax, grp.ay);
         // Straight to the farthest of the next tiles it can see, so the way doesn't zigzag from tile to tile.
         for (let k = 0; k < 8; k++) {
@@ -2267,10 +2372,10 @@ export class World {
     const goal = this.map.cellAt(grp.stops[grp.index * 2]!, grp.stops[grp.index * 2 + 1]!);
     const field = this.fieldFor(this.team[grp.members[0]!]!, goal, cls);
     if (!field) return -1;
-    const size = this.map.size;
+    const size = this.map.width;
     let cell = this.map.cellAt(x, y);
     let left = 0;
-    for (let k = 0; k < 4 * size; k++) {
+    for (let k = 0; k < 2 * (size + this.map.height); k++) {
       const d = field.dir[cell]!;
       if (d === DIR_GOAL) return left;
       if (d === DIR_NONE) return -1;
@@ -2296,7 +2401,9 @@ export class World {
    * A unit's place in its group right now: beside the leader point, kept on the
    * map. A place inside rock is pulled in toward the leader point, half a tile at
    * a time, until it is on open ground: the formation squeezes past rock and
-   * spreads out again after it, keeping each unit's lane.
+   * spreads out again after it, keeping each unit's lane. Notes in `pulledIn`
+   * how far the place was moved: a squeezed crowd can't all stand at the leader
+   * point, so on a ramp or between blocks its units follow in a longer column.
    */
   private placeOf(u: number, grp: MoveGroup): [Fixed, Fixed] {
     const ox = this.offX[u]!;
@@ -2307,17 +2414,30 @@ export class World {
     const map = this.viewOf(this.team[u]!);
     const region = map.region[cls]!;
     const area = region[this.map.cellAt(grp.ax, grp.ay)]!;
-    for (let k = steps; k > 0; k--) {
-      const x = this.clampCoord(grp.ax + Math.trunc((ox * k) / steps));
-      const y = this.clampCoord(grp.ay + Math.trunc((oy * k) / steps));
-      if (region[this.map.cellAt(x, y)] === area) return this.roomy(map, x, y, cls);
+    // Never over a cliff or beyond rock: out from the leader point, stop at the first of either.
+    const { rock, width } = map;
+    let out = 0;
+    while (out < steps) {
+      const x = this.clampX(grp.ax + Math.trunc((ox * (out + 1)) / steps));
+      const y = this.clampY(grp.ay + Math.trunc((oy * (out + 1)) / steps));
+      if (rock[(y >> F.FRACTION_BITS) * width + (x >> F.FRACTION_BITS)]) break;
+      out++;
     }
+    for (let k = out; k > 0; k--) {
+      const x = this.clampX(grp.ax + Math.trunc((ox * k) / steps));
+      const y = this.clampY(grp.ay + Math.trunc((oy * k) / steps));
+      if (region[this.map.cellAt(x, y)] === area) {
+        this.pulledIn = Math.trunc((len * (steps - k)) / steps);
+        return this.roomy(map, x, y, cls);
+      }
+    }
+    this.pulledIn = len;
     return [grp.ax, grp.ay];
   }
 
   /** The spot moved away from rock faces so a unit of size class `cls` fits there (unchanged if that leaves its area). */
   private roomy(map: TileMap, x: Fixed, y: Fixed, cls: number): [Fixed, Fixed] {
-    this.resolveRocks(x, y, (cls === WIDE ? this.config.tank.radius : this.config.orders.soldierRadius) + (F.ONE >> 3), map);
+    this.resolveRocks(x, y, (cls !== SMALL ? this.config.tank.radius : this.config.orders.soldierRadius) + (F.ONE >> 3), map, cls === HAUL);
     const region = map.region[cls]!;
     return region[this.map.cellAt(this.outX, this.outY)] === region[this.map.cellAt(x, y)] ? [this.outX, this.outY] : [x, y];
   }
@@ -2359,8 +2479,8 @@ export class World {
       // early. Aiming at the place itself, a fast unit passes it, turns back, and shakes.
       const cls = this.classOf(i);
       for (let far = 2; far > 0; far--) {
-        const px = this.clampCoord(tx + far * grp.hx);
-        const py = this.clampCoord(ty + far * grp.hy);
+        const px = this.clampX(tx + far * grp.hx);
+        const py = this.clampY(ty + far * grp.hy);
         if (this.viewOf(this.team[i]!).region[cls]![this.map.cellAt(px, py)] !== this.areaOf(i) || (d > orders.arriveRadius && !this.clearLine(this.team[i]!, x, y, px, py, cls))) continue;
         const full = this.driveToward(i, px, py, -1, true, false, true);
         const pace = Math.max(0, grp.speed - (early >> 2));
@@ -2421,9 +2541,17 @@ export class World {
   }
 
   /** Keeps a position on the map, a tank's radius from the edge. */
-  clampCoord(v: number): Fixed {
+  clampX(v: number): Fixed {
+    return this.clampTo(v, this.map.width);
+  }
+
+  clampY(v: number): Fixed {
+    return this.clampTo(v, this.map.height);
+  }
+
+  private clampTo(v: number, tiles: number): Fixed {
     const r = this.config.tank.radius;
-    const limit = F.fromInt(this.map.size) - r;
+    const limit = F.fromInt(tiles) - r;
     const w = Math.trunc(v);
     return w < r ? r : w > limit ? limit : w;
   }
@@ -2431,7 +2559,7 @@ export class World {
   /** The spot itself if it is on reachable ground, else the centre of the nearest reachable tile. */
   snapToReachable(x: Fixed, y: Fixed): [Fixed, Fixed] | null {
     if (this.map.reachable[this.map.cellAt(x, y)]) return [x, y];
-    const size = this.map.size;
+    const size = this.map.width;
     const tx = x >> F.FRACTION_BITS;
     const ty = y >> F.FRACTION_BITS;
     for (let r = 1; r <= 16; r++) {
@@ -2440,7 +2568,7 @@ export class World {
           if (Math.max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy) !== r) continue;
           const nx = tx + dx;
           const ny = ty + dy;
-          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= this.map.height) continue;
           if (this.map.reachable[ny * size + nx]) return [F.fromInt(nx) + F.HALF, F.fromInt(ny) + F.HALF];
         }
       }
@@ -2636,12 +2764,17 @@ export class World {
         return this.base ? this.base.steerHarvester(i) : 0;
       case ORDER_FORCE_FIRE: {
         const [fx, fy] = this.fireSpot(i);
-        if (F.distance(x, y, fx, fy) <= near) return 0;
+        if (F.distance(x, y, fx, fy) <= this.nearFor(i, near, fx, fy) && this.clearShot(x, y, fx, fy)) return 0;
         return this.driveToward(i, fx, fy, this.map.cellAt(fx, fy));
       }
       default:
         return 0;
     }
+  }
+
+  /** `near`, but from high ground to a spot on low ground its whole reach: closer by would mean leaving the plateau. */
+  private nearFor(i: number, near: number, x: Fixed, y: Fixed): number {
+    return this.base && this.highAt(this.x[i]!, this.y[i]!) && !this.highAt(x, y) ? this.rangeOf(i) + COMBAT.highGroundRange : near;
   }
 
   /** Drives unit i to within `near` of target t, going round friends who already stand and fire. */
@@ -2653,7 +2786,8 @@ export class World {
       this.press[i]!--;
       near = Math.trunc((near * COMBAT.pressPercent) / 100);
     }
-    if (this.targetDistance(x, y, t) <= near) {
+    const [ax, ay] = this.base ? this.aimPoint(i, t) : [this.x[t]!, this.y[t]!];
+    if (F.distance(x, y, ax, ay) <= this.nearFor(i, near, ax, ay) && this.clearShot(x, y, ax, ay)) {
       this.flank[i] = 0;
       return 0;
     }
@@ -2712,7 +2846,7 @@ export class World {
    */
   driveToward(i: number, px: Fixed, py: Fixed, goalCell: number, straightWhenClear = false, flanking = false, gentle = false): number {
     const tank = this.config.tank;
-    const size = this.map.size;
+    const size = this.map.width;
     const x = this.x[i]!;
     const y = this.y[i]!;
     const cls = this.classOf(i);
@@ -2809,9 +2943,10 @@ export class World {
    * where units stand still count as blocked too, except close to either end.
    */
   private clearLine(team: number, x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed, cls: number, around = false): boolean {
-    const r = cls === WIDE ? this.config.orders.wideClearance : this.config.orders.soldierClearance;
+    const r = cls !== SMALL ? this.config.orders.wideClearance : this.config.orders.soldierClearance;
     const r2 = r * r;
-    const { size, blocked } = this.viewOf(team);
+    const { width: size, height, blocked, ground } = this.viewOf(team);
+    const kind = cls === HAUL && ground.hasRough ? ground.kind : null;
     const parkedMap = this.parkedMap[this.fogOn ? team : 0]!;
     const dx = x1 - x0;
     const dy = y1 - y0;
@@ -2823,10 +2958,10 @@ export class World {
       const tx0 = Math.max(0, (sx - r) >> F.FRACTION_BITS);
       const tx1 = Math.min(size - 1, (sx + r) >> F.FRACTION_BITS);
       const ty0 = Math.max(0, (sy - r) >> F.FRACTION_BITS);
-      const ty1 = Math.min(size - 1, (sy + r) >> F.FRACTION_BITS);
+      const ty1 = Math.min(height - 1, (sy + r) >> F.FRACTION_BITS);
       for (let ty = ty0; ty <= ty1; ty++) {
         for (let tx = tx0; tx <= tx1; tx++) {
-          if (!blocked[ty * size + tx]) continue;
+          if (!blocked[ty * size + tx] && !(kind && kind[ty * size + tx] === ROUGH)) continue;
           const left = tx << F.FRACTION_BITS;
           const top = ty << F.FRACTION_BITS;
           const ox = sx < left ? left - sx : sx > left + F.ONE ? sx - left - F.ONE : 0;

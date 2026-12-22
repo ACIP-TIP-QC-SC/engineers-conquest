@@ -60,14 +60,14 @@ test('place a power plant by touch: it goes up, Scrap goes down and power comes 
   const first = await ec(page, (e) => e.placement());
   expect(first?.ok).toBe(true);
   // Tap the HQ: red, and Place explains instead of building.
-  const [hx, hy] = await ec(page, (e) => e.tileScreen(11, 105));
+  const [hx, hy] = await ec(page, (e) => e.tileScreen(23, 161));
   await tapAt(page, hx, hy);
   await expect.poll(() => ec(page, (e) => e.placement()?.ok)).toBe(false);
   await expect(page.locator('#place-text')).toContainText('in the way');
   await page.locator('#place-ok').click();
   await expect(page.locator('#toast')).toContainText('in the way');
   // Back to a spot that fits, then Place.
-  const [fx, fy] = await ec(page, (e) => e.tileScreen(18, 106));
+  const [fx, fy] = await ec(page, (e) => e.tileScreen(30, 162));
   await tapAt(page, fx, fy);
   await expect.poll(() => ec(page, (e) => e.placement()?.ok)).toBe(true);
   await page.locator('#place-ok').click();
@@ -90,7 +90,7 @@ test('placing a defense shows how far it fires; other buildings show no circle',
   const circle = (await ec(page, (e) => e.placingRange()))!;
   expect(circle[2]).toBeGreaterThan(4);
   // It moves along with the building.
-  const [x, y] = await ec(page, (e) => e.tileScreen(18, 112));
+  const [x, y] = await ec(page, (e) => e.tileScreen(30, 168));
   await tapAt(page, x, y);
   await expect.poll(async () => (await ec(page, (e) => e.placingRange()))!.slice(0, 2)).not.toEqual(circle.slice(0, 2));
   await page.locator('#place-cancel').click();
@@ -220,9 +220,9 @@ test('tap a barracks: queue Demolition Crews, set the rally point, then sell it'
   await batch(1);
   await page.locator('#bp-units [data-unit="demolitionCrew"]').click();
   // Tap the ground: the rally point.
-  const [gx, gy] = await ec(page, (e) => e.tileScreen(16, 112));
+  const [gx, gy] = await ec(page, (e) => e.tileScreen(28, 168));
   await tapAt(page, gx, gy);
-  await expect.poll(() => ec3(page, (e) => e.rally(e.selectedBuilding())[0])).toBeGreaterThan(16 * 1024);
+  await expect.poll(() => ec3(page, (e) => e.rally(e.selectedBuilding())[0])).toBeGreaterThan(28 * 1024);
   await expect.poll(() => ec3(page, (e) => e.unitRoles().tank ?? 0), { timeout: 30_000 }).toBe(out + 1);
   await expect(page.locator('#toast')).toContainText('Demolition Crew ready');
   // Sell: the first tap asks, the second sells for half the price.
@@ -255,8 +255,8 @@ test('draw a wall by dragging, with no selection box, and it goes up', async ({ 
   await page.getByRole('tab', { name: 'Defenses' }).click();
   await page.locator('[data-building="concreteWall"]').click();
   await expect(page.locator('#place-bar')).toBeVisible();
-  const [ax, ay] = await ec(page, (e) => e.tileScreen(8, 112));
-  const [bx, by] = await ec(page, (e) => e.tileScreen(13, 112));
+  const [ax, ay] = await ec(page, (e) => e.tileScreen(20, 168));
+  const [bx, by] = await ec(page, (e) => e.tileScreen(25, 168));
   // Half-way through the drag, no selection box shows.
   expect(await dragHalf(page, ax, ay, bx, by)).toBe(true);
   await dragAt(page, '#game', ax, ay, bx, by);

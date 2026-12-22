@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { World, matchConfig, type WorldSave } from '../../src/sim/world';
-import { BUILDINGS, ECONOMY, FACTION_CIVIL, FACTION_MECHANICAL, MAP1, UNITS } from '../../src/sim/catalog';
+import { BUILDINGS, ECONOMY, FACTION_CIVIL, FACTION_MECHANICAL, UNITS } from '../../src/sim/catalog';
 import { CMD_BUILD, CMD_BUILD_WALL, CMD_FORCE_FIRE, CMD_MOVE, CMD_QUEUE, CMD_RALLY, type Command } from '../../src/sim/commands';
 import { B_DONE } from '../../src/sim/placement';
 import * as F from '../../src/sim/fixed';
+import { MAP1 } from './flat-city';
 
 const id = (s: string): number => BUILDINGS.findIndex((b) => b.id === s);
 const unit = (s: string): number => UNITS.findIndex((u) => u.id === s);

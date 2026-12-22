@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { Heights, PLATEAU_HEIGHT } from '../../src/render/landscape';
+import { buildGround } from '../../src/sim/terrain';
 import { CameraRig } from '../../src/render/camera-rig';
 
 function rig() {
-  const r = new CameraRig(new THREE.PerspectiveCamera(), { tiles: 128 });
+  const r = new CameraRig(new THREE.PerspectiveCamera(), { width: 128, height: 128 });
   r.resize(1180, 820);
   r.jumpTo(64, 64, 72);
   return r;
@@ -80,5 +82,84 @@ describe('camera rig', () => {
     r.update(16);
     r.pan(500, 400, 10, 0, 1);
     expect(r.gliding).toBe(false);
+  });
+
+  it('keeps to a map that is wider than high', () => {
+    const r = rig();
+    r.setBounds(200, 100);
+    r.jumpTo(500, 500);
+    expect([r.focusX, r.focusZ]).toEqual([200, 100]);
+  });
+});
+
+describe('raised ground on screen', () => {
+  // A plateau from x 40 on, with a ramp up to it from x 33 (its top) back to 26.
+  const ground = buildGround({
+    width: 128,
+    height: 128,
+    plateaus: [
+      [
+        [40, 0],
+        [128, 0],
+        [128, 128],
+        [40, 128],
+      ],
+    ],
+    ramps: [[33, 60, 7, 12, 'E']],
+  });
+  const heights = new Heights(ground);
+  const at = (x: number, z: number): number => heights.at(x, z);
+
+  it('is flat on both levels, and rises evenly along a ramp', () => {
+    expect(at(20.5, 66.5)).toBe(0);
+    expect(at(60.5, 66.5)).toBe(PLATEAU_HEIGHT);
+    expect(at(36.5, 66.5)).toBeCloseTo(PLATEAU_HEIGHT / 2);
+    for (let x = 33; x < 40; x += 0.25) expect(at(x + 0.25, 66.5)).toBeGreaterThan(at(x, 66.5));
+    // Steep, and one tile wide, at a cliff.
+    expect(at(40, 20.5)).toBe(0);
+    expect(at(41, 20.5)).toBe(PLATEAU_HEIGHT);
+  });
+
+  it('the drawn ground covers the whole map once, facing up, with far fewer triangles than two a tile', () => {
+    for (const flat of [true, false]) {
+      const g = heights.geometry(flat);
+      const p = g.getAttribute('position');
+      const index = g.getIndex()!;
+      let area = 0;
+      for (let k = 0; k < index.count; k += 3) {
+        const [a, b, c] = [index.getX(k), index.getX(k + 1), index.getX(k + 2)] as const;
+        const part = ((p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) - (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a))) / 2;
+        expect(part).toBeGreaterThanOrEqual(0);
+        area += part;
+      }
+      expect(area).toBe(128 * 128);
+      expect(index.count / 3).toBeLessThan(128 * 128);
+    }
+  });
+
+  it('a tap lands on the ground it is seen to hit: high, low and on the ramp', () => {
+    const r = rig();
+    const out = [0, 0, 0];
+    for (const [x, z] of [
+      [70.5, 70.5],
+      [58.5, 40.5],
+      [36.5, 66.5],
+      [30.5, 61.5],
+    ] as const) {
+      r.jumpTo(x + 3, z - 5);
+      r.project(x, at(x, z), z, out);
+      const hit = r.screenToTerrain(out[0]!, out[1]!, at, PLATEAU_HEIGHT)!;
+      expect(hit.x).toBeCloseTo(x, 1);
+      expect(hit.z).toBeCloseTo(z, 1);
+    }
+  });
+
+  it('centres a spot on a plateau in the middle of the view', () => {
+    const r = rig();
+    const out = [0, 0, 0];
+    r.jumpTo(70, r.centreFor(70, PLATEAU_HEIGHT));
+    r.project(70, PLATEAU_HEIGHT, 70, out);
+    expect(out[0]).toBeCloseTo(r.viewWidth / 2, 0);
+    expect(out[1]).toBeCloseTo(r.viewHeight / 2, 0);
   });
 });

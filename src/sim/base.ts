@@ -35,7 +35,7 @@ import {
   type PlaceWorld,
 } from './placement';
 import { World, type MatchSetup } from './world';
-import { SMALL, WIDE, type TileMap } from './map';
+import { SMALL, type TileMap } from './map';
 import { reveal } from './fog';
 import { pack, unpack, type Packed } from './save';
 
@@ -246,7 +246,7 @@ export class Base {
       bKilled: 0,
     }));
     this.fields = map.fields.map((f) => ({ ...f, max: f.amount }));
-    this.place = { tiles: map.tiles, rock: world.map.rock, buildings: this.buildings, fields: this.fields };
+    this.place = { width: map.width, height: map.height, noBuild: map.ground.noBuild, buildings: this.buildings, fields: this.fields };
     if (lab) {
       this.startLab();
       return;
@@ -281,11 +281,12 @@ export class Base {
     const hq = BUILDINGS[enemy.hq]!;
     const hx2 = F.fromInt(ex) + ((hq.w * F.ONE) >> 1);
     const hy2 = F.fromInt(ey) + ((hq.h * F.ONE) >> 1);
-    const mid = F.fromInt(map.tiles >> 1);
-    const len = F.distance(hx2, hy2, mid, mid) || 1;
+    const midX = F.fromInt(map.width >> 1);
+    const midY = F.fromInt(map.height >> 1);
+    const len = F.distance(hx2, hy2, midX, midY) || 1;
     const g = COMBAT.opponent.gatherTiles * F.ONE;
-    this.aiGatherX = hx2 + Math.trunc(((mid - hx2) * g) / len);
-    this.aiGatherY = hy2 + Math.trunc(((mid - hy2) * g) / len);
+    this.aiGatherX = hx2 + Math.trunc(((midX - hx2) * g) / len);
+    this.aiGatherY = hy2 + Math.trunc(((midY - hy2) * g) / len);
     this.aiNextWave = COMBAT.opponent.firstWaveTicks;
     for (const b of this.buildings) {
       if (b.owner === 1 && BUILDINGS[b.type]!.trains.length > 0) {
@@ -299,15 +300,16 @@ export class Base {
   private startLab(): void {
     const w = this.world;
     const map = this.map;
-    const mid = F.fromInt(map.tiles >> 1);
+    const midX = F.fromInt(map.width >> 1);
+    const midY = F.fromInt(map.height >> 1);
     const gap = (COMBAT.lab.startGapTiles * F.ONE) >> 1;
     for (let p = 0; p < 2; p++) {
       const [hx, hy] = map.hq[p]!;
-      const dx = F.fromInt(hx) - mid;
-      const dy = F.fromInt(hy) - mid;
+      const dx = F.fromInt(hx) - midX;
+      const dy = F.fromInt(hy) - midY;
       const len = F.distance(0, 0, dx, dy) || 1;
-      const cx = mid + Math.trunc((dx * gap) / len);
-      const cy = mid + Math.trunc((dy * gap) / len);
+      const cx = midX + Math.trunc((dx * gap) / len);
+      const cy = midY + Math.trunc((dy * gap) / len);
       const list: number[] = [];
       for (const [type, count] of this.setup.armies[p]!) {
         const u = UNITS[type];
@@ -323,12 +325,12 @@ export class Base {
         const row = Math.trunc(k / cols);
         const x = cx + ((2 * col - (cols - 1)) * space) / 2;
         const y = cy + ((2 * row - (cols - 1)) * space) / 2;
-        const spot = w.snapToReachable(w.clampCoord(Math.trunc(x)), w.clampCoord(Math.trunc(y)));
+        const spot = w.snapToReachable(w.clampX(Math.trunc(x)), w.clampY(Math.trunc(y)));
         if (!spot) return;
         const u = w.addUnit(p, type, spot[0], spot[1]);
         if (u < 0) return;
         // Face the other side.
-        w.hull[u] = A.atan2(mid - spot[1], mid - spot[0]);
+        w.hull[u] = A.atan2(midY - spot[1], midX - spot[0]);
         w.turret[u] = w.hull[u]!;
         this.players[p]!.built++;
         if (p === 1) w.guardSpot(u, spot[0], spot[1]);
@@ -447,10 +449,10 @@ export class Base {
 
   private lanesClear(type: number, tx: number, ty: number): boolean {
     const t = BUILDINGS[type]!;
-    const size = this.world.map.size;
+    const size = this.world.map.width;
     for (let y = ty - 1; y <= ty + t.h; y++) {
       for (let x = tx - 1; x <= tx + t.w; x++) {
-        if (x < 0 || y < 0 || x >= size || y >= size) return false;
+        if (x < 0 || y < 0 || x >= size || y >= this.world.map.height) return false;
         if (this.world.map.building[y * size + x]! >= 0) return false;
       }
     }
@@ -464,6 +466,17 @@ export class Base {
     w.mapChanged();
     // The other side finds out when it sees it (see remember()).
     for (let team = 0; team < this.players.length; team++) if (owner < 0 || owner === team || !w.fogOn) w.viewChanged(team);
+  }
+
+  /** Puts the buildings of a loaded save on the map. */
+  drawMap(map: TileMap): void {
+    map.blocked.set(map.rock);
+    map.building.fill(-1);
+    this.buildings.forEach((b, id) => {
+      const t = BUILDINGS[b.type]!;
+      if (b.state !== B_GONE) map.setFootprint(b.tx, b.ty, t.w, t.h, id);
+    });
+    map.refresh();
   }
 
   /** Draws the buildings side `team` knows of on its own map. */
@@ -634,7 +647,7 @@ export class Base {
       let r = b.state === B_DONE ? t.sight : COMBAT.fog.risingSight;
       // A minimap tower needs power to see far.
       if (t.role === 'radar' && this.lowPower(b.owner)) r = Math.min(r, COMBAT.fog.buildingSight);
-      reveal(map, this.world.map.size, b.tx + (t.w >> 1), b.ty + (t.h >> 1), r, 1 << b.owner);
+      reveal(map, this.world.map.width, this.world.map.height, b.tx + (t.w >> 1), b.ty + (t.h >> 1), r, 1 << b.owner);
     }
   }
 
@@ -643,7 +656,7 @@ export class Base {
     const b = this.buildings[id]!;
     if (b.owner === team || !this.world.fogOn) return true;
     const t = BUILDINGS[b.type]!;
-    const size = this.world.map.size;
+    const size = this.world.map.width;
     for (let y = b.ty; y < b.ty + t.h; y++) {
       for (let x = b.tx; x < b.tx + t.w; x++) if ((this.world.fogNow[y * size + x]! >> team) & 1) return true;
     }
@@ -803,7 +816,7 @@ export class Base {
     const w = this.world;
     const b = this.buildings[id]!;
     const [ex, ey] = this.dock(id);
-    const cls = UNITS[type]!.radius > F.HALF ? WIDE : SMALL;
+    const cls = w.classOfType(type);
     const [cx, cy] = this.besideCell(id, ex, ey, cls, w.viewOf(b.owner).mainRegion[cls]!, b.owner);
     if (this.unitsOf(b.owner) >= COMBAT.playerUnitCap) return -1;
     const u = w.addUnit(b.owner, type, cx, cy);
@@ -872,7 +885,7 @@ export class Base {
    * nearest point, or -1. With `any` false, only buildings that fire count.
    * Walls never count: they are obstacles, broken only by Force fire.
    */
-  buildingInRange(team: number, x: Fixed, y: Fixed, range: number, any: boolean): number {
+  buildingInRange(team: number, x: Fixed, y: Fixed, range: number, any: boolean, reaches?: (x: Fixed, y: Fixed) => boolean): number {
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
@@ -881,8 +894,8 @@ export class Base {
       if (!any && t.weapon < 0) continue;
       const [px, py] = this.nearestPoint(id, x, y);
       const d = F.distance(x, y, px, py);
-      if (d > range) continue;
-      if (best < 0 || d < bestD) {
+      if (d > (reaches ? range + COMBAT.highGroundRange : range)) continue;
+      if ((best < 0 || d < bestD) && (!reaches || reaches(px, py))) {
         best = id;
         bestD = d;
       }
@@ -908,18 +921,13 @@ export class Base {
       if (b.reload > 0) b.reload--;
       const cx = F.fromInt(b.tx) + ((t.w * F.ONE) >> 1);
       const cy = F.fromInt(b.ty) + ((t.h * F.ONE) >> 1);
-      const reach = defenseReach(t);
       let tgt = b.target;
       if (tgt >= 0) {
-        const [px, py] = this.nearestPoint(id, w.x[tgt]!, w.y[tgt]!);
-        if (!w.alive[tgt] || w.team[tgt] === b.owner || !w.sees(b.owner, w.x[tgt]!, w.y[tgt]!) || w.inside[tgt]! >= 0 || F.distance(px, py, w.x[tgt]!, w.y[tgt]!) > weapon.range) tgt = -1;
+        if (!w.alive[tgt] || w.team[tgt] === b.owner || !w.sees(b.owner, w.x[tgt]!, w.y[tgt]!) || w.inside[tgt]! >= 0 || !w.buildingReaches(id, weapon.range, w.x[tgt]!, w.y[tgt]!)) tgt = -1;
       }
       if (tgt < 0 && (id + w.tick) % COMBAT.targetScanTicks === 0) {
-        tgt = w.nearestEnemyAt(b.owner, cx, cy, reach, weapon);
-        if (tgt >= 0) {
-          const [px, py] = this.nearestPoint(id, w.x[tgt]!, w.y[tgt]!);
-          if (F.distance(px, py, w.x[tgt]!, w.y[tgt]!) > weapon.range) tgt = -1;
-        }
+        tgt = w.nearestInSights(b.owner, cx, cy, weapon, defenseReach(t) - weapon.range);
+        if (tgt >= 0 && !w.buildingReaches(id, weapon.range, w.x[tgt]!, w.y[tgt]!)) tgt = -1;
       }
       b.target = tgt;
       if (tgt < 0) continue;
@@ -1093,7 +1101,7 @@ export class Base {
   private wallInTheWay(i: number, goal: number): number {
     const w = this.world;
     const u = UNITS[w.utype[i]!]!;
-    const cls = u.radius > F.HALF ? WIDE : SMALL;
+    const cls = w.classOf(i);
     const [sx, sy] = this.besideCell(goal, w.x[i]!, w.y[i]!, cls, w.areaOf(i), 1);
     if (this.edgeDistance(sx, sy, goal) <= (WEAPONS[u.weapon]!.range * 7) >> 3) return -1;
     let best = -1;
@@ -1129,9 +1137,9 @@ export class Base {
     }
     if (n === 0) {
       // Nobody in sight (fog): search the player's start, the middle, the other corners and its own start in turn.
-      const m = this.map.tiles;
+      const { width, height } = this.map;
       const [px, py] = this.map.hq[0];
-      const at = [[px, py], [m >> 1, m >> 1], [px, m - 1 - py], [m - 1 - px, py], [m - 1 - px, m - 1 - py]][Math.trunc(w.tick / 600) % 5]!;
+      const at = [[px, py], [width >> 1, height >> 1], [px, height - 1 - py], [width - 1 - px, py], [width - 1 - px, height - 1 - py]][Math.trunc(w.tick / 600) % 5]!;
       cx = F.fromInt(at[0]!);
       cy = F.fromInt(at[1]!);
       n = 1;
@@ -1238,9 +1246,8 @@ export class Base {
         const x = cmd.x ?? -1;
         const y = cmd.y ?? -1;
         if (!b || !Number.isInteger(x) || !Number.isInteger(y)) return;
-        const max = F.fromInt(w.map.size) - 1;
-        b.rallyX = Math.max(0, Math.min(max, x));
-        b.rallyY = Math.max(0, Math.min(max, y));
+        b.rallyX = Math.max(0, Math.min(F.fromInt(w.map.width) - 1, x));
+        b.rallyY = Math.max(0, Math.min(F.fromInt(w.map.height) - 1, y));
         return;
       }
       case CMD_SELL: {
@@ -1319,7 +1326,7 @@ export class Base {
     if (why !== PLACE_OK) return why;
     const t = BUILDINGS[type]!;
     for (let y = ty; y < ty + t.h; y++) {
-      for (let x = tx; x < tx + t.w; x++) if (!w.viewOf(0).reachable[y * w.map.size + x]) return PLACE_UNREACHABLE;
+      for (let x = tx; x < tx + t.w; x++) if (!w.viewOf(0).reachable[y * w.map.width + x]) return PLACE_UNREACHABLE;
     }
     return PLACE_OK;
   }
@@ -1361,7 +1368,7 @@ export class Base {
       arrived();
       return 0;
     }
-    const cls = UNITS[w.utype[i]!]!.radius > F.HALF ? WIDE : SMALL;
+    const cls = w.classOf(i);
     const [tx, ty, cell] = this.besideCell(id, x, y, cls, w.areaOf(i), w.team[i]!);
     // No room right beside it (other buildings stand close): the nearest spot will do.
     if (F.distance(x, y, tx, ty) <= F.HALF && this.edgeDistance(tx, ty, id) > F.ONE) {
@@ -1387,14 +1394,14 @@ export class Base {
     const view = w.viewOf(team);
     const b = this.buildings[id]!;
     const t = BUILDINGS[b.type]!;
-    const size = w.map.size;
+    const size = w.map.width;
     const region = view.region[cls]!;
     let best = -1;
     let bestD = 0;
     for (let ty = b.ty - 1; ty <= b.ty + t.h; ty++) {
       for (let tx = b.tx - 1; tx <= b.tx + t.w; tx++) {
         if (tx >= b.tx && tx < b.tx + t.w && ty >= b.ty && ty < b.ty + t.h) continue;
-        if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+        if (tx < 0 || ty < 0 || tx >= size || ty >= w.map.height) continue;
         const c = ty * size + tx;
         if (region[c] !== area) continue;
         const d = F.distance(x, y, F.fromInt(tx) + F.HALF, F.fromInt(ty) + F.HALF);

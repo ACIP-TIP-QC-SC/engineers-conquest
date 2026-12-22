@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import { BUILDINGS, FACTIONS, MAPS, type MapDef } from '../../src/sim/catalog';
+import { FlowFieldBuilder } from '../../src/sim/flowfield';
+import { DIR_X, DIR_Y, HAUL, SMALL, TileMap, WIDE } from '../../src/sim/map';
+import { B_DONE, canPlace, PLACE_BLOCKED, PLACE_OK, PLACE_SLOPE } from '../../src/sim/placement';
+import { CLIFF, GROUND, RAMP, buildGround, inShape, type TerrainDef } from '../../src/sim/terrain';
+
+const mapOf = (m: MapDef): TileMap => new TileMap(m.ground, m.hq[0][1] * m.width + m.hq[0][0]);
+const cellOf = (m: MapDef, x: number, y: number): number => y * m.width + x;
+const middle = (m: MapDef, p: number): number => cellOf(m, m.hq[p]![0] + 2, m.hq[p]![1] + 2);
+
+/** Distance along the route between two tiles, in fifths of a tile, or -1. */
+function wayLength(map: TileMap, from: number, to: number, cls: number): number {
+  const field = new FlowFieldBuilder(map).build(to, cls);
+  let c = from;
+  let sum = 0;
+  for (let k = 0; k < 4 * (map.width + map.height); k++) {
+    const d = field.dir[c]!;
+    if (c === to) return sum;
+    if (d > 7) return -1;
+    sum += d > 3 ? 7 : 5;
+    c += DIR_X[d]! + DIR_Y[d]! * map.width;
+  }
+  return -1;
+}
+
+const matchMaps = MAPS.filter((m) => m.fields.length > 0);
+
+describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, m) => {
+  const map = mapOf(m);
+  const g = m.ground;
+
+  it('is the same turned half a turn, so neither start has an edge', () => {
+    const last = m.width * m.height - 1;
+    for (let c = 0; c <= last; c++) {
+      if (g.kind[c] !== g.kind[last - c] || g.level[c] !== g.level[last - c]) throw new Error(`tile ${c % m.width}, ${Math.trunc(c / m.width)} differs`);
+    }
+    for (const f of m.fields) {
+      expect(m.fields.some((o) => o.amount === f.amount && Math.abs(o.x - (m.width - 1 - f.x)) <= 5 && Math.abs(o.y - (m.height - 1 - f.y)) <= 5)).toBe(true);
+    }
+  });
+
+  it('lets a harvester reach every field and both bases, never over rough ground', () => {
+    const home = map.region[HAUL][middle(m, 0)];
+    expect(home).toBeGreaterThanOrEqual(0);
+    expect(map.region[HAUL][middle(m, 1)]).toBe(home);
+    for (const f of m.fields) expect([f.x, f.y, map.region[HAUL][cellOf(m, f.x, f.y)]]).toEqual([f.x, f.y, home]);
+  });
+
+  it('has fields on open ground, off the roads', () => {
+    for (const f of m.fields) {
+      for (let y = f.y - f.radius; y <= f.y + f.radius; y++) {
+        for (let x = f.x - f.radius; x <= f.x + f.radius; x++) {
+          if ((x - f.x) ** 2 + (y - f.y) ** 2 > f.radius ** 2) continue;
+          expect([x, y, g.kind[cellOf(m, x, y)]]).toEqual([x, y, GROUND]);
+        }
+      }
+    }
+  });
+
+  it('has no single ramp that is the only way between the bases', () => {
+    for (let shut = 1; shut <= g.ramps.length; shut++) {
+      const rock = g.rock.map((v, c) => (g.rampOf[c] === shut ? 1 : v));
+      const without = new TileMap({ ...g, rock }, middle(m, 0));
+      expect(without.region[HAUL][middle(m, 1)]).toBe(without.region[HAUL][middle(m, 0)]);
+    }
+  });
+
+  it('has ramps at least eight tiles wide between their cliffs, joined to high ground at the top and low ground below', () => {
+    for (const [x, y, w, h, side] of g.ramps) {
+      const across = side === 'N' || side === 'S';
+      const wide = across ? w : h;
+      let open = 0;
+      for (let k = 0; k < wide; k++) {
+        const [tx, ty] = across ? [x + k, side === 'N' ? y - 1 : y + h] : [side === 'W' ? x - 1 : x + w, y + k];
+        const [bx, by] = across ? [x + k, side === 'N' ? y + h : y - 1] : [side === 'W' ? x + w : x - 1, y + k];
+        if (k === 0 || k === wide - 1) continue;
+        expect(g.level[cellOf(m, tx!, ty!)]).toBe(1);
+        expect(g.level[cellOf(m, bx!, by!)]).toBe(0);
+        if (!g.rock[cellOf(m, tx!, ty!)] && !g.rock[cellOf(m, bx!, by!)]) open++;
+      }
+      expect(open).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('has room for a base at each start', () => {
+    for (const p of [0, 1]) {
+      const c = middle(m, p);
+      const cx = c % m.width;
+      const cy = (c - cx) / m.width;
+      let free = 0;
+      for (let y = Math.max(0, cy - 26); y <= Math.min(m.height - 1, cy + 26); y++) {
+        for (let x = Math.max(0, cx - 26); x <= Math.min(m.width - 1, cx + 26); x++) {
+          if ((x - cx) ** 2 + (y - cy) ** 2 <= 26 * 26 && !g.noBuild[cellOf(m, x, y)] && g.level[cellOf(m, x, y)] === g.level[c]) free++;
+        }
+      }
+      expect(free).toBeGreaterThanOrEqual(1000);
+    }
+  });
+
+  it('gives both sides ways of the same length', () => {
+    const there = wayLength(map, middle(m, 0), middle(m, 1), WIDE);
+    const back = wayLength(map, middle(m, 1), middle(m, 0), WIDE);
+    expect(there).toBeGreaterThan(0);
+    expect(Math.abs(there - back)).toBeLessThanOrEqual(there * 0.02);
+  });
+});
+
+describe('terrain', () => {
+  // A plateau on the left, with one ramp out of it to the right.
+  const def: TerrainDef = {
+    width: 40,
+    height: 40,
+    plateaus: [
+      [
+        [0, 0],
+        [16, 0],
+        [16, 40],
+        [0, 40],
+      ],
+    ],
+    ramps: [[16, 14, 6, 12, 'W']],
+    mountains: [
+      [
+        [30, 4],
+        [34, 4],
+        [34, 8],
+        [30, 8],
+      ],
+    ],
+    rough: [
+      [
+        [26, 0],
+        [28, 0],
+        [28, 40],
+        [26, 40],
+      ],
+    ],
+  };
+  const g = buildGround(def);
+  const at = (x: number, y: number): number => y * 40 + x;
+  const map = new TileMap(g, at(4, 4));
+
+  it('closes the rim of a plateau and the two outer lanes of a ramp', () => {
+    expect(g.kind[at(15, 5)]).toBe(CLIFF);
+    expect(g.rock[at(15, 5)]).toBe(1);
+    expect(g.rock[at(14, 5)]).toBe(0);
+    expect(g.kind[at(18, 14)]).toBe(CLIFF);
+    expect(g.kind[at(18, 25)]).toBe(CLIFF);
+    expect(g.kind[at(18, 20)]).toBe(RAMP);
+    // The rim opens where the ramp joins it.
+    expect(g.rock[at(15, 20)]).toBe(0);
+    // The edge of the map is no cliff.
+    expect(g.rock[at(0, 5)]).toBe(0);
+  });
+
+  it('sends units over the ramp, not over the cliff', () => {
+    const direct = 5 * (25 - 8);
+    const way = wayLength(map, at(8, 4), at(25, 4), WIDE);
+    expect(way).toBeGreaterThan(direct * 1.5);
+    const field = new FlowFieldBuilder(map).build(at(25, 4), SMALL);
+    for (let c = at(8, 4), k = 0; c !== at(25, 4) && k < 200; k++) {
+      const d = field.dir[c]!;
+      c += DIR_X[d]! + DIR_Y[d]! * 40;
+      expect(g.rock[c]).toBe(0);
+    }
+  });
+
+  it('stops harvesters at rough ground, but not other vehicles', () => {
+    expect(map.region[WIDE][at(24, 4)]).toBe(map.region[WIDE][at(36, 20)]);
+    expect(map.region[HAUL][at(24, 4)]).not.toBe(map.region[HAUL][at(36, 20)]);
+  });
+
+  it('takes no building on a ramp, a cliff or a mountain, and none across two levels', () => {
+    const hq = FACTIONS[0]!.hq;
+    const built = { type: hq, owner: 0, tx: 4, ty: 20, state: B_DONE };
+    const w = { width: 40, height: 40, noBuild: g.noBuild, buildings: [built], fields: [] };
+    const power = BUILDINGS.findIndex((b) => b.role === 'power' && b.faction === 0);
+    expect(canPlace(w, 0, 0, power, 10, 20)).toBe(PLACE_OK);
+    expect(canPlace(w, 0, 0, power, 18, 18)).toBe(PLACE_SLOPE);
+    expect(canPlace(w, 0, 0, power, 14, 5)).toBe(PLACE_SLOPE);
+    expect(canPlace(w, 0, 0, power, 31, 5)).toBe(PLACE_BLOCKED);
+    for (let x = 1; x < 26; x++) {
+      const levels = new Set([0, 1].map((k) => g.level[at(x + k, 28)]));
+      if (levels.size > 1) expect(canPlace(w, 0, 0, power, x, 28)).toBe(PLACE_SLOPE);
+    }
+  });
+
+  it('knows which tile middles are inside a shape, corners and edges included', () => {
+    const square = [
+      [2, 2],
+      [5, 2],
+      [5, 5],
+      [2, 5],
+    ] as const;
+    let n = 0;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (inShape(square, x, y)) n++;
+    expect(n).toBe(9);
+  });
+});

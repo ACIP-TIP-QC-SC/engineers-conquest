@@ -1,4 +1,5 @@
 import { BUILDINGS, ECONOMY, FACTIONS, type FieldDef } from './catalog';
+import { NO_BUILD_SLOPE } from './terrain';
 
 /**
  * Where a building may go. Pure functions over plain numbers, used by the rules
@@ -14,6 +15,8 @@ export const PLACE_TOO_FAR = 4;
 export const PLACE_LOCKED = 5;
 export const PLACE_LIMIT = 6;
 export const PLACE_NOT_BUILDABLE = 7;
+/** On a cliff or a ramp. */
+export const PLACE_SLOPE = 10;
 /** Not a placement rule: the footprint is cut off from the rest of the map. */
 export const PLACE_UNREACHABLE = 9;
 
@@ -25,6 +28,7 @@ export const PLACE_MESSAGES: Record<number, string> = {
   [PLACE_LOCKED]: 'Needs another building first',
   [PLACE_LIMIT]: 'You have the most allowed',
   [PLACE_NOT_BUILDABLE]: 'Cannot be built',
+  [PLACE_SLOPE]: 'Not on a cliff or a ramp',
   [PLACE_UNREACHABLE]: 'That spot is walled off',
 };
 
@@ -43,9 +47,10 @@ export interface PlacedBuilding {
 }
 
 export interface PlaceWorld {
-  tiles: number;
-  /** 1 where the ground itself is blocked (city blocks, forest). */
-  rock: Uint8Array;
+  width: number;
+  height: number;
+  /** 0 where the ground takes a building, else why not (NO_BUILD_ values, terrain.ts). */
+  noBuild: Uint8Array;
   buildings: readonly PlacedBuilding[];
   fields: readonly FieldDef[];
 }
@@ -78,9 +83,12 @@ export function canPlace(w: PlaceWorld, owner: number, faction: number, type: nu
   if (lock !== PLACE_OK) return lock;
   const t = BUILDINGS[type]!;
   // Keep a one-tile lane along the map edge.
-  if (tx < 1 || ty < 1 || tx + t.w > w.tiles - 1 || ty + t.h > w.tiles - 1) return PLACE_OFF_MAP;
+  if (tx < 1 || ty < 1 || tx + t.w > w.width - 1 || ty + t.h > w.height - 1) return PLACE_OFF_MAP;
   for (let y = ty; y < ty + t.h; y++) {
-    for (let x = tx; x < tx + t.w; x++) if (w.rock[y * w.tiles + x]) return PLACE_BLOCKED;
+    for (let x = tx; x < tx + t.w; x++) {
+      const no = w.noBuild[y * w.width + x];
+      if (no) return no === NO_BUILD_SLOPE ? PLACE_SLOPE : PLACE_BLOCKED;
+    }
   }
   for (const b of w.buildings) {
     if (b.state === B_GONE) continue;

@@ -3,6 +3,7 @@ import mechanicalRaw from '../../data/factions/mechanical.json';
 import economyRaw from '../../data/economy.json';
 import combatRaw from '../../data/combat.json';
 import map1Raw from '../../data/maps/map1.json';
+import { buildGround, turnRect, type Ground, type Shape, type TerrainDef } from './terrain';
 import type { Rect } from './config';
 
 /**
@@ -119,6 +120,8 @@ export interface UnitType {
   sight: number;
   /** 1 when it kills enemy soldiers it drives over. */
   crush: number;
+  /** 1 for a harvester that crosses rough ground. */
+  rough: number;
   ability: AbilityName;
 }
 
@@ -177,13 +180,27 @@ export interface FieldDef {
 
 export interface MapDef {
   name: string;
-  tiles: number;
+  width: number;
+  height: number;
+  /** Around each player's HQ. */
   starts: readonly [Rect, Rect];
   /** Top-left tile of each player's HQ. */
   hq: readonly [readonly [number, number], readonly [number, number]];
-  blocks: readonly Rect[];
-  forests: readonly Rect[];
   fields: readonly FieldDef[];
+  /** The ground, tile by tile. */
+  ground: Ground;
+  /** The shapes the ground was made from, for drawing it. */
+  shapes: MapShapes;
+}
+
+/** A map's data file: its terrain, and shapes that only change how the ground looks. */
+export interface MapShapes extends TerrainDef {
+  name: string;
+  look: string;
+  hq: readonly [number, number];
+  fields: readonly FieldDef[];
+  paved?: readonly Rect[];
+  roads?: readonly Shape[];
 }
 
 interface RawWeapon {
@@ -225,6 +242,7 @@ interface RawFaction {
     ballisticTaken?: number;
     sight?: number;
     crush?: number;
+    rough?: number;
     ability?: string;
     weapon?: RawWeapon;
   }[];
@@ -292,6 +310,8 @@ export interface Combat {
   digIn: { armorPercent: number; cooldownTicks: number };
   overdrive: { ticks: number; cooldownTicks: number; ratePercent: number; hpCostPercent: number };
   charge: { seekTiles: number };
+  /** How much farther weapons reach from high ground at a target on low ground (sub-tiles). */
+  highGroundRange: number;
   /** Patrols: how far from its patrol a unit chases (sub-tiles), and how long it holds for a fight in which nobody fires. */
   patrol: { leash: number; giveUpTicks: number };
   /** Field Maintenance: the wait after firing or taking damage, and how much of full HP it gives back a second, in tenths of a percent. */
@@ -359,6 +379,7 @@ export const UNITS: UnitType[] = [
     ballisticTaken: 100,
     sight: COMBAT.fog.unitSight,
     crush: 0,
+    rough: 0,
     ability: '',
   },
 ];
@@ -412,6 +433,7 @@ for (const raw of RAW_FACTIONS) {
       ballisticTaken: u.ballisticTaken ?? 100,
       sight: u.sight ?? COMBAT.fog.unitSight,
       crush: u.crush ?? 0,
+      rough: u.rough ?? 0,
       ability: abilityOf(u.ability, `${raw.id}.${u.id}`),
     });
     if (u.role === 'harvester') harvester = index;
@@ -472,14 +494,50 @@ export function canGarrison(type: number): boolean {
   return u.look === 'infantry' && u.weapon >= 0 && !WEAPONS[u.weapon]!.buildingsOnly;
 }
 
-checkWhole(map1Raw, 'map1');
-export const MAP1 = map1Raw as unknown as MapDef;
+/** Tiles along one side of an HQ. */
+const HQ_TILES = 4;
+/** A field this near its own turned copy (tiles) is the same field. */
+const SAME_FIELD = 5;
+
+/** A map ready to play, from its data file. */
+export function makeMap(raw: MapShapes): MapDef {
+  checkWhole(raw, raw.name);
+  const { width, height } = raw;
+  const [hx, hy] = raw.hq;
+  const [ox, oy] = turnRect(raw, [hx, hy, HQ_TILES, HQ_TILES]);
+  const fields = [...raw.fields];
+  if (raw.turned) {
+    for (const f of raw.fields) {
+      const x = width - 1 - f.x;
+      const y = height - 1 - f.y;
+      if (fields.every((g) => (g.x - x) * (g.x - x) + (g.y - y) * (g.y - y) > SAME_FIELD * SAME_FIELD)) fields.push({ ...f, x, y });
+    }
+  }
+  return {
+    name: raw.name,
+    width,
+    height,
+    starts: [
+      [hx, hy, HQ_TILES, HQ_TILES],
+      [ox, oy, HQ_TILES, HQ_TILES],
+    ],
+    hq: [
+      [hx, hy],
+      [ox, oy],
+    ],
+    fields,
+    ground: buildGround(raw),
+    shapes: raw,
+  };
+}
+
+export const MAP1 = makeMap(map1Raw as unknown as MapShapes);
 
 export const FACTION_CIVIL = 0;
 export const FACTION_MECHANICAL = 1;
 
-/** Flat ground with nothing on it, for Battle lab fights: Map 1's size and start areas. */
-export const OPEN_GROUND: MapDef = { ...MAP1, name: 'Open ground', blocks: [], forests: [], fields: [] };
+/** Flat ground with nothing on it, for Battle lab fights. */
+export const OPEN_GROUND = makeMap({ name: 'Open ground', look: 'snow', width: 128, height: 128, turned: 1, hq: [10, 104], fields: [] });
 
 /** Maps by number, as matches and saves name them. */
 export const MAPS: readonly MapDef[] = [MAP1, OPEN_GROUND];

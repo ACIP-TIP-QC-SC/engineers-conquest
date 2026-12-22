@@ -21,15 +21,15 @@ function spans(r: number): number[] {
   return s;
 }
 
-/** Sets `bit` on every tile of `map` (size x size) within `r` tiles of tile (tx, ty). */
-export function reveal(map: Uint8Array, size: number, tx: number, ty: number, r: number, bit: number): void {
+/** Sets `bit` on every tile of `map` (width x height) within `r` tiles of tile (tx, ty). */
+export function reveal(map: Uint8Array, width: number, height: number, tx: number, ty: number, r: number, bit: number): void {
   const s = spans(r);
   for (let dy = -r; dy <= r; dy++) {
     const y = ty + dy;
-    if (y < 0 || y >= size) continue;
+    if (y < 0 || y >= height) continue;
     const w = s[dy < 0 ? -dy : dy]!;
-    const from = y * size + Math.max(0, tx - w);
-    const to = y * size + Math.min(size - 1, tx + w);
+    const from = y * width + Math.max(0, tx - w);
+    const to = y * width + Math.min(width - 1, tx + w);
     for (let c = from; c <= to; c++) map[c]! |= bit;
   }
 }

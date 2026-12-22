@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldBuilder, FlowFieldCache } from '../../src/sim/flowfield';
+import { flatGround } from '../../src/sim/terrain';
 import { TileMap } from '../../src/sim/map';
 import { CONFIG } from '../../src/sim/config';
 
-const map = new TileMap(CONFIG.map.tiles, CONFIG.map.rocks, CONFIG.map.spawns[0]);
-const size = map.size;
+const map = new TileMap(flatGround(CONFIG.map.tiles, CONFIG.map.rocks), CONFIG.map.spawns[0][1] * CONFIG.map.tiles + CONFIG.map.spawns[0][0]);
+const size = map.width;
 
 /** Follows a field from a start tile; returns the number of steps, or -1 if it gets stuck. */
 function walk(dir: Uint8Array, start: number): number {

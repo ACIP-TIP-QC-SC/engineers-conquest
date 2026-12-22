@@ -1,11 +1,13 @@
 import raw from '../../data/stress-test.json';
 
+import type { Ground } from './terrain';
+
 /** Stress-test values from data/stress-test.json. Every number must be whole. */
 
 export type Rect = readonly [x: number, y: number, w: number, h: number];
 
 export interface StressConfig {
-  map: { tiles: number; spawns: readonly [Rect, Rect]; goalArea: Rect; rocks: readonly Rect[] };
+  map: { tiles: number; spawns: readonly [Rect, Rect]; goalArea: Rect; rocks: readonly Rect[]; ground?: Ground };
   tank: {
     radius: number;
     speed: number;

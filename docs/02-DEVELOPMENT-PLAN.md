@@ -627,7 +627,7 @@ New code doesn't assume two sides, so the four-player step can build on it.
 | One soldier, base to base | 68 s | 109 s | 101 s | 97 s | 139 s |
 | Half of 200 units, base to base | 99 s | 212 s | 161 s | 325 s (270 s at 180 × 180) | 289 s |
 
-These don't include the clear-line check for shots, which has to be measured in 4A3a. No size has to shrink for speed; the iPad decides. Crowds at ramps and bridges are the weak point.
+As built on Map 1 (v0.10.0): one route 1.3 ms; 200 against 200, 4.3 ms average and 25 ms slowest; half of 100 units base to base in 148 s against 109 s for one soldier (1.35 times); half of 200 in 163 s. The clear-line check for shots costs nothing measurable (4.0 ms average with it, 3.8 without, fighting in the city). No size has to shrink for speed; the iPad decides. Crowds at ramps and bridges are the weak point.
 
 ### Checks
 
@@ -686,9 +686,10 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] You: say yes to publishing v0.9.1 (2026-12-22)
 - [x] You: check v0.9.1 on the iPad (2026-12-22: all passed)
 - [x] Claude: routes use only what each side has seen (v0.9.2)
-- [ ] You: say yes to publishing v0.9.2
+- [x] You: say yes to publishing v0.9.2 (2026-12-22)
 - [x] You: answer the 4A3 plan's questions (2026-12-22)
-- [ ] Claude: step 4A3a, levels, ramps, mountains, rock that stops shots, the new Map 1
+- [x] Claude: step 4A3a, levels, ramps, mountains, rock that stops shots, the new Map 1 (v0.10.0)
+- [ ] You: say yes to publishing v0.10.0
 - [ ] Claude: step 4A3b, water, bridges, Maps 2 and 3
 - [ ] Claude: step 4B, Electrical and Chemical Tier 1
 - [ ] Claude: plan the four-player step for your approval

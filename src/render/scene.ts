@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
 import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
-import { BUILDINGS, ECONOMY, FACTIONS, MAP1, UNITS, WEAPONS, fullHp, type BuildingRole, type BuildingType, type MapDef } from '../sim/catalog';
+import { BUILDINGS, ECONOMY, FACTIONS, COMBAT, MAPS, UNITS, WEAPONS, fullHp, type BuildingRole, type BuildingType, type MapDef } from '../sim/catalog';
 import {
   BS_AIM,
   BS_HP,
@@ -43,7 +43,8 @@ import {
 } from '../sim/world';
 import { TICK_MS } from '../sim/protocol';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CameraRig } from './camera-rig';
+import { CameraRig, type GroundPoint } from './camera-rig';
+import { Heights, PLATEAU_HEIGHT, buildLandscape } from './landscape';
 
 /**
  * 3D view for the stress test. Each tank part (hull, turret, barrel) is one
@@ -66,6 +67,7 @@ const MAX_BUILDINGS = 256;
 /** Chimneys, masts and roof markers for soldiers inside. */
 const MAX_STACKS = MAX_BUILDINGS * 4;
 const PILES_PER_FIELD = 18;
+const MAX_FIELDS = Math.max(...MAPS.map((m) => m.fields.length));
 /** Height of each kind of building (tiles). Placeholder shapes until Phase 6. */
 const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   hq: 2.6,
@@ -168,6 +170,9 @@ interface Shell {
   ey: number;
   start: number;
   dur: number;
+  /** Height of the ground at both ends. */
+  from: number;
+  to: number;
 }
 
 interface Burst {
@@ -194,6 +199,12 @@ export class BattleScene {
   /** Where each unit was last drawn (tiles), by unit number, for picking. */
   readonly drawX = new Float32Array(MAX_UNITS);
   readonly drawZ = new Float32Array(MAX_UNITS);
+  /** Height of the ground under each unit. */
+  readonly drawY = new Float32Array(MAX_UNITS);
+  /** The ground's heights on a match map; null on the tank test's flat ground. */
+  private heights: Heights | null = null;
+  private mapWidth = CONFIG.map.tiles;
+  private mapHeight = CONFIG.map.tiles;
   /** Snapshot flags of each unit as last drawn (0 when not drawn). */
   readonly drawFlags = new Int32Array(MAX_UNITS);
   /** 1 for each selected unit; set by the controls. */
@@ -207,10 +218,10 @@ export class BattleScene {
   private readonly chevrons: THREE.InstancedMesh;
   /** The low bank of earth round a dug-in soldier. */
   private readonly banks: THREE.InstancedMesh;
-  private readonly fogTexture: THREE.DataTexture;
+  private fogTexture = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly fogPlane: THREE.Mesh;
   /** The darkness each tile is gliding to. */
-  private readonly fogGoal: Uint8Array;
+  private fogGoal = new Uint8Array(0);
   private fogMoving = false;
   private markerList: Marker[] = [];
   /** Stops waiting in Queue moves, shown until sent. Tiles. */
@@ -257,8 +268,10 @@ export class BattleScene {
   private readonly stacks: THREE.InstancedMesh;
   private readonly piles: THREE.InstancedMesh;
   private readonly ghostMesh: THREE.InstancedMesh;
-  /** How far a defense being placed will fire: a faint disc with a bright edge, one tile in radius before scaling. */
+  /** How far a defense being placed will fire: a faint disc with a bright edge, laid on the ground. */
   private readonly rangeMark: THREE.Group;
+  /** Where the circle lies now: x, z and radius. */
+  private rangeShown: [number, number, number] = [-1, -1, 0];
   /** Middles of the player's finished repair buildings, in tiles. */
   private bays: [number, number][] = [];
   private readonly rangeMaterials: THREE.MeshBasicMaterial[];
@@ -283,12 +296,10 @@ export class BattleScene {
     const tiles = CONFIG.map.tiles;
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 1, 600);
-    this.rig = new CameraRig(this.camera, { tiles });
+    this.rig = new CameraRig(this.camera, { width: tiles, height: tiles });
 
     this.scene.add(new THREE.HemisphereLight(0xdfe8d8, 0x2a2f24, 1.5));
     this.sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
-    this.sun.position.set(tiles / 2 + 40, 90, tiles / 2 - 30);
-    this.sun.target.position.set(tiles / 2, 0, tiles / 2);
     this.sun.shadow.mapSize.set(2048, 2048);
     const cam = this.sun.shadow.camera;
     cam.left = -tiles * 0.75;
@@ -348,15 +359,9 @@ export class BattleScene {
     this.banks = this.instanced(new THREE.TorusGeometry(0.42, 0.13, 5, 12).rotateX(-Math.PI / 2).translate(0, 0.08, 0), lambert(0x6b5a40), 512, false);
 
     // Fog of war: a dark sheet over the ground, one texture pixel per tile, drawn over everything standing in it.
-    this.fogGoal = new Uint8Array(tiles * tiles);
-    this.fogTexture = new THREE.DataTexture(new Uint8Array(tiles * tiles * 4), tiles, tiles);
-    this.fogTexture.magFilter = THREE.LinearFilter;
-    this.fogTexture.minFilter = THREE.LinearFilter;
-    this.fogPlane = new THREE.Mesh(
-      // The texture's first row is the map's top edge.
-      new THREE.PlaneGeometry(tiles, tiles).rotateX(Math.PI / 2).translate(tiles / 2, 0.1, tiles / 2),
-      new THREE.MeshBasicMaterial({ map: this.fogTexture, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
-    );
+    // Its size and shape come with the map (sizeFog).
+    this.fogPlane = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }));
+    this.fogPlane.frustumCulled = false;
     this.fogPlane.renderOrder = 1;
     this.fogPlane.visible = false;
     this.scene.add(this.fogPlane);
@@ -391,7 +396,7 @@ export class BattleScene {
     this.bodies = this.instanced(box, lambert(0xffffff), MAX_BUILDINGS, true);
     this.roofs = this.instanced(box.clone(), lambert(0xffffff), MAX_BUILDINGS, true);
     this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), MAX_STACKS, true);
-    this.piles = this.instanced(new THREE.BoxGeometry(0.7, 0.45, 0.7).translate(0, 0.22, 0), lambert(0x6f6a62), 8 * PILES_PER_FIELD, true, false);
+    this.piles = this.instanced(new THREE.BoxGeometry(0.7, 0.45, 0.7).translate(0, 0.22, 0), lambert(0x6f6a62), MAX_FIELDS * PILES_PER_FIELD, true, false);
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
     this.ghostMesh = new THREE.InstancedMesh(box.clone(), ghostMat, GHOST_MAX);
     for (let k = 0; k < GHOST_MAX; k++) this.ghostMesh.setColorAt(k, GHOST_OK);
@@ -400,8 +405,10 @@ export class BattleScene {
     this.ghostMesh.renderOrder = 4;
     this.scene.add(this.ghostMesh);
     this.rangeMaterials = [overlay(0xffffff, 0.12), overlay(0xffffff, 0.9)];
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2).translate(0, 0.07, 0), this.rangeMaterials[0]);
-    const edge = new THREE.Mesh(new THREE.RingGeometry(0.982, 1, 72).rotateX(-Math.PI / 2).translate(0, 0.08, 0), this.rangeMaterials[1]);
+    const disc = new THREE.Mesh(roundSheet(0, 1, 24), this.rangeMaterials[0]);
+    const edge = new THREE.Mesh(roundSheet(0.982, 1, 1), this.rangeMaterials[1]);
+    disc.frustumCulled = false;
+    edge.frustumCulled = false;
     disc.renderOrder = 2; // over the fog
     edge.renderOrder = 2;
     this.rangeMark = new THREE.Group().add(disc, edge);
@@ -434,50 +441,37 @@ export class BattleScene {
     this.rallyLine.visible = false;
     this.scene.add(this.outline, this.rallyPole, this.rallyLine);
 
-    this.setMap('test');
+    this.setMap(null);
     this.setShadows(true);
   }
 
-  /** Switches the ground: the tank test map, Map 1, or open ground (Battle lab). */
-  setMap(kind: 'test' | 'match' | 'open'): void {
+  /** Switches the ground: a match map, or null for the tank test's. */
+  setMap(map: MapDef | null): void {
     this.scene.remove(this.mapGroup);
     this.mapGroup.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
+      (m.material as THREE.MeshLambertMaterial | undefined)?.map?.dispose();
       const idx = this.casters.indexOf(o);
       if (idx >= 0) this.casters.splice(idx, 1);
     });
-    this.mapGroup = new THREE.Group();
-    this.scene.add(this.mapGroup);
-    const tiles = CONFIG.map.tiles;
-    const match = kind !== 'test';
-    const map: MapDef | null = kind === 'match' ? MAP1 : null;
-    this.scene.background = new THREE.Color(match ? 0x2a2e33 : 0x1c1f1a);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(tiles, tiles, 1, 1), lambert(match ? 0xc9d0d4 : 0x4a5a3c));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(tiles / 2, 0, tiles / 2);
-    ground.receiveShadow = true;
-    this.mapGroup.add(ground);
-    const grid = match
-      ? new THREE.GridHelper(tiles, tiles / 8, 0xb8bfc4, 0xbcc3c8)
-      : new THREE.GridHelper(tiles, tiles / 8, 0x5e6e4e, 0x55644a);
-    grid.position.set(tiles / 2, 0.02, tiles / 2);
-    this.mapGroup.add(grid);
     this.fieldDiscs = [];
+    this.scene.background = new THREE.Color(map ? 0x2a2e33 : 0x1c1f1a);
+    this.mapWidth = map ? map.width : CONFIG.map.tiles;
+    this.mapHeight = map ? map.height : CONFIG.map.tiles;
     if (map) {
-      this.addCity();
-      this.addForests();
-      for (const f of map.fields) {
-        const disc = new THREE.Mesh(new THREE.CircleGeometry(f.radius + 0.5, 28).rotateX(-Math.PI / 2), lambert(0x7d7466));
-        disc.position.set(f.x + 0.5, 0.03, f.y + 0.5);
-        disc.receiveShadow = true;
-        this.mapGroup.add(disc);
-        this.fieldDiscs.push({ x: f.x + 0.5, z: f.y + 0.5, r: f.radius });
-      }
-    } else if (!match) {
-      this.addSpawnPads();
-      this.addRocks();
+      this.heights = new Heights(map.ground);
+      this.mapGroup = buildLandscape(map, this.heights, this.casters);
+      for (const f of map.fields) this.fieldDiscs.push({ x: f.x + 0.5, z: f.y + 0.5, r: f.radius });
+    } else {
+      this.heights = null;
+      this.mapGroup = new THREE.Group();
+      this.addTestGround();
     }
+    this.scene.add(this.mapGroup);
+    this.rig.setBounds(this.mapWidth, this.mapHeight);
+    this.sizeFog(map ? this.heights : null);
+    this.aimSun(this.mapWidth / 2, this.mapHeight / 2);
     this.bodies.count = 0;
     this.roofs.count = 0;
     this.stacks.count = 0;
@@ -489,22 +483,67 @@ export class BattleScene {
     this.setShadows(this.shadows);
   }
 
+  /** Height of the ground at a spot (tiles). */
+  heightAt(x: number, z: number): number {
+    return this.heights ? this.heights.at(x, z) : 0;
+  }
+
+  /** The spot on the ground under a screen point, or null above the horizon. */
+  pick(x: number, y: number): GroundPoint | null {
+    const h = this.heights;
+    return h ? this.rig.screenToTerrain(x, y, (gx, gz) => h.at(gx, gz), PLATEAU_HEIGHT) : this.rig.screenToGround(x, y);
+  }
+
+  /** Whether a spot is on a plateau. */
+  private high(x: number, z: number): boolean {
+    const g = this.heights?.ground;
+    if (!g || x < 0 || z < 0 || x >= g.width || z >= g.height) return false;
+    return g.level[Math.floor(z) * g.width + Math.floor(x)] === 1;
+  }
+
+  /** Points the sun at a spot. On a large map it follows the view, so shadows stay as sharp as on a small one. */
+  private aimSun(x: number, z: number): void {
+    if (x === this.sun.target.position.x && z === this.sun.target.position.z) return;
+    this.sun.position.set(x + 40, 90, z - 30);
+    this.sun.target.position.set(x, 0, z);
+  }
+
+  /** A sheet of fog as large as the map, lying on its ground. */
+  private sizeFog(heights: Heights | null): void {
+    const w = this.mapWidth;
+    const h = this.mapHeight;
+    this.fogGoal = new Uint8Array(w * h);
+    this.fogTexture.dispose();
+    this.fogTexture = new THREE.DataTexture(new Uint8Array(w * h * 4), w, h);
+    this.fogTexture.magFilter = THREE.LinearFilter;
+    this.fogTexture.minFilter = THREE.LinearFilter;
+    this.fogPlane.geometry.dispose();
+    // The texture's first row is the map's top edge.
+    this.fogPlane.geometry = heights ? heights.geometry(true).translate(0, 0.1, 0) : new THREE.PlaneGeometry(w, h).rotateX(Math.PI / 2).translate(w / 2, 0.1, h / 2);
+    const mat = this.fogPlane.material as THREE.MeshBasicMaterial;
+    mat.map = this.fogTexture;
+    // Seen from the front only, so ground behind a cliff isn't darkened twice.
+    mat.side = heights ? THREE.FrontSide : THREE.DoubleSide;
+    mat.needsUpdate = true;
+  }
+
   /** The player's fog of war (a FOG_ value per tile), or null for none. */
   setFog(tiles: Uint8Array | null): void {
     const first = !this.fogPlane.visible;
     this.fogPlane.visible = tiles !== null;
     if (!tiles) return;
-    const size = CONFIG.map.tiles;
+    const w = this.mapWidth;
+    const h = this.mapHeight;
     const dark = (c: number): number => (tiles[c] === FOG_CLEAR ? 0 : tiles[c] === FOG_SEEN ? FOG_DIM : FOG_DARK);
     // Each tile takes the average of the tiles round it, so the edge is a soft curve rather than steps.
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
         let sum = 0;
         for (let dy = -1; dy <= 1; dy++) {
-          const row = Math.max(0, Math.min(size - 1, y + dy)) * size;
-          for (let dx = -1; dx <= 1; dx++) sum += dark(row + Math.max(0, Math.min(size - 1, x + dx)));
+          const row = Math.max(0, Math.min(h - 1, y + dy)) * w;
+          for (let dx = -1; dx <= 1; dx++) sum += dark(row + Math.max(0, Math.min(w - 1, x + dx)));
         }
-        this.fogGoal[y * size + x] = Math.round(sum / 9);
+        this.fogGoal[y * w + x] = Math.round(sum / 9);
       }
     }
     this.fogMoving = true;
@@ -569,6 +608,7 @@ export class BattleScene {
       const ty = buf[o + BS_TY]!;
       const cx = tx + t.w / 2;
       const cz = ty + t.h / 2;
+      const base = this.heightAt(cx, cz);
       const colour = FACTION_COLOURS[t.faction]!;
       const trim = FACTION_TRIMS[t.faction]!;
       const rising = state === B_RISING;
@@ -579,7 +619,7 @@ export class BattleScene {
       const inset = t.role === 'wall' ? 0.04 : 0.3;
       const w = t.w - inset;
       const h = t.h - inset;
-      this.tmp.makeScale(w, height, h).setPosition(cx, 0, cz).toArray(body, nb * 16);
+      this.tmp.makeScale(w, height, h).setPosition(cx, base, cz).toArray(body, nb * 16);
       // Going up: pale scaffold colour, brighter while it moves on (it waits when Scrap runs out).
       this.col.copy(colour);
       if (rising) this.col.lerp(SCAFFOLD, buf[o + BS_WORKING]! & 4 ? 0.55 : 0.7);
@@ -593,16 +633,16 @@ export class BattleScene {
           mark.visible = true;
           mark.material = aimed === TARGET_RED ? this.redLine : this.blueLine;
           mark.scale.set(t.w + 0.2, height + 0.1, t.h + 0.2);
-          mark.position.set(cx, 0, cz);
+          mark.position.set(cx, base, cz);
         }
       }
       writeColour(bc, nb, this.col);
-      this.tmp.makeScale(w * 0.7, 0.25, h * 0.7).setPosition(cx, height, cz).toArray(roof, nb * 16);
+      this.tmp.makeScale(w * 0.7, 0.25, h * 0.7).setPosition(cx, base + height, cz).toArray(roof, nb * 16);
       writeColour(rc, nb, aimed ?? (rising ? SCAFFOLD : trim));
       nb++;
       if (!rising && t.weapon >= 0) {
         const a = buf[o + BS_AIM]! * ANGLE_TO_RAD;
-        writeYaw(gun, ng, Math.cos(a), Math.sin(a), cx, height + 0.25, cz);
+        writeYaw(gun, ng, Math.cos(a), Math.sin(a), cx, base + height + 0.25, cz);
         writeColour(gc, ng, trim);
         ng++;
       }
@@ -613,7 +653,7 @@ export class BattleScene {
         const side = k >> 2;
         const px = side === 0 || side === 1 ? along : k % 2 ? 0.62 : -0.62;
         const pz = side === 0 ? 0.62 : side === 1 ? -0.62 : k % 4 < 2 ? -0.2 : 0.2;
-        this.tmp.makeScale(0.24, 0.4, 0.24).setPosition(cx + px, height + 0.2, cz + pz).toArray(stack, ns * 16);
+        this.tmp.makeScale(0.24, 0.4, 0.24).setPosition(cx + px, base + height + 0.2, cz + pz).toArray(stack, ns * 16);
         writeColour(sc, ns, GARRISON_PIP);
         ns++;
       }
@@ -622,7 +662,7 @@ export class BattleScene {
         // A bar over a damaged building, facing the camera.
         const f = Math.max(0, Math.min(1, hp / t.hp));
         const bw = Math.min(3, t.w * 0.8);
-        const by = height + 0.9;
+        const by = base + height + 0.9;
         this.pos.set(cx, by, cz);
         this.scl.set(bw + 0.08, BAR_H + 0.08, 1);
         this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, nh * 16);
@@ -639,7 +679,7 @@ export class BattleScene {
         const count = t.role === 'power' || t.role === 'repair' ? 2 : 1;
         for (let k = 0; k < count && ns < MAX_STACKS; k++) {
           const ox = count === 2 ? (k === 0 ? -0.35 : 0.35) * t.w * 0.5 : 0;
-          this.tmp.makeScale(thick, tall, thick).setPosition(cx + ox, height, cz - h * 0.15).toArray(stack, ns * 16);
+          this.tmp.makeScale(thick, tall, thick).setPosition(cx + ox, base + height, cz - h * 0.15).toArray(stack, ns * 16);
           writeColour(sc, ns, trim);
           ns++;
         }
@@ -676,13 +716,14 @@ export class BattleScene {
       const max = buf[f * FIELD_STRIDE + 4]! || 1;
       const show = Math.ceil((PILES_PER_FIELD * amount) / max);
       const d = this.fieldDiscs[f]!;
+      const base = this.heightAt(d.x, d.z);
       for (let p = 0; p < show; p++) {
         // Fixed scatter: golden-angle spiral inside the field.
         const a = p * 2.39996;
         const r = d.r * Math.sqrt((p + 0.5) / PILES_PER_FIELD);
         const s = 0.8 + ((p * 37) % 5) * 0.12;
         this.quat.setFromAxisAngle(UP, a);
-        this.tmp.compose(this.pos.set(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r), this.quat, this.scl.set(s, s, s));
+        this.tmp.compose(this.pos.set(d.x + Math.cos(a) * r, base, d.z + Math.sin(a) * r), this.quat, this.scl.set(s, s, s));
         this.tmp.toArray(arr, k * 16);
         k++;
       }
@@ -694,7 +735,7 @@ export class BattleScene {
   /** The range circle shown now while placing a defense: centre and radius in tiles, or null. */
   get placingRange(): [number, number, number] | null {
     const m = this.rangeMark;
-    return m.visible ? [m.position.x, m.position.z, m.scale.x] : null;
+    return m.visible ? [m.position.x, m.position.z, this.rangeShown[2]] : null;
   }
 
   /** Shows or hides the see-through building used for placing, with its range if it fires. */
@@ -709,7 +750,9 @@ export class BattleScene {
     const n = Math.min(GHOST_MAX, cells.length >> 1);
     const height = BUILDING_HEIGHT[t.role];
     for (let k = 0; k < n; k++) {
-      this.tmp.makeScale(t.w, height, t.h).setPosition(cells[2 * k]! + t.w / 2, 0, cells[2 * k + 1]! + t.h / 2);
+      const x = cells[2 * k]! + t.w / 2;
+      const z = cells[2 * k + 1]! + t.h / 2;
+      this.tmp.makeScale(t.w, height, t.h).setPosition(x, this.heightAt(x, z), z);
       this.ghostMesh.setMatrixAt(k, this.tmp);
       this.ghostMesh.setColorAt(k, (g.fits ? g.fits[k] : g.ok) ? GHOST_OK : GHOST_BAD);
     }
@@ -726,9 +769,30 @@ export class BattleScene {
     const reach = (mends ? ECONOMY.bayRadius : defenseReach(t)) / SUB;
     this.rangeMark.visible = reach > 0;
     if (reach > 0) {
-      this.rangeMark.position.set(tx + t.w / 2, 0, ty + t.h / 2);
-      this.rangeMark.scale.set(reach, 1, reach);
+      this.layRange(tx + t.w / 2, ty + t.h / 2, reach, !mends);
       for (const m of this.rangeMaterials) m.color.copy(mends ? RANGE_REPAIR : WEAPONS[t.weapon]!.ground ? RANGE_GROUND : RANGE_AIR);
+    }
+  }
+
+  /** Lays the range circle on the ground round (x, z). From a plateau it reaches farther over low ground (`shoots`). */
+  private layRange(x: number, z: number, reach: number, shoots: boolean): void {
+    const [ox, oz, or] = this.rangeShown;
+    if (ox === x && oz === z && or === reach) return;
+    this.rangeShown = [x, z, reach];
+    this.rangeMark.position.set(x, 0, z);
+    const bonus = shoots && this.high(x, z) ? COMBAT.highGroundRange / SUB : 0;
+    for (const part of this.rangeMark.children as THREE.Mesh[]) {
+      const pos = part.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const share = part.geometry.getAttribute('share') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const a = share.getX(i);
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        const far = bonus && !this.high(x + c * (reach + bonus), z + s * (reach + bonus)) ? reach + bonus : reach;
+        const r = share.getY(i) * far;
+        pos.setXYZ(i, c * r, this.heightAt(x + c * r, z + s * r) + 0.1, s * r);
+      }
+      pos.needsUpdate = true;
     }
   }
 
@@ -761,12 +825,14 @@ export class BattleScene {
     this.rallyLine.visible = rally;
     if (!m) return;
     this.outline.scale.set(m.w + 0.2, m.height + 0.1, m.h + 0.2);
-    this.outline.position.set(m.tx + m.w / 2, 0, m.ty + m.h / 2);
+    const base = this.heightAt(m.tx + m.w / 2, m.ty + m.h / 2);
+    this.outline.position.set(m.tx + m.w / 2, base, m.ty + m.h / 2);
     if (rally) {
-      this.rallyPole.position.set(m.rallyX!, 0, m.rallyZ!);
+      const at = this.heightAt(m.rallyX!, m.rallyZ!);
+      this.rallyPole.position.set(m.rallyX!, at, m.rallyZ!);
       const pos = this.rallyLine.geometry.getAttribute('position') as THREE.BufferAttribute;
-      pos.setXYZ(0, m.tx + m.w / 2, 0.15, m.ty + m.h / 2);
-      pos.setXYZ(1, m.rallyX!, 0.15, m.rallyZ!);
+      pos.setXYZ(0, m.tx + m.w / 2, base + 0.15, m.ty + m.h / 2);
+      pos.setXYZ(1, m.rallyX!, at + 0.15, m.rallyZ!);
       pos.needsUpdate = true;
     }
   }
@@ -812,19 +878,23 @@ export class BattleScene {
         // A planted charge sits where it was put until it blows.
         const type = unit >= 0 && this.factions ? UNITS[this.drawFlags[unit]! >> FLAG_TYPE_SHIFT] : undefined;
         const charge = type && type.weapon >= 0 && WEAPONS[type.weapon]!.fuse > 0;
-        if (charge) this.shellList.push({ sx: ex, sy: ey, ex, ey, start: now, dur: events[e + 6]! * TICK_MS });
-        else this.shellList.push({ sx, sy, ex, ey, start: now, dur: events[e + 6]! * TICK_MS });
-        this.flashList.push({ x: sx, y: sy, z: unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03, start: now });
+        const from = this.heightAt(sx, sy);
+        const to = this.heightAt(ex, ey);
+        if (charge) this.shellList.push({ sx: ex, sy: ey, ex, ey, from: to, to, start: now, dur: events[e + 6]! * TICK_MS });
+        else this.shellList.push({ sx, sy, ex, ey, from, to, start: now, dur: events[e + 6]! * TICK_MS });
+        this.flashList.push({ x: sx, y: sy, z: from + (unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03), start: now });
       } else if (type === EV_DESTROYED) {
         const small = this.factions && UNITS[events[e + 4]!]?.look === 'infantry';
-        this.blastList.push({ x: events[e + 2]! / SUB, y: events[e + 3]! / SUB, z: small ? 0.3 : 0.6, start: now, size: small ? 0.45 : 1 });
+        const x = events[e + 2]! / SUB;
+        const y = events[e + 3]! / SUB;
+        this.blastList.push({ x, y, z: this.heightAt(x, y) + (small ? 0.3 : 0.6), start: now, size: small ? 0.45 : 1 });
       } else if (type === EV_BUILDING_LOST) {
         const o = events[e + 1]! * BUILDING_STRIDE;
         const t = BUILDINGS[events[e + 2]!];
         if (t && o + BUILDING_STRIDE <= this.lastBuildings.length) {
           const x = this.lastBuildings[o + BS_TX]! + t.w / 2;
           const y = this.lastBuildings[o + BS_TY]! + t.h / 2;
-          this.blastList.push({ x, y, z: 1, start: now, size: Math.min(3, Math.max(t.w, t.h) * 0.8) });
+          this.blastList.push({ x, y, z: this.heightAt(x, y) + 1, start: now, size: Math.min(3, Math.max(t.w, t.h) * 0.8) });
         }
       }
     }
@@ -882,6 +952,11 @@ export class BattleScene {
       const ha = hull * ANGLE_TO_RAD;
       this.drawX[i] = x;
       this.drawZ[i] = y;
+      const g = this.heightAt(x, y);
+      this.drawY[i] = g;
+      // How the ground slopes here (on a ramp): vehicles lie along it.
+      const slopeX = this.heights ? this.heightAt(x + 0.5, y) - this.heightAt(x - 0.5, y) : 0;
+      const slopeZ = this.heights ? this.heightAt(x, y + 0.5) - this.heightAt(x, y - 0.5) : 0;
       this.drawFlags[i] = flags;
       const faction = type?.faction ?? -1;
       this.unitColour(faction, team, body);
@@ -889,8 +964,8 @@ export class BattleScene {
       const trim = FACTION_TRIMS[faction] ?? TEAM_COLOURS[team]!;
       if (type && type.role === 'harvester') {
         if (nc < 512) {
-          writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
-          writeYaw(nm, nc, Math.cos(ha), Math.sin(ha), x, 0, y);
+          writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
+          writeYaw(nm, nc, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
           writeColour(cmc, nc, body);
           writeColour(nmc, nc, trim);
           nc++;
@@ -902,29 +977,29 @@ export class BattleScene {
         if (ns < 512) {
           const ta = turret * ANGLE_TO_RAD;
           const big = type.radius > 260 ? 1.25 : 1;
-          writeYawScaled(sm, ns, Math.cos(ta), Math.sin(ta), x, 0, y, big);
-          writeYawScaled(em, ns, Math.cos(ta), Math.sin(ta), x, 0, y, big);
-          writeYawScaled(rm, ns, Math.cos(ta), Math.sin(ta), x, 0, y, big);
+          writeYawScaled(sm, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
+          writeYawScaled(em, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
+          writeYawScaled(rm, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
           writeColour(smc, ns, body);
           writeColour(emc, ns, trim);
-          if (state & STATE_DUG) writeYaw(dm, nd++, 1, 0, x, 0, y);
+          if (state & STATE_DUG) writeYaw(dm, nd++, 1, 0, x, g, y, slopeX, slopeZ);
           ns++;
         }
         continue;
       }
       const lift = type && type.look === 'mech' ? 0.55 : 0;
       if (lift && nl < 512) {
-        writeYaw(lm, nl, Math.cos(ha), Math.sin(ha), x, 0, y);
+        writeYaw(lm, nl, Math.cos(ha), Math.sin(ha), x, g, y);
         nl++;
       }
       const ta = turret * ANGLE_TO_RAD;
       const tcos = Math.cos(ta);
       const tsin = Math.sin(ta);
-      writeYaw(h, k, Math.cos(ha), Math.sin(ha), x, lift, y);
-      writeYaw(tu, k, tcos, tsin, x, lift, y);
+      writeYaw(h, k, Math.cos(ha), Math.sin(ha), x, g + lift, y, slopeX, slopeZ);
+      writeYaw(tu, k, tcos, tsin, x, g + lift, y, slopeX, slopeZ);
       const age = now - this.lastFire[i]!;
       const recoil = age < RECOIL_MS ? RECOIL_DIST * (1 - age / RECOIL_MS) : 0;
-      writeYaw(b, k, tcos, tsin, x - tcos * recoil, lift, y - tsin * recoil);
+      writeYaw(b, k, tcos, tsin, x - tcos * recoil, g + lift, y - tsin * recoil, slopeX, slopeZ);
       writeColour(hc, k, body);
       writeColour(tc, k, this.factions ? trim : body);
       writeColour(bc, k, body);
@@ -996,21 +1071,23 @@ export class BattleScene {
     for (let i = 0; i < count; i++) {
       const rank = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! & STATE_RANK : 0;
       for (let c = 0; c < rank; c++) {
-        this.pos.set(this.drawX[i]!, BAR_Y + 0.35 + c * 0.24, this.drawZ[i]!);
+        this.pos.set(this.drawX[i]!, this.drawY[i]! + BAR_Y + 0.35 + c * 0.24, this.drawZ[i]!);
         this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(chev, ranks++ * 16);
       }
       if (!(this.drawFlags[i]! & FLAG_ALIVE) || (!this.selected[i] && !this.underRepair(i, next))) continue;
       const x = this.drawX[i]!;
       const z = this.drawZ[i]!;
-      if (this.selected[i]) writeYaw(ring, picked++, 1, 0, x, 0, z);
-      this.pos.set(x, BAR_Y, z);
+      const g = this.drawY[i]!;
+      if (this.selected[i]) this.layRing(ring, picked++, x, g, z);
+      const bar = g + BAR_Y;
+      this.pos.set(x, bar, z);
       this.scl.set(BAR_W + 0.08, BAR_H + 0.08, 1);
       this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, k * 16);
       const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
       const maxHp = !type || type.index === 0 ? CONFIG.tank.hp : fullHp(type.index, rank);
       const f = Math.max(0, Math.min(1, next[i * UNIT_STRIDE + U_HP]! / maxHp));
       // Start the fill at the bar's left edge, measured along the camera's right.
-      this.pos.set(-BAR_W / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(x, BAR_Y, z));
+      this.pos.set(-BAR_W / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(x, bar, z));
       this.scl.set(Math.max(0.001, BAR_W * f), BAR_H, 1);
       this.tmp.compose(this.pos, this.billboard, this.scl).toArray(fill, k * 16);
       this.col.setHSL((f * 120) / 360, 0.85, 0.5);
@@ -1030,14 +1107,22 @@ export class BattleScene {
     const red = this.targetRings.instanceMatrix.array as Float32Array;
     let n = 0;
     for (const u of this.aimedUnits) {
-      if (this.drawFlags[u]! & FLAG_ALIVE) writeYaw(red, n++, 1, 0, this.drawX[u]!, 0, this.drawZ[u]!);
+      if (this.drawFlags[u]! & FLAG_ALIVE) this.layRing(red, n++, this.drawX[u]!, this.drawY[u]!, this.drawZ[u]!);
     }
     this.targetRings.count = n;
     this.targetRings.visible = n > 0;
     this.targetRings.instanceMatrix.needsUpdate = true;
   }
 
+  /** A ring flat on the ground round a unit, along the slope on a ramp. */
+  private layRing(arr: Float32Array, k: number, x: number, y: number, z: number): void {
+    writeYaw(arr, k, 1, 0, x, y, z, this.heightAt(x + 0.5, z) - this.heightAt(x - 0.5, z), this.heightAt(x, z + 0.5) - this.heightAt(x, z - 0.5));
+  }
+
   render(): void {
+    if (Math.max(this.mapWidth, this.mapHeight) > CONFIG.map.tiles) {
+      this.aimSun(Math.round(this.rig.focusX / SUN_STEP) * SUN_STEP, Math.round((this.rig.focusZ - 20) / SUN_STEP) * SUN_STEP);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1082,7 +1167,7 @@ export class BattleScene {
       const dx = s.ex - s.sx;
       const dy = s.ey - s.sy;
       const len = Math.hypot(dx, dy) || 1;
-      const z = lerp(TURRET_Y + 0.03, 0.45, p) + Math.sin(p * Math.PI) * 0.4;
+      const z = lerp(s.from + TURRET_Y + 0.03, s.to + 0.45, p) + Math.sin(p * Math.PI) * 0.4;
       writeYaw(ms, k, dx / len, dy / len, lerp(s.sx, s.ex, p), z, lerp(s.sy, s.ey, p));
       k++;
     }
@@ -1101,7 +1186,7 @@ export class BattleScene {
     for (const m of this.markerList) {
       const p = (now - m.start) / MARKER_MS;
       const s = 1.6 - p * 1.1;
-      this.tmp.makeScale(s, 1, s).setPosition(m.x, 0, m.z).toArray(mm, k * 16);
+      this.tmp.makeScale(s, 1, s).setPosition(m.x, this.heightAt(m.x, m.z), m.z).toArray(mm, k * 16);
       // Fade toward the ground colour as it shrinks.
       const fade = 1 - p * 0.6;
       mc[k * 3] = m.colour.r * fade;
@@ -1111,7 +1196,7 @@ export class BattleScene {
     }
     for (const q of this.queueSpots) {
       if (k >= MAX_MARKERS) break;
-      this.tmp.makeScale(1, 1, 1).setPosition(q.x, 0, q.z).toArray(mm, k * 16);
+      this.tmp.makeScale(1, 1, 1).setPosition(q.x, this.heightAt(q.x, q.z), q.z).toArray(mm, k * 16);
       mc[k * 3] = this.queueColour.r;
       mc[k * 3 + 1] = this.queueColour.g;
       mc[k * 3 + 2] = this.queueColour.b;
@@ -1172,60 +1257,18 @@ export class BattleScene {
     this.mapGroup.add(mesh);
   }
 
-  /** Map 1's city: dark streets and blocks of buildings of varied heights. */
-  private addCity(): void {
-    const blocks = MAP1.blocks;
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (const [x, y, w, h] of blocks) {
-      x0 = Math.min(x0, x);
-      y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x + w);
-      y1 = Math.max(y1, y + h);
-    }
-    const streets = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 + 6, y1 - y0 + 6).rotateX(-Math.PI / 2), lambert(0x4b4f54));
-    streets.position.set((x0 + x1) / 2, 0.025, (y0 + y1) / 2);
-    streets.receiveShadow = true;
-    this.mapGroup.add(streets);
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lambert(0xffffff), blocks.length * 4);
-    const shades = [0x8a8f96, 0x9da3a8, 0x7b8086, 0xa9a39a, 0x8f8a84];
-    let k = 0;
-    blocks.forEach(([x, y, w, h], i) => {
-      // Each block holds four buildings of different heights, with snow on the roofs by colour.
-      for (let q = 0; q < 4; q++) {
-        const qx = x + (q & 1) * (w / 2);
-        const qy = y + (q >> 1) * (h / 2);
-        const height = 2.5 + (((i * 7 + q * 3) % 6) * 1.1);
-        this.tmp.makeScale(w / 2 - 0.25, height, h / 2 - 0.25).setPosition(qx + w / 4, 0, qy + h / 4);
-        mesh.setMatrixAt(k, this.tmp);
-        mesh.setColorAt(k, this.col.set(shades[(i + q) % shades.length]!));
-        k++;
-      }
-    });
-    mesh.receiveShadow = true;
-    this.casters.push(mesh);
-    this.mapGroup.add(mesh);
-  }
-
-  /** Map 1's forests: a snowy pine on every forest tile. */
-  private addForests(): void {
-    const trees: [number, number][] = [];
-    for (const [x, y, w, h] of MAP1.forests) for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) trees.push([tx, ty]);
-    const mesh = new THREE.InstancedMesh(new THREE.ConeGeometry(0.62, 2.2, 7).translate(0, 1.4, 0), lambert(0xffffff), trees.length);
-    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.14, 0.4, 6).translate(0, 0.2, 0), lambert(0x4a3a2a), trees.length);
-    trees.forEach(([tx, ty], i) => {
-      const jx = ((i * 37) % 7) / 20 - 0.15;
-      const jz = ((i * 53) % 7) / 20 - 0.15;
-      const s = 0.85 + ((i * 11) % 5) * 0.08;
-      this.tmp.makeScale(s, s, s).setPosition(tx + 0.5 + jx, 0, ty + 0.5 + jz);
-      mesh.setMatrixAt(i, this.tmp);
-      trunks.setMatrixAt(i, this.tmp);
-      mesh.setColorAt(i, this.col.set(i % 3 === 0 ? 0x3e5a44 : 0x2f4a36));
-    });
-    this.casters.push(mesh);
-    this.mapGroup.add(mesh, trunks);
+  /** The tank test's flat ground, with its rocks. */
+  private addTestGround(): void {
+    const tiles = CONFIG.map.tiles;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(tiles, tiles, 1, 1), lambert(0x4a5a3c));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(tiles / 2, 0, tiles / 2);
+    ground.receiveShadow = true;
+    const grid = new THREE.GridHelper(tiles, tiles / 8, 0x5e6e4e, 0x55644a);
+    grid.position.set(tiles / 2, 0.02, tiles / 2);
+    this.mapGroup.add(ground, grid);
+    this.addSpawnPads();
+    this.addRocks();
   }
 
   private addSpawnPads(): void {
@@ -1243,6 +1286,27 @@ export class BattleScene {
 
 const SCAFFOLD = new THREE.Color(0xd8d2c0);
 const UP = new THREE.Vector3(0, 1, 0);
+/** The sun follows the view over a large map in steps of this many tiles. */
+const SUN_STEP = 8;
+
+/** A flat ring from `inner` to `outer` made of small pieces, so it can be laid over uneven ground. `share` holds each corner's angle and share of the radius. */
+function roundSheet(inner: number, outer: number, rings: number): THREE.BufferGeometry {
+  const AROUND = 96;
+  const share: number[] = [];
+  const index: number[] = [];
+  for (let r = 0; r <= rings; r++) for (let a = 0; a <= AROUND; a++) share.push((a / AROUND) * 2 * Math.PI, inner + ((outer - inner) * r) / rings);
+  for (let r = 0; r < rings; r++) {
+    for (let a = 0; a < AROUND; a++) {
+      const o = r * (AROUND + 1) + a;
+      index.push(o, o + 1, o + AROUND + 1, o + 1, o + AROUND + 2, o + AROUND + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((share.length / 2) * 3), 3));
+  g.setAttribute('share', new THREE.BufferAttribute(new Float32Array(share), 2));
+  g.setIndex(index);
+  return g;
+}
 
 /** One geometry from several boxes, so a shape with parts is still one draw call. */
 function mergeBoxes(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -1285,7 +1349,8 @@ function lerpAngle(a: number, b: number, t: number): number {
 /**
  * Writes a turn about the vertical axis plus a move into instance slot k.
  * The rules' +x maps to world +x and the rules' +y to world +z, so a facing of
- * (cos, sin) on the map becomes local +x pointing along (cos, 0, sin).
+ * (cos, sin) on the map becomes local +x pointing along (cos, 0, sin). On a
+ * slope (height gained per tile along x and z) the shape is slanted to lie on it.
  */
 /** writeYaw with a uniform scale (bigger soldiers in exosuits). */
 function writeYawScaled(arr: Float32Array, k: number, c: number, s: number, x: number, y: number, z: number, scale: number): void {
@@ -1294,10 +1359,10 @@ function writeYawScaled(arr: Float32Array, k: number, c: number, s: number, x: n
   arr[o + 5] = scale;
 }
 
-function writeYaw(arr: Float32Array, k: number, c: number, s: number, x: number, y: number, z: number): void {
+function writeYaw(arr: Float32Array, k: number, c: number, s: number, x: number, y: number, z: number, slopeX = 0, slopeZ = 0): void {
   const o = k * 16;
   arr[o] = c;
-  arr[o + 1] = 0;
+  arr[o + 1] = slopeX * c + slopeZ * s;
   arr[o + 2] = s;
   arr[o + 3] = 0;
   arr[o + 4] = 0;
@@ -1305,7 +1370,7 @@ function writeYaw(arr: Float32Array, k: number, c: number, s: number, x: number,
   arr[o + 6] = 0;
   arr[o + 7] = 0;
   arr[o + 8] = -s;
-  arr[o + 9] = 0;
+  arr[o + 9] = slopeZ * c - slopeX * s;
   arr[o + 10] = c;
   arr[o + 11] = 0;
   arr[o + 12] = x;

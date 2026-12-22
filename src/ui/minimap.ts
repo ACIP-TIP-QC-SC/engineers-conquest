@@ -1,4 +1,5 @@
 import type { MapDef } from '../sim/catalog';
+import { paintGround } from '../render/landscape';
 import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
 
 /**
@@ -34,8 +35,9 @@ export class Minimap {
   /** The fog as one pixel per tile, painted when it changes. */
   private readonly fog: HTMLCanvasElement;
   private foggy = false;
-  private tiles = 1;
-  private size = 0;
+  /** The map's size in tiles; the canvas is square, with a shorter map in its middle. */
+  private width = 1;
+  private height = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -48,53 +50,47 @@ export class Minimap {
   setFog(tiles: Uint8Array | null): void {
     this.foggy = tiles !== null;
     if (!tiles) return;
-    this.fog.width = this.tiles;
-    this.fog.height = this.tiles;
+    this.fog.width = this.width;
+    this.fog.height = this.height;
     const g = this.fog.getContext('2d')!;
-    const img = g.createImageData(this.tiles, this.tiles);
+    const img = g.createImageData(this.width, this.height);
     for (let c = 0; c < tiles.length; c++) img.data[4 * c + 3] = tiles[c] === FOG_CLEAR ? 0 : tiles[c] === FOG_SEEN ? 105 : 225;
     g.putImageData(img, 0, 0);
   }
 
-  /** Paints the ground once per map: snow, city blocks, forest and salvage fields. */
+  /** Paints the ground once per map, one pixel to a tile. */
   setMap(map: MapDef): void {
-    this.tiles = map.tiles;
-    this.ground.width = map.tiles;
-    this.ground.height = map.tiles;
-    const g = this.ground.getContext('2d')!;
-    g.fillStyle = '#c9cfd1';
-    g.fillRect(0, 0, map.tiles, map.tiles);
-    g.fillStyle = '#3d6b3f';
-    for (const [x, y, w, h] of map.forests) g.fillRect(x, y, w, h);
-    g.fillStyle = '#5a5f66';
-    for (const [x, y, w, h] of map.blocks) g.fillRect(x, y, w, h);
-    g.fillStyle = '#8a7350';
-    for (const f of map.fields) {
-      g.beginPath();
-      g.arc(f.x + 0.5, f.y + 0.5, f.radius + 0.5, 0, Math.PI * 2);
-      g.fill();
-    }
+    this.width = map.width;
+    this.height = map.height;
+    paintGround(map, 1, this.ground);
+  }
+
+  /** The longer side of the map. */
+  private get long(): number {
+    return Math.max(this.width, this.height);
   }
 
   /** Map tile under a point on the minimap (page coordinates). */
   tileAt(clientX: number, clientY: number): [number, number] {
     const r = this.canvas.getBoundingClientRect();
-    const x = ((clientX - r.left) / Math.max(1, r.width)) * this.tiles;
-    const y = ((clientY - r.top) / Math.max(1, r.height)) * this.tiles;
-    return [Math.max(0, Math.min(this.tiles, x)), Math.max(0, Math.min(this.tiles, y))];
+    const long = this.long;
+    const x = ((clientX - r.left) / Math.max(1, r.width)) * long - (long - this.width) / 2;
+    const y = ((clientY - r.top) / Math.max(1, r.height)) * long - (long - this.height) / 2;
+    return [Math.max(0, Math.min(this.width, x)), Math.max(0, Math.min(this.height, y))];
   }
 
   draw(state: MinimapState): void {
     const c = this.canvas;
     const css = c.getBoundingClientRect().width || 160;
     const px = Math.round(css * Math.min(2, window.devicePixelRatio || 1));
-    if (px !== this.size) {
-      this.size = px;
+    if (px !== c.width) {
       c.width = px;
       c.height = px;
     }
     const ctx = this.ctx;
-    const k = px / this.tiles;
+    const k = px / this.long;
+    const left = ((this.long - this.width) / 2) * k;
+    const top = ((this.long - this.height) / 2) * k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (state.dark) {
       ctx.fillStyle = '#0c0e0b';
@@ -108,13 +104,15 @@ export class Minimap {
       return;
     }
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.ground, 0, 0, px, px);
-    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.fillStyle = '#0c0e0b';
+    ctx.fillRect(0, 0, px, px);
+    ctx.setTransform(k, 0, 0, k, left, top);
+    ctx.drawImage(this.ground, 0, 0);
     for (const b of state.buildings) {
       ctx.fillStyle = b.colour;
       ctx.fillRect(b.tx, b.ty, b.w, b.h);
     }
-    if (this.foggy) ctx.drawImage(this.fog, 0, 0, this.tiles, this.tiles);
+    if (this.foggy) ctx.drawImage(this.fog, 0, 0);
     const dot = Math.max(1.2, 2.4 / k);
     ctx.fillStyle = '#ff5a4a';
     for (let i = 0; i + 1 < state.theirs.length; i += 2) ctx.fillRect(state.theirs[i]! - dot / 2, state.theirs[i + 1]! - dot / 2, dot, dot);

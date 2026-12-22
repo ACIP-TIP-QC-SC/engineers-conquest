@@ -1,7 +1,7 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp } from './sim/catalog';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAPS, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, type MapDef } from './sim/catalog';
 import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, ORDER_ENTER, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import {
@@ -71,6 +71,7 @@ import {
   U_X,
   U_Y,
   UNIT_STRIDE,
+  SAVE_FORMAT,
   defaultSetup,
   type MatchSetup,
   type WorldMode,
@@ -133,6 +134,8 @@ interface Settings {
   groups: boolean;
   /** Faction for the next match: 0 Civil, 1 Mechanical. */
   faction: number;
+  /** The map of the next new match, an index in MAPS. */
+  map: number;
 }
 
 const params = new URLSearchParams(location.search);
@@ -145,6 +148,7 @@ const settings: Settings = {
   commands: true,
   groups: false,
   faction: 0,
+  map: 0,
 };
 try {
   Object.assign(settings, JSON.parse(storage()?.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>);
@@ -155,6 +159,7 @@ if (params.has('units')) settings.units = Number(params.get('units')) || 0;
 settings.units = Math.max(0, Math.min(MAX_UNITS, Math.round(settings.units)));
 settings.scale = settings.scale === 1.5 ? 1.5 : 2;
 settings.faction = settings.faction === 1 ? 1 : 0;
+if (!matchMaps().includes(settings.map)) settings.map = 0;
 
 /** Test length in minutes; ?testMinutes=0.2 gives a short run for checking the app. */
 const testMinutes = Math.max(0.05, Number(params.get('testMinutes')) || 15);
@@ -278,11 +283,13 @@ let fieldBuf: Int32Array = new Int32Array(0);
 let fogBuf: Uint8Array = new Uint8Array(0);
 /** The buildings in the latest snapshot, as placement reads them. */
 const placed: PlacedBuilding[] = [];
-const mapRock = new Uint8Array(MAP1.tiles * MAP1.tiles);
-for (const [x, y, w, h] of [...MAP1.blocks, ...MAP1.forests]) {
-  for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) mapRock[ty * MAP1.tiles + tx] = 1;
+/** The map in play (the default one in the tank tests, which don't use it). */
+let map: MapDef = MAPS[0]!;
+let placeWorld: PlaceWorld = placeOn(map);
+
+function placeOn(m: MapDef): PlaceWorld {
+  return { width: m.width, height: m.height, noBuild: m.ground.noBuild, buildings: placed, fields: m.fields };
 }
-const placeWorld: PlaceWorld = { tiles: MAP1.tiles, rock: mapRock, buildings: placed, fields: MAP1.fields };
 
 /** One value of building `id` from the latest snapshot. */
 function bval(id: number, field: number): number {
@@ -378,22 +385,24 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   scene.setFog(null);
   minimap.setFog(null);
   placed.length = 0;
-  scene.setMap(mode !== 'match' ? 'test' : setup.map === MAP_OPEN ? 'open' : 'match');
+  map = MAPS[setup.map] ?? MAPS[0]!;
+  placeWorld = placeOn(map);
+  scene.setMap(mode === 'match' ? map : null);
   scene.setFactions(mode === 'match' ? matchFactions : null);
   buildEl.hidden = true;
   bpanelEl.hidden = true;
   econEl.hidden = mode !== 'match' || isLab();
   minimapEl.hidden = mode !== 'match' || isLab();
-  if (mode === 'match') minimap.setMap(MAPS[setup.map] ?? MAP1);
+  if (mode === 'match') minimap.setMap(map);
   document.body.dataset.lab = String(isLab());
   paused = false;
   document.body.dataset.mode = mode;
   document.body.dataset.paused = 'false';
   if (isLab()) {
-    scene.rig.jumpTo(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
+    look(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
   } else if (mode === 'match') {
     // Close in, looking a little toward the middle of the map from the HQ.
-    scene.rig.jumpTo(homeSpot().x / SUB + 6, homeSpot().y / SUB - 4, scene.rig.options.distances.close);
+    look(homeSpot().x / SUB + 6, homeSpot().y / SUB - 4, scene.rig.options.distances.close);
   } else if (mode === 'play') {
     scene.rig.jumpTo(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
   }
@@ -438,10 +447,15 @@ function readSave(): StoredSave | null {
     const raw = storage()?.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as StoredSave;
-    return s && s.save && s.save.mode === 'match' && (s.save.setup?.kind ?? 'base') === 'base' ? s : null;
+    return s && s.save && s.save.mode === 'match' && s.save.format === SAVE_FORMAT && (s.save.setup?.kind ?? 'base') === 'base' ? s : null;
   } catch {
     return null;
   }
+}
+
+/** Whether there is a saved match that this version can't carry on. */
+function outdatedSave(): boolean {
+  return !readSave() && (storage()?.getItem(SAVE_KEY) ?? null) !== null;
 }
 
 /** Asks the worker for the match state; it answers with a 'saved' message. */
@@ -514,11 +528,16 @@ window.addEventListener('pagehide', () => requestSave('leaving'));
 
 // ---- picking and the controls host ------------------------------------------
 
+/** Looks at a spot at once, whatever the height of its ground. */
+function look(x: number, z: number, distance?: number): void {
+  scene.rig.jumpTo(x, scene.rig.centreFor(z, scene.heightAt(x, z)), distance);
+}
+
 const proj = new Float64Array(3);
 /** Screen position of unit u as last drawn, or null when off screen or not drawn. */
 function unitScreen(u: number): [number, number] | null {
   if (!(scene.drawFlags[u]! & FLAG_ALIVE)) return null;
-  scene.rig.project(scene.drawX[u]!, 0.5, scene.drawZ[u]!, proj);
+  scene.rig.project(scene.drawX[u]!, scene.drawY[u]! + 0.5, scene.drawZ[u]!, proj);
   const w = scene.rig.viewWidth;
   const h = scene.rig.viewHeight;
   if (!proj[2] || proj[0]! < 0 || proj[1]! < 0 || proj[0]! > w || proj[1]! > h) return null;
@@ -552,15 +571,15 @@ function mineWhere(test: (x: number, y: number) => boolean): number[] {
 function homeSpot(): Spot {
   if (isLab()) {
     // Where the player's army starts: from the middle toward the player's HQ corner.
-    const map = MAPS[setup.map] ?? MAP1;
-    const mid = map.tiles / 2;
+    const midX = map.width / 2;
+    const midY = map.height / 2;
     const [hx, hy] = map.hq[0];
-    const len = Math.hypot(hx - mid, hy - mid) || 1;
+    const len = Math.hypot(hx - midX, hy - midY) || 1;
     const gap = COMBAT.lab.startGapTiles / 2;
-    return { x: Math.round((mid + ((hx - mid) * gap) / len) * SUB), y: Math.round((mid + ((hy - mid) * gap) / len) * SUB) };
+    return { x: Math.round((midX + ((hx - midX) * gap) / len) * SUB), y: Math.round((midY + ((hy - midY) * gap) / len) * SUB) };
   }
   if (mode === 'match') {
-    const [hx, hy] = MAP1.hq[0];
+    const [hx, hy] = map.hq[0];
     return { x: (hx + 2) * SUB, y: (hy + 2) * SUB };
   }
   const [x, y, w, h] = CONFIG.map.spawns[0];
@@ -585,12 +604,12 @@ const host: ControlsHost = {
     return best;
   },
   ground(sx, sy) {
-    const g = scene.rig.screenToGround(sx, sy);
+    const g = scene.pick(sx, sy);
     if (!g) return null;
-    const max = CONFIG.map.tiles * SUB - 1;
+    const { width, height } = scene.rig.options;
     return {
-      x: Math.max(0, Math.min(max, Math.round(g.x * SUB))),
-      y: Math.max(0, Math.min(max, Math.round(g.z * SUB))),
+      x: Math.max(0, Math.min(width * SUB - 1, Math.round(g.x * SUB))),
+      y: Math.max(0, Math.min(height * SUB - 1, Math.round(g.z * SUB))),
     };
   },
   isMine,
@@ -608,7 +627,7 @@ const host: ControlsHost = {
   },
   unitSpot: (u) => ({ x: next[u * UNIT_STRIDE + U_X] ?? 0, y: next[u * UNIT_STRIDE + U_Y] ?? 0 }),
   home: homeSpot,
-  lookAt: (s) => scene.rig.glideTo(s.x / SUB, s.y / SUB),
+  lookAt: (s) => scene.rig.glideTo(s.x / SUB, scene.rig.centreFor(s.y / SUB, scene.heightAt(s.x / SUB, s.y / SUB))),
   send: (command) => sendCommand(command),
   marker: (s, kind) => scene.addMarker(s.x / SUB, s.y / SUB, kind, performance.now()),
   say: (text) => toast(text),
@@ -644,8 +663,8 @@ const host: ControlsHost = {
   },
   soldier: (u) => canGarrison(typeOf(u)),
   fieldAt(spot) {
-    for (let f = 0; f < MAP1.fields.length; f++) {
-      const d = MAP1.fields[f]!;
+    for (let f = 0; f < map.fields.length; f++) {
+      const d = map.fields[f]!;
       if (Math.hypot(spot.x / SUB - d.x - 0.5, spot.y / SUB - d.y - 0.5) <= d.radius + 0.5) return f;
     }
     return -1;
@@ -1100,7 +1119,7 @@ function refreshCards(): void {
           return;
         }
         buildEl.hidden = true;
-        const centre = scene.rig.screenToGround(scene.rig.viewWidth / 2, scene.rig.viewHeight / 2);
+        const centre = scene.pick(scene.rig.viewWidth / 2, scene.rig.viewHeight / 2);
         const at = centre ? { x: centre.x * SUB, y: centre.z * SUB } : homeSpot();
         controls.startPlacing(t.index, at);
       });
@@ -1371,7 +1390,7 @@ let minimapPointer = -1;
 function minimapLook(e: PointerEvent): void {
   if (minimapDark()) return;
   const [x, y] = minimap.tileAt(e.clientX, e.clientY);
-  scene.rig.jumpTo(x, y);
+  look(x, y);
   refreshViewLabel();
   drawMinimap();
 }
@@ -1731,10 +1750,39 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-faction]')) 
     if (run.running) run.end('stopped');
     settings.faction = Number(b.dataset.faction) === 1 ? 1 : 0;
     saveSettings();
-    startWorld('match', undefined, defaultSetup(), [settings.faction, 1 - settings.faction]);
+    startWorld('match', undefined, { ...defaultSetup(), map: settings.map }, [settings.faction, 1 - settings.faction]);
     closeOverlays();
   });
 }
+/** The maps with salvage fields: those a base-building match can be played on. */
+function matchMaps(): number[] {
+  return MAPS.flatMap((m, k) => (m.fields.length > 0 ? [k] : []));
+}
+
+/** A row of buttons, one for each of `list` (indexes in MAPS). */
+function mapButtons(row: HTMLElement, list: readonly number[], chosen: () => number, choose: (k: number) => void): () => void {
+  const buttons = list.map((k) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.map = String(k);
+    b.textContent = MAPS[k]!.name;
+    b.addEventListener('click', () => {
+      choose(k);
+      refresh();
+    });
+    return b;
+  });
+  const refresh = (): void => buttons.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.map) === chosen())));
+  row.replaceChildren(...buttons);
+  refresh();
+  return refresh;
+}
+
+mapButtons($('#mm-maps'), matchMaps(), () => settings.map, (k) => {
+  settings.map = k;
+  saveSettings();
+});
+
 // ---- Battle lab -----------------------------------------------------------------
 
 const labEl = $('#lab');
@@ -1753,6 +1801,11 @@ try {
 } catch {
   // Defaults.
 }
+if (!MAPS[lab.map]) lab.map = MAP_OPEN;
+const refreshLabMaps = mapButtons($('#lab-maps'), [MAP_OPEN, ...matchMaps()], () => lab.map, (k) => {
+  lab.map = k;
+  refreshLab();
+});
 // The first time: ten of each side's first fighter, so Start works straight away.
 for (let side = 0; side < 2; side++) {
   if (Object.keys(lab.counts[side]!).length === 0) {
@@ -1775,9 +1828,7 @@ function refreshLab(): void {
     const [side, f] = b.dataset.labFaction!.split(':').map(Number) as [number, number];
     b.setAttribute('aria-pressed', String(lab.factions[side] === f));
   }
-  for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-map]')) {
-    b.setAttribute('aria-pressed', String(Number(b.dataset.labMap) === lab.map));
-  }
+  refreshLabMaps();
   for (const b of labEl.querySelectorAll<HTMLButtonElement>('[data-lab-attack]')) {
     b.setAttribute('aria-pressed', String((b.dataset.labAttack === '1') === lab.attack));
   }
@@ -1828,8 +1879,6 @@ labEl.addEventListener('click', (e) => {
   if (b.dataset.labFaction) {
     const [side, f] = b.dataset.labFaction.split(':').map(Number) as [number, number];
     lab.factions[side] = f;
-  } else if (b.dataset.labMap) {
-    lab.map = Number(b.dataset.labMap) === MAP_MAP1 ? MAP_MAP1 : MAP_OPEN;
   } else if (b.dataset.labAttack) {
     lab.attack = b.dataset.labAttack === '1';
   } else if (b.dataset.labFog) {
@@ -1897,6 +1946,8 @@ hudEl.hidden = !settings.hud;
   order: (u: number) => next[u * UNIT_STRIDE + U_ORDER] ?? -1,
   ground: (sx: number, sy: number) => host.ground(sx - viewLeft, sy - viewTop),
   camera: () => ({ x: scene.rig.focusX, z: scene.rig.focusZ, distance: scene.rig.distance, view: scene.rig.viewSize }),
+  /** Looks at a spot at once: tiles and camera distance. */
+  look,
   groups: () => Array.from({ length: GROUP_COUNT }, (_, g) => controls.groupSize(g)),
   mode: () => controls.mode,
   worldMode: () => mode,
@@ -1905,7 +1956,7 @@ hudEl.hidden = !settings.hud;
   placement: () => controls.placement,
   /** Page point of a ground tile's centre. */
   tileScreen(tx: number, ty: number) {
-    scene.rig.project(tx + 0.5, 0, ty + 0.5, proj);
+    scene.rig.project(tx + 0.5, scene.heightAt(tx + 0.5, ty + 0.5), ty + 0.5, proj);
     return [proj[0]! + viewLeft, proj[1]! + viewTop];
   },
   scrap: () => (playerBuf.length ? playerBuf[1]! : -1),
@@ -1943,7 +1994,7 @@ hudEl.hidden = !settings.hud;
   /** Also the circle of a selected repair building. */
   placingRange: () => scene.placingRange,
   /** The fog on a tile as the player sees it (0 never seen, 1 seen before, 2 in sight); always 2 without fog. */
-  fogAt: (tx: number, ty: number) => (fogBuf.length ? fogBuf[ty * MAP1.tiles + tx]! : FOG_CLEAR),
+  fogAt: (tx: number, ty: number) => (fogBuf.length ? fogBuf[ty * map.width + tx]! : FOG_CLEAR),
   /** A unit's STATE_ bits (rank, dug in, Overdrive, inside, mending). */
   state: (u: number) => stateOf(u),
   inside: (id: number) => bval(id, BS_INSIDE),
@@ -1979,7 +2030,8 @@ function toast(message: string, ms = 3000): void {
 }
 
 enableOffline((message) => {
-  toast(message);
+  // Not over a message that is still being read.
+  if (!toastEl.classList.contains('show')) toast(message);
   document.body.dataset.offlineReady = 'true';
 });
 
@@ -1991,4 +2043,6 @@ if (mode === 'match' && readSave()) {
   saveAllowed = false;
   $('#mm-resume').hidden = true;
   openOverlay(mainMenuEl);
+} else if (mode === 'match' && outdatedSave()) {
+  toast('Your saved match is from an older version, before hills came to the maps, and cannot be continued. This is a new match.', 9000);
 }

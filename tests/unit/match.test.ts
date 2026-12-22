@@ -16,7 +16,7 @@ import {
   ORDER_HARVEST,
   ORDER_IDLE,
 } from '../../src/sim/commands';
-import { BUILDINGS, ECONOMY, FACTIONS, FACTION_CIVIL, FACTION_MECHANICAL, MAP1, UNITS } from '../../src/sim/catalog';
+import { BUILDINGS, ECONOMY, FACTIONS, FACTION_CIVIL, FACTION_MECHANICAL, UNITS } from '../../src/sim/catalog';
 import {
   B_DONE,
   B_GONE,
@@ -47,6 +47,7 @@ import {
   wallLine,
 } from '../../src/sim/base';
 import * as F from '../../src/sim/fixed';
+import { MAP1 } from './flat-city';
 
 const id = (s: string): number => {
   const k = BUILDINGS.findIndex((b) => b.id === s);
@@ -61,7 +62,7 @@ function newMatch(faction = FACTION_CIVIL, seed = 1): World {
 
 function placeWorld(w: World) {
   const b = w.base!;
-  return { tiles: MAP1.tiles, rock: w.map.rock, buildings: b.buildings, fields: b.fields };
+  return { width: MAP1.width, height: MAP1.height, noBuild: MAP1.ground.noBuild, buildings: b.buildings, fields: b.fields };
 }
 
 /** First spot near the player's HQ where `type` fits. */
@@ -136,17 +137,17 @@ describe('match start', () => {
   });
 
   it('lays out Map 1 the same turned half a turn', () => {
-    const n = MAP1.tiles;
+    const n = MAP1.width;
     const key = (r: readonly number[]) => r.join(',');
     const mirror = ([x, y, w, h]: readonly number[]) => [n - x! - w!, n - y! - h!, w!, h!];
-    const all = new Set([...MAP1.blocks, ...MAP1.forests].map(key));
-    for (const r of [...MAP1.blocks, ...MAP1.forests]) expect(all.has(key(mirror(r)))).toBe(true);
+    const all = new Set([...MAP1.shapes.blocks!, ...MAP1.shapes.forests!].map(key));
+    for (const r of [...MAP1.shapes.blocks!, ...MAP1.shapes.forests!]) expect(all.has(key(mirror(r)))).toBe(true);
     expect(MAP1.fields).toHaveLength(8);
   });
 
   it('keeps both starts and every field reachable from each other', () => {
     const w = newMatch();
-    const size = w.map.size;
+    const size = w.map.width;
     for (const f of MAP1.fields) expect(w.map.reachable[f.y * size + f.x]).toBe(1);
     for (const [x, y] of [
       [20, 120],
@@ -168,7 +169,7 @@ describe('placing buildings', () => {
     const field = MAP1.fields[0]!;
     expect(canPlace(pw, 0, FACTION_CIVIL, power, field.x, field.y)).toBe(PLACE_ON_FIELD);
     expect(canPlace(pw, 0, FACTION_CIVIL, power, 64, 64)).toBe(PLACE_TOO_FAR);
-    const block = MAP1.blocks[0]!;
+    const block = MAP1.shapes.blocks![0]!;
     expect(canPlace(pw, 0, FACTION_CIVIL, power, block[0], block[1])).toBe(PLACE_BLOCKED);
     // Six tiles from the HQ is allowed, seven is not.
     expect(canPlace(pw, 0, FACTION_CIVIL, power, hx + 4 + 6, hy)).toBe(PLACE_OK);
@@ -219,7 +220,7 @@ describe('construction', () => {
     const b = build(w, id('generatorYard'));
     const site = w.base!.buildings[b]!;
     expect(site.state).toBe(B_RISING);
-    expect(w.map.building[site.ty * w.map.size + site.tx]).toBe(b);
+    expect(w.map.building[site.ty * w.map.width + site.tx]).toBe(b);
     const before = scrap(w);
     w.step();
     expect(scrap(w)).toBe(before - 5);
@@ -757,7 +758,7 @@ describe('selling', () => {
     const { w, got } = baseWith(FACTION_MECHANICAL, ['combustionPlant']);
     const plant = got[0]!;
     const b = w.base!.buildings[plant]!;
-    const cell = b.ty * w.map.size + b.tx;
+    const cell = b.ty * w.map.width + b.tx;
     expect(w.map.blocked[cell]).toBe(1);
     const before = scrap(w);
     w.applyCommand({ kind: CMD_SELL, units: [], target: plant });

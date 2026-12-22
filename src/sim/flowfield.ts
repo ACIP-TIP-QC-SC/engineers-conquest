@@ -65,18 +65,17 @@ export class FlowFieldBuilder {
 
   constructor(map: TileMap) {
     this.map = map;
-    const { size } = map;
-    const cells = size * size;
+    const cells = map.width * map.height;
     this.dist = new Int32Array(cells);
     this.entryCell = new Int32Array(cells * 4);
     this.entryNext = new Int32Array(cells * 4);
     this.offset = new Int32Array(8);
-    for (let d = 0; d < 8; d++) this.offset[d] = DIR_Y[d]! * size + DIR_X[d]!;
+    for (let d = 0; d < 8; d++) this.offset[d] = DIR_Y[d]! * map.width + DIR_X[d]!;
     this.extra = new Uint8Array(cells);
   }
 
   build(goal: number, cls = SMALL, parked: readonly number[] = NONE_PARKED): FlowField {
-    const cells = this.map.size * this.map.size;
+    const cells = this.map.width * this.map.height;
     const dir = new Uint8Array(cells).fill(DIR_NONE);
     if (this.map.blocked[goal]) return new FlowField(goal, dir, cls, parked);
     const dist = this.dist;
@@ -156,7 +155,7 @@ export class FlowFieldCache {
   constructor(map: TileMap, capacity: number) {
     this.builder = new FlowFieldBuilder(map);
     this.capacity = capacity;
-    this.cells = map.size * map.size;
+    this.cells = map.width * map.height;
   }
 
   get(goal: number, tick: number, cls = SMALL): FlowField | undefined {
