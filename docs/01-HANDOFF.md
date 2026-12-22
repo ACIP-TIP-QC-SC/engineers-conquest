@@ -150,6 +150,7 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 Menu > Stress panel shows 0.11.0. A match saved by 0.10.0 or 0.10.1 still loads.
 
+- **Buildings (from v0.10.1):** continue the big walled match. The buildings and walls that were invisible show, and new ones do too.
 - **Bridge:** Main menu > Island City, or the Battle lab there. Send 100 units over a bridge; nothing can be built on it.
 - **Fight on a bridge:** Battle lab on Island City. The armies start at its two ends.
 - **A match** on Desert Lake and one on Island City.
