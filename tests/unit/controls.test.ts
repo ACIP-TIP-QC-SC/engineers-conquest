@@ -521,3 +521,17 @@ describe('buildings, rally points and walls (match mode)', () => {
     expect(s.sent).toEqual([]);
   });
 });
+
+describe('enemy walls', () => {
+  it('tapping one gives no order but says to use Force fire; Force fire there works', () => {
+    const s = setup();
+    (s.c as unknown as { host: ControlsHost }).host.enemyWallAt = () => true;
+    s.c.select([1]);
+    s.tap(600, 600);
+    expect(s.sent).toEqual([]);
+    expect(s.said.at(-1)).toBe('To break a wall, use Force fire');
+    s.c.button('forceFire', 0);
+    s.tap(600, 600);
+    expect(s.sent.at(-1)).toMatchObject({ kind: CMD_FORCE_FIRE, units: [1] });
+  });
+});

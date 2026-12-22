@@ -17,7 +17,7 @@ import {
   UNITS,
   WEAPONS,
 } from '../../src/sim/catalog';
-import { CMD_ATTACK, CMD_MOVE, CMD_QUEUE, MOVE_ATTACK, ORDER_ATTACK_MOVE, ORDER_IDLE } from '../../src/sim/commands';
+import { CMD_ATTACK, CMD_FORCE_FIRE, CMD_MOVE, CMD_QUEUE, MOVE_ATTACK, ORDER_ATTACK, ORDER_ATTACK_MOVE, ORDER_IDLE } from '../../src/sim/commands';
 import { B_DONE, B_GONE } from '../../src/sim/placement';
 import { EV_BUILDING_LOST, EV_MATCH_OVER, WINNER_NONE } from '../../src/sim/base';
 import * as F from '../../src/sim/fixed';
@@ -317,6 +317,70 @@ describe('the opponent looks after its base; harvesters can be hit', () => {
     for (let k = 0; k < 12; k++) w.addUnit(0, unit('hardhat'), F.fromInt(37), F.fromInt(97) + k * 500);
     for (let t = 0; t < 900 && w.alive[truck]; t++) w.step();
     expect(w.alive[truck]).toBe(0);
+  });
+});
+
+describe('walls are obstacles, not targets', () => {
+  const wallType = BUILDINGS.findIndex((x) => x.id === 'concreteWall');
+  const plate = BUILDINGS.findIndex((x) => x.id === 'steelPlateWall');
+
+  it('units on an attack move leave a wall alone, and an attack order on one is refused; Force fire breaks it', () => {
+    const w = quietMatch(FACTION_CIVIL);
+    const b = w.base!;
+    const wall = (b as unknown as { addBuilding(t: number, o: number, x: number, y: number, s: number): number }).addBuilding(plate, 1, 30, 104, B_DONE);
+    const men = [0, 1, 2, 3, 4, 5].map((k) => w.addUnit(0, unit('hardhat'), F.fromInt(27), F.fromInt(102) + k * 600));
+    const full = b.buildings[wall]!.hp;
+    w.applyCommand({ kind: CMD_MOVE, units: men, x: F.fromInt(29), y: F.fromInt(104), mode: MOVE_ATTACK });
+    for (let t = 0; t < 200; t++) w.step();
+    w.applyCommand({ kind: CMD_ATTACK, units: men, building: wall });
+    expect(men.every((u) => w.order[u] !== ORDER_ATTACK)).toBe(true);
+    for (let t = 0; t < 100; t++) w.step();
+    expect(b.buildings[wall]!.hp).toBe(full);
+    w.applyCommand({ kind: CMD_FORCE_FIRE, units: men, x: F.fromInt(30) + F.HALF, y: F.fromInt(104) + F.HALF });
+    for (let t = 0; t < 900 && b.standing(wall); t++) w.step();
+    expect(b.standing(wall)).toBe(false);
+  });
+
+  /** A match whose player base is ringed by walls `r` tiles out, with an enemy squad outside it on its way. */
+  function siege(gap: boolean): { w: World; walls: number[]; hq: number; raiders: number[] } {
+    const w = new World(5, ECONOMY.unitCap, 'match', matchConfig(), [FACTION_CIVIL, FACTION_MECHANICAL], { kind: 'base', map: 0, opponent: 1, armies: [[], []] });
+    const b = w.base! as unknown as { addBuilding(t: number, o: number, x: number, y: number, s: number): number; mapChanged(): void };
+    const hq = w.base!.buildings.findIndex((x) => x.owner === 0);
+    const { tx, ty } = w.base!.buildings[hq]!;
+    const walls: number[] = [];
+    for (let y = ty - 10; y <= ty + 13; y++) {
+      for (let x = tx - 10; x <= tx + 13; x++) {
+        if (x < 0 || y < 0 || x >= w.map.size || y >= w.map.size) continue;
+        if (x !== tx - 10 && x !== tx + 13 && y !== ty - 10 && y !== ty + 13) continue;
+        if (w.map.isBlocked(x, y) || (gap && x === tx + 13 && y >= ty && y <= ty + 2)) continue;
+        walls.push(b.addBuilding(wallType, 0, x, y, B_DONE));
+      }
+    }
+    b.mapChanged();
+    const raiders: number[] = [];
+    for (let k = 0; k < 14; k++) {
+      const at = w.snapToReachable(F.fromInt(tx + 20) + (k % 4) * 1800, F.fromInt(ty - 14) + Math.trunc(k / 4) * 1800)!;
+      raiders.push(w.addUnit(1, unit(k % 2 ? 'bulwark' : 'rivetman'), at[0], at[1]));
+    }
+    return { w, walls, hq, raiders };
+  }
+
+  it('the computer breaks only a few walls when a base is closed off, then destroys the HQ', () => {
+    const { w, walls, hq } = siege(false);
+    const b = w.base!;
+    for (let t = 0; t < 4500 && b.standing(hq); t++) w.step();
+    const broken = walls.filter((id) => !b.standing(id)).length;
+    expect(b.standing(hq)).toBe(false);
+    expect(broken).toBeGreaterThanOrEqual(1);
+    expect(broken).toBeLessThanOrEqual(16);
+  });
+
+  it('with an opening in the walls, the computer walks through it and breaks none', () => {
+    const { w, walls, hq } = siege(true);
+    const b = w.base!;
+    for (let t = 0; t < 4500 && b.standing(hq); t++) w.step();
+    expect(b.standing(hq)).toBe(false);
+    expect(walls.filter((id) => !b.standing(id)).length).toBeLessThanOrEqual(2);
   });
 });
 

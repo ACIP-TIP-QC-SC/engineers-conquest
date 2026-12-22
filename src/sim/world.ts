@@ -276,7 +276,7 @@ export class World {
   /** How often in a row a unit has had to sidestep: at 2 or more it routes round units standing in its way. */
   private readonly jam: Uint8Array;
   /** 1 for units that stood still at their last update (parked, or in a firing line). */
-  private readonly standing: Uint8Array;
+  readonly standing: Uint8Array;
   /** Which way round a firing line a unit is going to reach its target: 1 right, 2 left, 0 straight. */
   private readonly flank: Uint8Array;
   /** Updates left in which a unit in range steps closer, because friends behind it want to fire too. */
@@ -698,7 +698,8 @@ export class World {
   private validTarget(i: number, t: number, w: Weapon): boolean {
     if (t < 0) return false;
     if (t < this.count) return this.canHitUnit(t, this.team[i]!, w);
-    return this.base!.targetable(t - this.count, this.team[i]!) && World.hitPercent(w, ARMOR_STRUCTURE) > 0;
+    // Walls are obstacles, not targets: only Force fire hits them.
+    return this.base!.targetable(t - this.count, this.team[i]!) && !this.base!.isWall(t - this.count) && World.hitPercent(w, ARMOR_STRUCTURE) > 0;
   }
 
   /** The spot unit i aims at for target t: a unit's centre, or the nearest point of a building. */
@@ -963,7 +964,7 @@ export class World {
     if (far >= 0) return far;
     if (breaks && hunting) {
       const id = this.base!.buildingInRange(team, xi, yi, radius, true);
-      if (id >= 0 && !this.base!.isWall(id)) return this.count + id;
+      if (id >= 0) return this.count + id;
     }
     return -1;
   }
@@ -1126,6 +1127,26 @@ export class World {
   attackMove(units: number[], x: Fixed, y: Fixed): void {
     if (units.length === 0) return;
     this.startGroup([...units].sort((a, b) => a - b), [this.clampCoord(x), this.clampCoord(y)], MOVE_ATTACK, 0, 0);
+  }
+
+  /** Whether unit i could fire at an enemy unit from where it stands. */
+  enemyInRange(i: number): boolean {
+    const w = WEAPONS[UNITS[this.utype[i]!]!.weapon]!;
+    return this.nearestEnemyAt(this.team[i]!, this.x[i]!, this.y[i]!, w.range, w) >= 0;
+  }
+
+  /** Whether unit i has no target in range. */
+  idleGun(i: number): boolean {
+    const t = this.target[i]!;
+    return t < 0 || this.targetDistance(this.x[i]!, this.y[i]!, t) > this.rangeOf(i);
+  }
+
+  /** Unit u fires at building `id` until it is gone, as with Force fire (the computer's side, to break a wall). */
+  forceFireAt(u: number, id: number): void {
+    this.resetOrder(u);
+    this.order[u] = ORDER_FORCE_FIRE;
+    this.orderTarget[u] = this.count + id;
+    [this.fireX[u], this.fireY[u]] = this.targetSpot(this.count + id);
   }
 
   /** Unit u guards the spot (x, y) of its own accord: unlike one told to guard, it also joins friends' fights close by. */
@@ -1363,7 +1384,7 @@ export class World {
         if (this.base && cmd.building !== undefined) {
           // Attack a building: armed units only.
           const id = cmd.building;
-          if (!Number.isInteger(id) || !this.base.targetable(id, this.team[units[0]!]!)) return;
+          if (!Number.isInteger(id) || !this.base.targetable(id, this.team[units[0]!]!) || this.base.isWall(id)) return;
           for (const u of units) {
             if (UNITS[this.utype[u]!]!.weapon < 0) continue;
             this.resetOrder(u);

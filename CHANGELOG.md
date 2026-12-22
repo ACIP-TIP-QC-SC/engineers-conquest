@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.5: walls are obstacles, not targets
+
+- Units never pick a wall as a target. They go for buildings and units, and round walls
+  where there is a way. Only Force fire breaks a wall; tapping an enemy wall says so.
+- The computer plays by the same rule: when walls close off every way to its goal, its
+  units force fire at the wall in their way and go on through the gap.
+
 ## 0.8.4: range circles
 
 - While you place a defense, a circle shows how far it will fire: orange for ground

@@ -13,6 +13,7 @@ import {
   CMD_SELL,
   ORDER_ATTACK,
   ORDER_ATTACK_MOVE,
+  ORDER_FORCE_FIRE,
   ORDER_GUARD,
   ORDER_HARVEST,
   ORDER_IDLE,
@@ -96,6 +97,9 @@ function wholeCount(n: number | undefined): number {
 export function defenseReach(t: (typeof BUILDINGS)[number]): Fixed {
   return t.weapon < 0 ? 0 : WEAPONS[t.weapon]!.range + ((Math.max(t.w, t.h) * F.ONE) >> 1);
 }
+
+/** The computer's units this near a wall that others are breaking help with it (sub-tiles). */
+const BREACH_TOGETHER = 10 * F.ONE;
 
 /** Harvester steps. */
 export const H_SEEK = 0;
@@ -604,25 +608,22 @@ export class Base {
 
   /**
    * Nearest enemy building of `team` within `range` of (x, y), measured to its
-   * nearest point, or -1. With `any` false, only buildings that fire count;
-   * walls count only when nothing else is in range.
+   * nearest point, or -1. With `any` false, only buildings that fire count.
+   * Walls never count: they are obstacles, broken only by Force fire.
    */
   buildingInRange(team: number, x: Fixed, y: Fixed, range: number, any: boolean): number {
     let best = -1;
     let bestD = 0;
-    let bestWall = true;
     for (let id = 0; id < this.buildings.length; id++) {
-      if (!this.targetable(id, team)) continue;
+      if (!this.targetable(id, team) || this.isWall(id)) continue;
       const t = BUILDINGS[this.buildings[id]!.type]!;
       if (!any && t.weapon < 0) continue;
       const [px, py] = this.nearestPoint(id, x, y);
       const d = F.distance(x, y, px, py);
       if (d > range) continue;
-      const wall = t.role === 'wall';
-      if (best < 0 || (bestWall && !wall) || (wall === bestWall && d < bestD)) {
+      if (best < 0 || d < bestD) {
         best = id;
         bestD = d;
-        bestWall = wall;
       }
     }
     return best;
@@ -751,13 +752,32 @@ export class Base {
       b.queue.push(mix[b.aiNext % mix.length]!);
       b.aiNext++;
     }
-    const at = this.opponentTarget(this.aiGatherX, this.aiGatherY);
+    const goal = this.opponentTarget(this.aiGatherX, this.aiGatherY);
+    const at = goal >= 0 ? this.middleOf(goal) : null;
+    let breach = -1; // units near each other break the same wall
     const ready: number[] = [];
     for (let i = 0; i < w.unitCount; i++) {
       if (!w.alive[i] || w.team[i] !== 1 || UNITS[w.utype[i]!]!.weapon < 0) continue;
       const o = w.order[i]!;
-      if (o === ORDER_ATTACK || o === ORDER_ATTACK_MOVE) continue;
+      if (o === ORDER_ATTACK) continue;
+      if (o === ORDER_FORCE_FIRE) {
+        // Breaking a wall: enemies who come near go first.
+        if (at && w.enemyInRange(i)) w.attackMove([i], at[0], at[1]);
+        continue;
+      }
       const home = F.distance(w.x[i]!, w.y[i]!, this.aiGatherX, this.aiGatherY) <= COMBAT.opponent.gatherTiles * 2 * F.ONE;
+      if (!home && goal >= 0 && w.standing[i] && w.idleGun(i)) {
+        // Standing about with nothing in range: walled off? Then force fire at the wall.
+        const t = w.target[i]! - w.unitCount;
+        const aim = t >= 0 && this.targetable(t, 1) ? t : this.opponentTarget(w.x[i]!, w.y[i]!);
+        const wall = this.wallInTheWay(i, aim);
+        if (wall >= 0) {
+          if (breach < 0 || !this.wallNear(i, breach)) breach = wall;
+          w.forceFireAt(i, breach);
+          continue;
+        }
+      }
+      if (o === ORDER_ATTACK_MOVE) continue;
       if (!home) {
         // Back from a wave with nothing left to fight: on to the next building.
         if ((o === ORDER_IDLE || o === ORDER_GUARD) && at) w.attackMove([i], at[0], at[1]);
@@ -775,26 +795,56 @@ export class Base {
     this.aiNextWave = w.tick + COMBAT.opponent.waveTicks;
   }
 
-  /** The player's building nearest (x, y) (not a wall unless only walls are left): its middle. */
-  private opponentTarget(x: Fixed, y: Fixed): [Fixed, Fixed] | null {
-    let best: [Fixed, Fixed] | null = null;
+  /** The player's building nearest (x, y), walls left out, or -1. */
+  private opponentTarget(x: Fixed, y: Fixed): number {
+    let best = -1;
     let bestD = 0;
-    let bestWall = true;
     for (let id = 0; id < this.buildings.length; id++) {
-      const b = this.buildings[id]!;
-      if (b.owner !== 0 || (b.state !== B_RISING && b.state !== B_DONE)) continue;
-      const t = BUILDINGS[b.type]!;
-      const cx = F.fromInt(b.tx) + ((t.w * F.ONE) >> 1);
-      const cy = F.fromInt(b.ty) + ((t.h * F.ONE) >> 1);
+      if (!this.targetable(id, 1) || this.isWall(id)) continue;
+      const [cx, cy] = this.middleOf(id);
       const d = F.distance(x, y, cx, cy);
-      const wall = t.role === 'wall';
-      if (!best || (bestWall && !wall) || (wall === bestWall && d < bestD)) {
-        best = [cx, cy];
+      if (best < 0 || d < bestD) {
+        best = id;
         bestD = d;
-        bestWall = wall;
       }
     }
     return best;
+  }
+
+  private middleOf(id: number): [Fixed, Fixed] {
+    const b = this.buildings[id]!;
+    const t = BUILDINGS[b.type]!;
+    return [F.fromInt(b.tx) + ((t.w * F.ONE) >> 1), F.fromInt(b.ty) + ((t.h * F.ONE) >> 1)];
+  }
+
+  /**
+   * The wall the computer's unit i should break to get at building `goal`, or -1
+   * when it can already reach a spot to fire at it from. The wall nearest to both
+   * the building and the closest spot the unit can reach, so each one broken
+   * brings it nearer.
+   */
+  private wallInTheWay(i: number, goal: number): number {
+    const w = this.world;
+    const u = UNITS[w.utype[i]!]!;
+    const cls = u.radius > F.HALF ? WIDE : SMALL;
+    const [sx, sy] = this.besideCell(goal, w.x[i]!, w.y[i]!, cls, w.areaOf(i));
+    if (this.edgeDistance(sx, sy, goal) <= (WEAPONS[u.weapon]!.range * 7) >> 3) return -1;
+    let best = -1;
+    let bestD = 0;
+    for (let id = 0; id < this.buildings.length; id++) {
+      if (!this.targetable(id, 1) || !this.isWall(id)) continue;
+      const [cx, cy] = this.middleOf(id);
+      const d = F.distance(sx, sy, cx, cy) + this.edgeDistance(cx, cy, goal);
+      if (best < 0 || d < bestD) {
+        best = id;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  private wallNear(i: number, id: number): boolean {
+    return this.edgeDistance(this.world.x[i]!, this.world.y[i]!, id) <= BREACH_TOGETHER;
   }
 
   /** Battle lab: after a short wait, side 1's idle units attack toward the player's army. */

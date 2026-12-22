@@ -591,7 +591,14 @@ const host: ControlsHost = {
   canPlace: (type, tx, ty) => canPlace(placeWorld, 0, matchFaction, type, tx, ty),
   showGhost: (g) => scene.setGhost(g),
   buildingAt: (spot) => ownBuildingAt(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB)),
-  enemyBuildingAt: (spot) => buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), 1),
+  enemyBuildingAt(spot) {
+    const id = buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), 1);
+    return id >= 0 && BUILDINGS[placed[id]!.type]!.role === 'wall' ? -1 : id;
+  },
+  enemyWallAt(spot) {
+    const id = buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), 1);
+    return id >= 0 && BUILDINGS[placed[id]!.type]!.role === 'wall';
+  },
   trains,
   fieldAt(spot) {
     for (let f = 0; f < MAP1.fields.length; f++) {

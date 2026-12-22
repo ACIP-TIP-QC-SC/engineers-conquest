@@ -69,8 +69,10 @@ export interface ControlsHost {
   showGhost?(ghost: Placement | null): void;
   /** Any of the player's buildings at a ground spot (finished or not), or -1. */
   buildingAt?(spot: Spot): number;
-  /** An enemy building standing at a ground spot, or -1. */
+  /** An enemy building standing at a ground spot, or -1. Not a wall: see enemyWallAt. */
   enemyBuildingAt?(spot: Spot): number;
+  /** Whether an enemy wall stands at a ground spot. */
+  enemyWallAt?(spot: Spot): boolean;
   /** Whether the player's building trains units (so it has a rally point). */
   trains?(building: number): boolean;
   /** The salvage field at a ground spot, or -1. */
@@ -489,6 +491,9 @@ export class Controls {
       this.attack(unit);
     } else if (spot && have && this.attackBuilding(spot)) {
       // Tapped an enemy building: attack it.
+    } else if (spot && have && this.host.enemyWallAt?.(spot)) {
+      // Walls are obstacles, not targets.
+      this.host.say('To break a wall, use Force fire');
     } else if (spot && have) {
       this.send({ kind: CMD_MOVE, units: this.sel, x: spot.x, y: spot.y, mode: MOVE_NORMAL }, spot, 'move');
     }
