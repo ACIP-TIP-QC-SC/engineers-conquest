@@ -15,6 +15,7 @@ Results go in as the owner reports them. Newest version first.
 - [ ] **13-4 Fume Carrier:** Battle lab, 1 Fume Carrier and 5 Masked Troopers, enemy holds. Select the troopers and tap the carrier; then select the carrier, move it, and tap Unload. *A blue ring while they walk, a green pip for each one inside, and they get out beside it.*
 - [ ] **13-5 Abilities:** select the Fume Carrier and tap Ability while it drives; do the same with Stim Runners. *The carrier leaves a trail of gas; the runners get much faster for 6 seconds.*
 - [ ] **13-6 Balance:** one match as Chemical and one against it. *Is it too strong or too weak, above all against Electrical?*
+- [ ] **13-7 Buttons:** while a building goes up, tap Pause and Continue a few times. *Every tap counts.*
 
 ### v0.12.0: Electrical Engineering (about 15 minutes)
 

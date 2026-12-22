@@ -8,7 +8,7 @@ Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.13.0. Read this fil
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
 | Then | Step 4A2, battle systems (v0.9.0, with the owner's changes in v0.9.1 and v0.9.2): checked, all passed. Step 4A3a, terrain and the new Map 1 (v0.10.0): checked, passed; match length left as it is. v0.10.1: any number of buildings is drawn. Step 4A3b, bridges, Desert Lake and Island City (v0.11.0): published, not checked by the owner yet |
-| Now | v0.13.0, step 4B2: Chemical Engineering, after v0.12.0, step 4B1: Electrical Engineering. All four factions play at Tier 1. The owner has not tested either yet |
+| Now | v0.13.0, step 4B2: Chemical Engineering, after v0.12.0, step 4B1: Electrical Engineering. All four factions play at Tier 1. Live since 2026-12-22, 18:57 UTC. The owner has not tested either yet |
 | Next task | Four-player matches: plan first, for the owner's approval |
 | Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (`docs/06-PUBLISHED.md` lists every version that went live) |
 | Working branch | `claude/project-thread-226uvf` |
