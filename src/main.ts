@@ -1,7 +1,7 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS } from './sim/catalog';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS } from './sim/catalog';
 import { CMD_DEQUEUE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import {
@@ -32,7 +32,7 @@ import {
   EV_REFUSED,
   EV_SOLD,
   EV_UNIT_READY,
-  QUEUE_SLOTS,
+  QUEUE_GROUPS,
   FIELD_STRIDE,
   PLAYER_STRIDE,
 } from './sim/base';
@@ -986,6 +986,7 @@ function refreshEconomy(): void {
 /** Building cards for the player's faction, with what each still needs. */
 function refreshCards(): void {
   for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === buildTab));
+  $('#batch-units').hidden = buildTab !== 'units';
   if (buildTab === 'units') {
     refreshUnitCards();
     return;
@@ -1037,17 +1038,33 @@ function producersOf(u: number): number[] {
   return out;
 }
 
+/** How many units one tap adds to a queue, or takes off it. */
+let batch = 1;
+const batchButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-batch]')];
+function setBatch(n: number): void {
+  batch = n;
+  for (const b of batchButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.batch) === n));
+}
+for (const b of batchButtons) b.addEventListener('click', () => setBatch(Number(b.dataset.batch)));
+setBatch(1);
+
+/** How many of unit `u` wait in building `id`'s queue. */
+function queuedAt(id: number, u: number): number {
+  for (let k = 0; k < QUEUE_GROUPS; k++) if (bval(id, BS_QUEUE + 2 * k) === u) return bval(id, BS_QUEUE + 2 * k + 1);
+  return 0;
+}
+
 /** Queues unit `u` at the building that trains it with the shortest queue. */
 function queueUnit(u: number): void {
   const at = producersOf(u)
-    .filter((id) => bval(id, BS_QUEUE_LEN) < QUEUE_SLOTS)
+    .filter((id) => queuedAt(id, u) < ECONOMY.queueLength)
     .sort((a, b) => bval(a, BS_QUEUE_LEN) - bval(b, BS_QUEUE_LEN) || a - b)[0];
   if (at === undefined) {
-    toast(producersOf(u).length ? 'Every queue is full (5 each)' : 'Nothing can train that yet');
+    toast(producersOf(u).length ? `Every queue is full (${ECONOMY.queueLength} ${UNITS[u]!.name})` : 'Nothing can train that yet');
     sound.play('cancel');
     return;
   }
-  sendCommand({ kind: CMD_QUEUE, units: [], target: at, unit: u });
+  sendCommand({ kind: CMD_QUEUE, units: [], target: at, unit: u, count: batch });
   sound.play('order');
 }
 
@@ -1058,13 +1075,7 @@ function refreshUnitCards(): void {
     if (t.faction !== matchFaction) continue;
     for (const u of t.trains) if (!units.includes(u)) units.push(u);
   }
-  const queued = (u: number): number => {
-    let n = 0;
-    for (const id of producersOf(u)) {
-      for (let k = 0; k < bval(id, BS_QUEUE_LEN); k++) if (bval(id, BS_QUEUE + k) === u) n++;
-    }
-    return n;
-  };
+  const queued = (u: number): number => producersOf(u).reduce((n, id) => n + queuedAt(id, u), 0);
   const key = 'units:' + units.map((u) => `${u}:${producersOf(u).length}:${queued(u)}`).join(',');
   if (cardsEl.dataset.key === key) return;
   cardsEl.dataset.key = key;
@@ -1123,19 +1134,21 @@ function refreshBuildingPanel(): void {
   if (training) {
     const qlen = bval(id, BS_QUEUE_LEN);
     const slots = $('#bp-queue');
-    const key = `${id}:` + Array.from({ length: QUEUE_SLOTS }, (_, k) => bval(id, BS_QUEUE + k)).join(',');
+    const key = `${id}:` + Array.from({ length: 2 * QUEUE_GROUPS }, (_, k) => bval(id, BS_QUEUE + k)).join(',');
     if (slots.dataset.key !== key) {
       slots.dataset.key = key;
       slots.replaceChildren(
-        ...Array.from({ length: QUEUE_SLOTS }, (_, k) => {
+        ...Array.from({ length: Math.max(4, t.trains.length) }, (_, k) => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          const u = k < qlen ? bval(id, BS_QUEUE + k) : -1;
+          const u = bval(id, BS_QUEUE + 2 * k);
           btn.disabled = u < 0;
-          btn.textContent = u >= 0 ? UNITS[u]!.name : '';
+          if (u >= 0) {
+            btn.append(Object.assign(document.createElement('b'), { textContent: `${bval(id, BS_QUEUE + 2 * k + 1)}×` }), ` ${UNITS[u]!.name}`);
+          }
           if (k === 0) btn.append(Object.assign(document.createElement('span'), { className: 'bar' }));
           btn.addEventListener('click', () => {
-            sendCommand({ kind: CMD_DEQUEUE, units: [], target: id, slot: k });
+            sendCommand({ kind: CMD_DEQUEUE, units: [], target: id, unit: u, count: batch });
             sound.play('cancel');
           });
           return btn;
@@ -1150,12 +1163,12 @@ function refreshBuildingPanel(): void {
           btn.textContent = `${UNITS[u]!.name}\n${UNITS[u]!.cost}`;
           btn.style.whiteSpace = 'pre-line';
           btn.addEventListener('click', () => {
-            if (bval(id, BS_QUEUE_LEN) >= QUEUE_SLOTS) {
-              toast('The queue is full (5)');
+            if (queuedAt(id, u) >= ECONOMY.queueLength) {
+              toast(`${ECONOMY.queueLength} ${UNITS[u]!.name} is the most in one queue`);
               sound.play('cancel');
               return;
             }
-            sendCommand({ kind: CMD_QUEUE, units: [], target: id, unit: u });
+            sendCommand({ kind: CMD_QUEUE, units: [], target: id, unit: u, count: batch });
             sound.play('order');
           });
           return btn;

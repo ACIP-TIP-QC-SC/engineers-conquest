@@ -24,9 +24,9 @@ export const CMD_WAYPOINTS = 7;
 export const CMD_BUILD = 8;
 /** Match mode: send harvesters to salvage field `target`. */
 export const CMD_HARVEST = 9;
-/** Match mode: add unit type `unit` to the queue of building `target`. */
+/** Match mode: add `count` (1 when left out) of unit type `unit` to the queue of building `target`. */
 export const CMD_QUEUE = 10;
-/** Match mode: take queue slot `slot` off building `target`; what it cost so far comes back. */
+/** Match mode: take `count` (1 when left out) of unit type `unit` off the queue of building `target`; what an unfinished one cost so far comes back. */
 export const CMD_DEQUEUE = 11;
 /** Match mode: new units from building `target` drive to `x`, `y`. */
 export const CMD_RALLY = 12;
@@ -68,10 +68,10 @@ export interface Command {
   loop?: number;
   /** For CMD_BUILD and CMD_BUILD_WALL: building type (index in the catalog). */
   building?: number;
-  /** For CMD_QUEUE: unit type (index in the catalog). */
+  /** For CMD_QUEUE and CMD_DEQUEUE: unit type (index in the catalog). */
   unit?: number;
-  /** For CMD_DEQUEUE: queue slot, 0 being the unit in production. */
-  slot?: number;
+  /** For CMD_QUEUE and CMD_DEQUEUE: how many. */
+  count?: number;
   /** For CMD_BUILD_WALL: the far end of the line, in tiles. */
   x2?: number;
   y2?: number;

@@ -473,11 +473,11 @@ describe('production', () => {
     expect(w.base!.buildings[camp]!.queue).toEqual([]);
   });
 
-  it('holds at most 5, refuses units the building does not make, and gives back what was spent when taken off', () => {
+  it('holds at most 20 of each unit, refuses units the building does not make, and gives back what was spent when taken off', () => {
     const { w, got } = baseWith(FACTION_MECHANICAL, ['combustionPlant', 'fittersBarracks']);
     const camp = got[1]!;
     const exo = UNITS.findIndex((u) => u.id === 'exoTrooper');
-    for (let k = 0; k < 7; k++) w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: exo });
+    for (let k = 0; k < 3; k++) w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: exo, count: 9 });
     w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: 0 });
     const site = w.base!.buildings[camp]!;
     expect(site.queue).toHaveLength(ECONOMY.queueLength);
@@ -487,15 +487,50 @@ describe('production', () => {
     // The snapshot shows the queue and the progress of the first unit.
     const snap = w.base!.writeBuildings();
     const o = camp * BUILDING_STRIDE;
-    expect(snap[o + BS_QUEUE_LEN]).toBe(5);
+    expect(ECONOMY.queueLength).toBe(20);
+    expect(snap[o + BS_QUEUE_LEN]).toBe(20);
+    expect(snap[o + BS_QUEUE + 1]).toBe(20);
+    expect(snap[o + BS_QUEUE + 2]).toBe(-1);
     expect(snap[o + BS_QUEUE]).toBe(exo);
     expect(snap[o + BS_QUEUE_PROGRESS]).toBe(342);
-    w.applyCommand({ kind: CMD_DEQUEUE, units: [], target: camp, slot: 0 });
+    w.applyCommand({ kind: CMD_DEQUEUE, units: [], target: camp, unit: exo, count: 5 });
+    expect(site.queue).toHaveLength(15);
+    expect(scrap(w)).toBe(before - 120);
+    // Taking off the last one gives back what it cost so far.
+    w.applyCommand({ kind: CMD_DEQUEUE, units: [], target: camp, unit: exo, count: 20 });
     expect(scrap(w)).toBe(before);
-    expect(site.queue).toHaveLength(4);
     expect(site.qSpent).toBe(0);
-    w.applyCommand({ kind: CMD_DEQUEUE, units: [], target: camp, slot: 3 });
-    expect(site.queue).toHaveLength(3);
+    expect(site.queue).toEqual([]);
+  });
+
+  it('trains all of the first unit queued before the next kind starts', () => {
+    const { w, got } = baseWith(FACTION_CIVIL, ['generatorYard', 'workerCamp']);
+    const camp = got[1]!;
+    const [hat, crew] = ['hardhat', 'demolitionCrew'].map((n) => UNITS.findIndex((u) => u.id === n)) as [number, number];
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: hat, count: 3 });
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: crew, count: 20 });
+    w.applyCommand({ kind: CMD_QUEUE, units: [], target: camp, unit: hat, count: 30 });
+    expect(w.base!.buildings[camp]!.queue).toEqual([...Array(20).fill(hat), ...Array(20).fill(crew)]);
+    const snap = w.base!.writeBuildings();
+    const q = camp * BUILDING_STRIDE + BS_QUEUE;
+    expect([...snap.slice(q, q + 5)]).toEqual([hat, 20, crew, 20, -1]);
+  });
+
+  it('puts up two buildings at once, each in its usual time', () => {
+    const plant = BUILDINGS.findIndex((t) => t.id === 'generatorYard');
+    const time = (spots: [number, number][]): number => {
+      const w = newMatch();
+      for (const [x, y] of spots) w.applyCommand({ kind: CMD_BUILD, units: [], building: plant, x, y });
+      const mine = w.base!.buildings.filter((b) => b.owner === 0 && b.type === plant);
+      expect(mine).toHaveLength(spots.length);
+      expect(mine.every((b) => b.state === B_RISING)).toBe(true);
+      let t = 0;
+      while (mine.some((b) => b.state !== B_DONE) && t < 2000) (w.step(), t++);
+      return t;
+    };
+    const one = time([[18, 105]]);
+    expect(time([[18, 105], [18, 109]])).toBe(one);
+    expect(one).toBe(Math.ceil((BUILDINGS[plant]!.cost * 100) / ((ECONOMY.buildCScrapPerTick * FACTIONS[FACTION_CIVIL]!.buildRatePercent) / 100)));
   });
 
   it('sends new units to the rally point', () => {

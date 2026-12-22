@@ -176,10 +176,18 @@ test('tap a barracks: queue Demolition Crews, set the rally point, then sell it'
   expect(await ec3(page, (e) => e.selectedBuilding())).toBe(camp);
   await page.locator('#bp-units [data-unit="demolitionCrew"]').click();
   await page.locator('#bp-units [data-unit="demolitionCrew"]').click();
-  await expect(page.locator('#bp-queue button:not([disabled])')).toHaveCount(2);
-  // Take the second off again.
+  const first = page.locator('#bp-queue button').first();
+  await expect(first).toContainText('2× Demolition Crew');
+  // Twenty Hardhats with one tap wait behind them, then come off with one tap.
+  await page.locator('#bpanel [data-batch="20"]').click();
+  await page.locator('#bp-units [data-unit="hardhat"]').click();
+  await expect(page.locator('#bp-queue button').nth(1)).toContainText('20× Hardhat');
   await page.locator('#bp-queue button').nth(1).click();
   await expect(page.locator('#bp-queue button:not([disabled])')).toHaveCount(1);
+  // Take one Demolition Crew off again.
+  await page.locator('#bpanel [data-batch="1"]').click();
+  await first.click();
+  await expect(first).toContainText('1× Demolition Crew');
   // Tap the ground: the rally point.
   const [gx, gy] = await ec(page, (e) => e.tileScreen(16, 112));
   await tapAt(page, gx, gy);

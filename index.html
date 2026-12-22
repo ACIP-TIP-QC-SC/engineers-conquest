@@ -59,6 +59,12 @@
         <button type="button" data-tab="defense" role="tab">Defenses</button>
         <button type="button" data-tab="units" role="tab">Units</button>
       </div>
+      <div class="batch" id="batch-units" hidden>
+        <span class="label">Each tap</span>
+        <button type="button" data-batch="1">1</button>
+        <button type="button" data-batch="5">5</button>
+        <button type="button" data-batch="20">20</button>
+      </div>
       <div id="cards"></div>
     </aside>
 
@@ -70,8 +76,14 @@
       <div id="bp-status"></div>
       <div class="hp"><i></i></div>
       <div id="bp-train" hidden>
-        <span class="label">Queue (tap a unit to take it off)</span>
+        <span class="label">Queue, trained from left to right (tap to take off)</span>
         <div id="bp-queue"></div>
+        <div class="batch">
+          <span class="label">Each tap</span>
+          <button type="button" data-batch="1">1</button>
+          <button type="button" data-batch="5">5</button>
+          <button type="button" data-batch="20">20</button>
+        </div>
         <div id="bp-units"></div>
         <p class="note">Tap the ground to set where new units go.</p>
       </div>

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1: bigger queues, no selection limit
+
+- No limit on how many units you can select at once.
+- Each barracks and factory queues up to 20 of every unit it trains (it was 5 in all).
+  All of the first unit are trained before the next kind starts. The queue shows each
+  kind once with its number.
+- "Each tap 1, 5, 20" in the building panel and the Units tab sets how many a tap adds
+  or takes off.
+
 ## 0.8.0: fixes from the Phase 3 and 4A1 iPad test
 
 - No more builders, for any faction: a building starts going up the moment you tap

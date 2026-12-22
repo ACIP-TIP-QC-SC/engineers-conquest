@@ -140,6 +140,7 @@ export interface Economy {
   arriveSlack: number;
   workReach: number;
   testTankCost: number;
+  /** The most of each unit type in one building's queue. */
   queueLength: number;
   repairBasis: number;
   wallMaxSegments: number;

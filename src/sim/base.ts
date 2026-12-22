@@ -87,6 +87,11 @@ export interface Field extends FieldDef {
   max: number;
 }
 
+/** How many a queue command is for: at least 1. */
+function wholeCount(n: number | undefined): number {
+  return n !== undefined && Number.isInteger(n) && n > 1 ? n : 1;
+}
+
 /** Harvester steps. */
 export const H_SEEK = 0;
 export const H_TO_FIELD = 1;
@@ -96,7 +101,7 @@ export const H_UNLOAD = 4;
 export const H_WAIT = 5;
 
 /** Values per building in a snapshot. */
-export const BUILDING_STRIDE = 18;
+export const BUILDING_STRIDE = 29;
 export const BS_TYPE = 0;
 export const BS_OWNER = 1;
 export const BS_TX = 2;
@@ -107,17 +112,20 @@ export const BS_PROGRESS = 5;
 export const BS_HP = 6;
 /** 1 while it goes up, 2 while it is being repaired, plus 4 when it moved on in the last update. */
 export const BS_WORKING = 7;
-/** Units in the queue, then up to QUEUE_SLOTS unit types (-1 when empty). */
+/**
+ * Units in the queue, then up to QUEUE_GROUPS pairs of unit type (-1 when empty)
+ * and how many of it wait, in the order they will be trained.
+ */
 export const BS_QUEUE_LEN = 8;
 export const BS_QUEUE = 9;
-export const QUEUE_SLOTS = 5;
+export const QUEUE_GROUPS = 8;
 /** Progress of the first unit in the queue, 0..1000. */
-export const BS_QUEUE_PROGRESS = 14;
+export const BS_QUEUE_PROGRESS = 25;
 /** Rally point in sub-tiles, or -1. */
-export const BS_RALLY_X = 15;
-export const BS_RALLY_Y = 16;
+export const BS_RALLY_X = 26;
+export const BS_RALLY_Y = 27;
 /** A defense's gun facing (0..4095). */
-export const BS_AIM = 17;
+export const BS_AIM = 28;
 
 /**
  * Values per player in a snapshot: faction, Scrap (whole), power made, power
@@ -851,18 +859,25 @@ export class Base {
       case CMD_QUEUE: {
         const b = this.ownDone(cmd.target);
         const u = cmd.unit ?? -1;
-        if (!b || !BUILDINGS[b.type]!.trains.includes(u) || b.queue.length >= ECONOMY.queueLength) return;
-        b.queue.push(u);
+        if (!b || !BUILDINGS[b.type]!.trains.includes(u)) return;
+        const has = b.queue.filter((q) => q === u).length;
+        const add = Math.min(wholeCount(cmd.count), ECONOMY.queueLength - has);
+        // More of a type already waiting joins the others of its type.
+        const at = has > 0 ? b.queue.lastIndexOf(u) + 1 : b.queue.length;
+        for (let k = 0; k < add; k++) b.queue.splice(at, 0, u);
         return;
       }
       case CMD_DEQUEUE: {
         const b = this.ownDone(cmd.target);
-        const slot = cmd.slot ?? -1;
-        if (!b || !Number.isInteger(slot) || slot < 0 || slot >= b.queue.length) return;
-        b.queue.splice(slot, 1);
-        if (slot === 0) {
-          this.players[0]!.cScrap += b.qSpent;
-          b.qSpent = 0;
+        if (!b) return;
+        for (let k = wholeCount(cmd.count); k > 0; k--) {
+          const at = b.queue.lastIndexOf(cmd.unit ?? -1);
+          if (at < 0) return;
+          b.queue.splice(at, 1);
+          if (at === 0) {
+            this.players[0]!.cScrap += b.qSpent;
+            b.qSpent = 0;
+          }
         }
         return;
       }
@@ -1160,7 +1175,12 @@ export class Base {
       out[o + BS_HP] = b.hp;
       out[o + BS_WORKING] = (b.state === B_RISING ? 1 : b.repairing ? 2 : 0) + (b.working ? 4 : 0);
       out[o + BS_QUEUE_LEN] = b.queue.length;
-      for (let k = 0; k < QUEUE_SLOTS; k++) out[o + BS_QUEUE + k] = k < b.queue.length ? b.queue[k]! : -1;
+      for (let k = 0; k < QUEUE_GROUPS; k++) out[o + BS_QUEUE + 2 * k] = -1;
+      const kinds = [...new Set(b.queue)].slice(0, QUEUE_GROUPS);
+      kinds.forEach((u, k) => {
+        out[o + BS_QUEUE + 2 * k] = u;
+        out[o + BS_QUEUE + 2 * k + 1] = b.queue.filter((q) => q === u).length;
+      });
       const head = b.queue.length > 0 ? UNITS[b.queue[0]!]!.cost * 100 : 0;
       out[o + BS_QUEUE_PROGRESS] = head > 0 ? Math.trunc((b.qSpent * 1000) / head) : 0;
       out[o + BS_RALLY_X] = b.rallyX;

@@ -69,24 +69,12 @@ function setup() {
 }
 
 describe('selecting', () => {
-  it('selects at most 60 units at once by default', async () => {
-    const { MAX_SELECTION } = await import('../../src/ui/controls');
-    expect(MAX_SELECTION).toBe(60);
-    expect(setup().c.maxSelection).toBe(60);
-  });
-
-  it('past the limit, keeps the units nearest the middle and says so', () => {
+  it('selects every unit asked for, with no upper limit', () => {
     const s = setup();
-    s.c.maxSelection = 3;
-    // Units 0..4 stand in a row (x = 0, 1000 ... 4000): the middle three are 1, 2, 3.
     s.c.button('allOnScreen', 0);
     s.c.button('allOnScreen', 100); // twice: the whole map, 5 units
-    expect(s.c.selection).toEqual([1, 2, 3]);
-    expect(s.said.at(-1)).toBe('3 of 5 units selected (the most at once)');
-    // A box over all five is capped the same way.
-    s.c.select([]);
-    s.c.gesture({ kind: 'boxEnd', x0: 50, y0: 50, x1: 400, y1: 150 });
-    expect(s.c.selection).toEqual([1, 2, 3]);
+    expect(s.c.selection).toEqual([0, 1, 2, 3, 4]);
+    expect(s.said).toEqual([]);
   });
 
   it('tapping your unit selects only it; tapping ground with nothing selected does nothing', () => {

@@ -504,7 +504,7 @@ The biggest risk is scope, not the iPad.
 | Scrap and harvesting | Salvage fields hold Scrap and slowly grow back. Refineries come with a harvester. Harvesters drive to the nearest field, load 500 Scrap (Dump Hauler 600), return to the nearest refinery and repeat on their own: about a 40-second round trip. You can send one to another field. Quarry Pits add 150 Scrap a minute, at most 3 |
 | Power | Plants give +100; other buildings use power. Below 100%: production runs 50% slower, the minimap goes dark, and powered defenses show as half rate (they start firing in Phase 4). At 0, powered defenses shut off |
 | Tiers | Tier 2 needs the faction's Tier 2 lab; Tier 3 needs the Tier 3 lab. Locked cards in the build menu say what they need. Tier 2 and 3 units, defenses and the Capstone come in Phase 4 |
-| Production | Separate queues for each barracks and vehicle factory (up to 5 items). In this phase they make builders and harvesters, plus the Phase 1 test tank as a placeholder so you can try queues and rally points; the factions' fighting units come in Phase 4. Tap the ground with a factory selected to set its rally point |
+| Production | Separate queues for each barracks and vehicle factory (up to 20 of each unit since v0.8.1; it was 5 items). In this phase they make builders and harvesters, plus the Phase 1 test tank as a placeholder so you can try queues and rally points; the factions' fighting units come in Phase 4. Tap the ground with a factory selected to set its rally point |
 | Defenses and walls | Placed and powered like other buildings; walls placed by dragging a line. They fire from Phase 4 |
 | Build menu | A panel on the right with tabs for Buildings, Defenses and Units, showing cost, time and power on each card. Tap a card, then drag the see-through building where you want it (green fits, red doesn't), then tap the tick. Selecting a building shows its queue, Repair and Sell |
 | Top bar | Scrap, and a power bar (made and used) that turns red during a shortage |
@@ -613,7 +613,8 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] Claude: build and publish step 4A1, the combat core (v0.7.0)
 - [x] You: check 4A1 on the iPad (2026-12-22, with feedback)
 - [x] Claude: publish the fixes from that feedback (v0.8.0): no builders, losing the HQ loses, routes, back rows, Force fire, red targets, no box while placing
-- [ ] You: check v0.8.0 on the iPad (steps in the hand-off) and approve Phase 3 and 4A1
+- [x] Claude: queues of 20 per unit and no selection limit (v0.8.1)
+- [ ] You: check v0.8.1 on the iPad (steps in the hand-off) and approve Phase 3 and 4A1
 - [ ] You: decide who repairs vehicles in the field without the Fitter
 - [ ] Claude: build and publish step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities
 

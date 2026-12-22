@@ -14,7 +14,7 @@
   "arriveSlack": 1536,
   "workReach": 1536,
   "testTankCost": 600,
-  "queueLength": 5,
+  "queueLength": 20,
   "repairBasis": 2000,
   "wallMaxSegments": 24
 }
