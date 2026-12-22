@@ -211,7 +211,7 @@
     {
       "id": "pillbox",
       "sight": 11,
-      "garrison": 2,
+      "garrison": 12,
       "name": "Pillbox",
       "role": "defense",
       "size": [

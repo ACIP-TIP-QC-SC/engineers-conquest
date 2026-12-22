@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.9.0)
+# Engineer's Conquest: game rules as built (v0.9.1)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -18,8 +18,8 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 - **Placing:** within 6 tiles of one of your buildings; Civil defenses and walls within 12. Walls are drawn in straight lines of up to 24.
 - **Power:** below 100%, building, training and vehicle repair run at 50% speed, powered defenses fire at half rate and the minimap goes dark. With no power at all, powered defenses and repair buildings stop. The Pillbox needs no power.
 - **Queues:** each barracks and factory has its own queue, up to 20 of each unit it trains. All of the first kind are made before the next kind starts.
-- **Repairing a building:** runs until it is whole and can't be stopped; waits when Scrap runs out. A full repair costs half the price, at 25% of the building speed. Civil buildings mend 50% faster.
-- **Repairing vehicles:** a Motor Pool or Repair Gantry mends its side's vehicles, mechs and harvesters within 9 tiles of its middle: 5% of full HP a second, a full repair costing 25% of the vehicle's price. Two do not mend faster. Soldiers are not mended.
+- **Repairing a building:** runs until it is whole; waits when Scrap runs out. It can be paused, carried on with, and cancelled (what was mended stays). So can a building that is going up. A full repair costs half the price, at 25% of the building speed. Civil buildings mend 50% faster.
+- **Repairing vehicles:** a Motor Pool or Repair Gantry mends its side's vehicles, mechs and harvesters within 9 tiles of its middle: 2.5% of full HP a second (Mechanical 3.75%), a full repair costing 25% of the vehicle's price. Two do not mend faster. Soldiers are not mended.
 - **Selling:** half the price back for a finished building, everything paid so far for one still going up. The HQ can't be sold.
 
 ## Combat
@@ -111,9 +111,10 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 - **Abilities (Ability button):**
   - Hardhats dig in: damage taken is divided by 1.5, they still fire but don't move. Any order to move gets them up, and so does the button once all selected are dug in. Stop and Guard leave them dug in. 2 seconds between uses.
   - Demolition Crews go and charge the nearest known enemy building within 12 tiles (not walls).
-  - Striders and Bulwarks go into Overdrive: 30% faster and quicker to fire for 8 seconds, for 10% of full HP. 30 seconds between uses. Not when it would destroy them.
-- **Pillbox garrison:** two soldiers with guns (no Demolition Crews). Inside they can't be hit, selected or seen; they fire from its walls at their own range and earn ranks. Ability with the Pillbox selected lets them out; they also step out unhurt when it is sold or destroyed.
-- **Field Maintenance (Mechanical):** vehicles, mechs, harvesters and turrets get 2% of full HP back a second, free, up to full HP, once they have neither fired nor been hit for 8 seconds. It adds to the Repair Gantry.
+  - Striders and Bulwarks go into Overdrive: 30% faster and quicker to fire for 8 seconds, while it wears off 10% of full HP bit by bit (never below 1 HP). 30 seconds between uses. Not when they have 10% or less left.
+- **Garrisons:** 12 soldiers with guns (no Demolition Crews) in a Pillbox, 5 in a Rotary Cannon Turret. The building is marked blue while the selected soldiers are on their way. Inside they can't be hit, selected or seen; they fire from its walls at their own range and earn ranks. Ability with the building selected lets them out; they also step out unhurt when it is sold or destroyed.
+- **Field Maintenance (Mechanical):** vehicles, mechs, harvesters and turrets get 1% of full HP back a second, free, up to full HP, once they have taken no damage for 10 seconds. Overdrive counts as damage; firing doesn't. It adds to the Repair Gantry.
+- **Patrols** fight like an attack move: while any member has a target the group waits, and goes on once the enemies are gone (or after 10 seconds in which nobody fires). Enemies more than 26 tiles from the group are left alone.
 - The computer doesn't use abilities or garrisons yet (Phase 5).
 
 ## Other modes

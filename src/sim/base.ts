@@ -5,11 +5,13 @@ import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, UNITS, WEAPONS, 
 import {
   CMD_BUILD,
   CMD_BUILD_WALL,
+  CMD_CANCEL_REPAIR,
   CMD_DEQUEUE,
   CMD_GARRISON,
   CMD_HARVEST,
   CMD_QUEUE,
   CMD_RALLY,
+  CMD_PAUSE,
   CMD_REPAIR,
   CMD_SELL,
   CMD_UNLOAD,
@@ -62,6 +64,8 @@ export interface Building {
   rallyY: number;
   /** 1 while it is being repaired. */
   repairing: number;
+  /** 1 while its construction or repair is paused. */
+  paused: number;
   /** 1 when it went up or was repaired in the last update (0 when Scrap ran out). */
   working: number;
   /** Repair paid but not yet turned into a whole hit point (see repair()). */
@@ -72,7 +76,7 @@ export interface Building {
   aim: number;
   /** The scripted opponent: how many units this building has been told to train. */
   aiNext: number;
-  /** The update at which it last fired or was hit. */
+  /** The update at which it last took damage. */
   fought: number;
   /** One bit for each side that has seen it. */
   seenBy: number;
@@ -137,7 +141,7 @@ export const BS_STATE = 4;
 /** Build progress, 0..1000. */
 export const BS_PROGRESS = 5;
 export const BS_HP = 6;
-/** 1 while it goes up, 2 while it is being repaired, plus 4 when it moved on in the last update. */
+/** 1 while it goes up, 2 while it is being repaired, plus 4 when it moved on in the last update, plus 8 while paused. */
 export const BS_WORKING = 7;
 /**
  * Units in the queue, then up to QUEUE_GROUPS pairs of unit type (-1 when empty)
@@ -367,7 +371,7 @@ export class Base {
     unpack(this, s.arrays);
     s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
     this.buildings.length = 0;
-    for (const b of s.buildings) this.buildings.push({ ...b, queue: [...b.queue] });
+    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, queue: [...b.queue] });
     s.fields.forEach(([amount, max], k) => {
       this.fields[k]!.amount = amount;
       this.fields[k]!.max = max;
@@ -401,6 +405,7 @@ export class Base {
       rallyX: -1,
       rallyY: -1,
       repairing: 0,
+      paused: 0,
       working: 0,
       repairRem: 0,
       target: -1,
@@ -514,6 +519,7 @@ export class Base {
     for (let id = 0; id < this.buildings.length; id++) {
       const b = this.buildings[id]!;
       b.working = 0;
+      if (b.paused) continue;
       if (b.state === B_DONE && b.repairing) this.repair(b);
       if (b.state !== B_RISING) continue;
       const t = BUILDINGS[b.type]!;
@@ -576,7 +582,7 @@ export class Base {
       });
       if (!near) continue;
       const p = this.players[w.team[i]!]!;
-      let percent = ECONOMY.bayPercentPerSecond * 100;
+      let percent = Math.trunc((ECONOMY.bayTenthsPerSecond * FACTIONS[p.faction]!.vehicleRepairPercent) / 10);
       if (this.lowPower(w.team[i]!)) percent = Math.trunc((percent * ECONOMY.lowPowerPercent) / 100);
       const gain = Math.min(full - w.hp[i]!, Math.max(1, Math.trunc((full * percent) / 10_000)));
       // In hundredths of Scrap, rounded up.
@@ -587,7 +593,7 @@ export class Base {
     }
   }
 
-  /** Once a second, Field Maintenance mends finished turrets of factions that have it, out of combat, for free. */
+  /** Once a second, Field Maintenance mends finished turrets of factions that have it, left alone for a while, for free. */
   private maintainTurrets(): void {
     for (const b of this.buildings) {
       const t = BUILDINGS[b.type]!;
@@ -725,15 +731,19 @@ export class Base {
       w.inside[u] = -1;
       w.resetOrder(u);
       if (b.state === B_GONE) {
-        w.x[u] = F.fromInt(b.tx + (k % t.w)) + F.HALF;
-        w.y[u] = F.fromInt(b.ty + (Math.trunc(k / t.w) % t.h)) + F.HALF;
+        // Four to a tile, over the ground it stood on.
+        w.x[u] = F.fromInt(b.tx) + (F.HALF >> 1) + (k % (2 * t.w)) * F.HALF;
+        w.y[u] = F.fromInt(b.ty) + (F.HALF >> 1) + (Math.trunc(k / (2 * t.w)) % (2 * t.h)) * F.HALF;
         return;
       }
       const [dx, dy] = this.dock(id);
       const [x, y] = this.besideCell(id, dx, dy, SMALL, w.map.mainRegion[SMALL]!);
       // Side by side, so they don't stand in each other.
-      w.x[u] = x + (k % 2 === 0 ? -260 : 260);
-      w.y[u] = y;
+      const px = x + ((k % 4) * 2 - 3) * 260;
+      const py = y + (k >> 2) * 520;
+      const fits = w.map.region[SMALL]![w.map.cellAt(px, py)] === w.map.mainRegion[SMALL]!;
+      w.x[u] = fits ? px : x + (k % 2 === 0 ? -260 : 260);
+      w.y[u] = fits ? py : y;
     });
   }
 
@@ -885,7 +895,6 @@ export class Base {
         const sx = cx + ((A.cos(b.aim) * out) >> 10);
         const sy = cy + ((A.sin(b.aim) * out) >> 10);
         w.launch(sx, sy, w.x[tgt]!, w.y[tgt]!, tgt, weapon, b.owner, 0, -1 - id);
-        b.fought = w.tick;
         b.reload = powered && this.lowPower(b.owner) ? weapon.reload * 2 : weapon.reload;
       }
     }
@@ -1142,9 +1151,24 @@ export class Base {
       case CMD_UNLOAD:
         if (this.ownDone(cmd.target)) this.unload(cmd.target!);
         return;
+      case CMD_PAUSE: {
+        const b = this.buildings[cmd.target ?? -1];
+        if (b && b.owner === 0 && (b.state === B_RISING || (b.state === B_DONE && b.repairing))) b.paused = cmd.on === 1 ? 1 : 0;
+        return;
+      }
+      case CMD_CANCEL_REPAIR: {
+        const b = this.ownDone(cmd.target);
+        if (!b) return;
+        b.repairing = 0;
+        b.paused = 0;
+        return;
+      }
       case CMD_REPAIR: {
         const b = this.ownDone(cmd.target);
-        if (b && b.hp < BUILDINGS[b.type]!.hp) b.repairing = 1;
+        if (b && b.hp < BUILDINGS[b.type]!.hp) {
+          b.repairing = 1;
+          b.paused = 0;
+        }
         return;
       }
       case CMD_QUEUE: {
@@ -1477,7 +1501,7 @@ export class Base {
       out[o + BS_STATE] = b.state;
       out[o + BS_PROGRESS] = this.progressOf(b);
       out[o + BS_HP] = b.hp;
-      out[o + BS_WORKING] = (b.state === B_RISING ? 1 : b.repairing ? 2 : 0) + (b.working ? 4 : 0);
+      out[o + BS_WORKING] = (b.state === B_RISING ? 1 : b.repairing ? 2 : 0) + (b.working ? 4 : 0) + (b.paused ? 8 : 0);
       out[o + BS_QUEUE_LEN] = b.queue.length;
       for (let k = 0; k < QUEUE_GROUPS; k++) out[o + BS_QUEUE + 2 * k] = -1;
       const kinds = [...new Set(b.queue)].slice(0, QUEUE_GROUPS);
@@ -1564,6 +1588,7 @@ export class Base {
       mix(b.mProgress);
       mix(b.mHp);
       mix(b.mAim);
+      if (b.paused) mix(1); // left out while 0, so saves from 0.9.0 still check out
     }
     for (const f of this.fields) mix(f.amount);
     const w = this.world;

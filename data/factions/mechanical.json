@@ -6,6 +6,7 @@
   "trim": "#c9a44a",
   "buildRatePercent": 100,
   "repairPercent": 100,
+  "vehicleRepairPercent": 150,
   "formwork": 0,
   "fieldMaintenance": 1,
   "units": [
@@ -215,6 +216,7 @@
     },
     {
       "id": "rotaryCannonTurret",
+      "garrison": 5,
       "sight": 11,
       "name": "Rotary Cannon Turret",
       "role": "defense",

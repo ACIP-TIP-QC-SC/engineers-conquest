@@ -204,7 +204,7 @@ The faction design needs these systems beyond a basic RTS. Each one is a rules f
 | --- | --- |
 | Passive income buildings | Civil Quarry Pit |
 | Build radius from any building, not just the HQ | Civil Rapid Formwork |
-| Garrisoned bunkers | Civil Pillbox (two infantry) |
+| Garrisoned bunkers | Civil Pillbox (12 infantry), Mechanical Rotary Cannon Turret (5) |
 | Out-of-combat regeneration | Mechanical Field Maintenance, Chemical Bruiser and Apex Mutant, Catalyst Vats |
 | Researched upgrades | Mechanical Machine Shop |
 | Timed self-buffs with a cost | Mechanical Overdrive, Chemical Stim |
@@ -624,7 +624,9 @@ The four build stages already agreed (A to D), with stage A split in two because
 - [x] You: say go for 4A2, with Field Maintenance up to 100% (2026-12-22)
 - [x] Claude: build step 4A2: fog of war, veterancy, crushing, Pillbox garrison, abilities, Field Maintenance (v0.9.0)
 - [x] Claude: publish v0.9.0 (2026-12-22)
-- [ ] You: check v0.9.0 and the v0.8.6 repair buildings on the iPad
+- [x] You: check v0.9.0 and the v0.8.6 repair buildings on the iPad (2026-12-22)
+- [x] Claude: build v0.9.1 with your changes: patrols, pausing, garrisons, Overdrive, repair speeds
+- [ ] You: say yes to publishing v0.9.1, then check it on the iPad
 - [ ] Claude: step 4B, Electrical and Chemical Tier 1
 
 ## Appendix A: faction design (approved)

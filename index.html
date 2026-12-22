@@ -89,6 +89,8 @@
       </div>
       <div class="row">
         <button type="button" id="bp-repair">Repair</button>
+        <button type="button" id="bp-pause" hidden>Pause</button>
+        <button type="button" id="bp-stop" hidden>Cancel repair</button>
         <button type="button" id="bp-sell">Sell</button>
       </div>
     </aside>
@@ -258,13 +260,13 @@
             <tr><th>Walls</th><td>Build, Defenses, pick a wall, then drag one finger along the line you want and tap Place. Units leave enemy walls alone; to break one, select units, tap Force fire, then tap the wall</td></tr>
             <tr><th>Train units</th><td>Build, Units, then tap a unit card; or tap a barracks or factory and use its panel</td></tr>
             <tr><th>Rally point</th><td>Tap a barracks or factory, then tap the ground</td></tr>
-            <tr><th>Repair or sell</th><td>Tap your building, then Repair or Sell (tap Sell twice). It goes on until the building is whole, waiting when Scrap runs out</td></tr>
+            <tr><th>Repair or sell</th><td>Tap your building, then Repair or Sell (tap Sell twice). A repair goes on until the building is whole, waiting when Scrap runs out. While it goes on, or while a building goes up, the same panel has Pause, Continue and Cancel</td></tr>
             <tr><th>Repair vehicles</th><td>Build a Motor Pool (Civil) or Repair Gantry (Mechanical). Select damaged vehicles and tap it, or park them in its green circle. It costs Scrap and needs power</td></tr>
-            <tr><th>Ability</th><td>Select units, then tap Ability. Hardhats dig in (a third less damage, but they can't move until you tap it again or send them off). Demolition Crews blow up the nearest enemy building. Striders and Bulwarks go into Overdrive: faster and quicker to fire for 8 seconds, for a tenth of their health</td></tr>
-            <tr><th>Soldiers in a Pillbox</th><td>Select soldiers and tap your Pillbox: two fit, and fire from inside. To let them out, tap the Pillbox, then Ability</td></tr>
+            <tr><th>Ability</th><td>Select units, then tap Ability. Hardhats dig in (a third less damage, but they can't move until you tap it again or send them off). Demolition Crews blow up the nearest enemy building. Striders and Bulwarks go into Overdrive: faster and quicker to fire for 8 seconds, but it wears down a tenth of their health bit by bit</td></tr>
+            <tr><th>Soldiers in a turret</th><td>Select soldiers and tap your Pillbox (Civil, room for 12) or Rotary Cannon Turret (Mechanical, room for 5). It turns blue while they are on their way, and they fire from inside. To let them out, tap it, then Ability</td></tr>
             <tr><th>Ranks</th><td>A unit that destroys enough becomes a Veteran (one chevron), then Elite (two): more health and damage, and Elites heal slowly</td></tr>
             <tr><th>Crushing</th><td>Compactors kill enemy soldiers they drive over. Use Force move to run them down</td></tr>
-            <tr><th>Field Maintenance</th><td>Mechanical vehicles, mechs and turrets mend themselves for free after 8 seconds without fighting</td></tr>
+            <tr><th>Field Maintenance</th><td>Mechanical vehicles, mechs and turrets slowly mend themselves for free once they have taken no damage for 10 seconds</td></tr>
             <tr><th>Fog of war</th><td>Dark ground is out of your sight: enemy units there are hidden, and enemy buildings show as you last saw them. A powered minimap tower sees far</td></tr>
             <tr><th>Minimap</th><td>Tap or drag on it to look there. Needs a finished minimap tower and enough power</td></tr>
             <tr><th>Send a harvester to another field</th><td>Select it and tap the field</td></tr>
@@ -284,7 +286,7 @@
             <tr><th>Select a group / jump to it</th><td>Tap its number / tap it twice</td></tr>
             <tr><th>Mouse</th><td>Left button selects and orders, right button cancels, wheel zooms</td></tr>
           </table>
-          <p>Commands: select tanks first. Force fire, Force move, Attack move and Move &amp; guard apply to your next tap; tap a lit button to switch it off. Queue moves: each tap adds a stop; tap the first stop again to patrol, or tap Queue moves to send. Same type and All on screen: tap twice for the whole map. At most 60 units are selected at once: past that, the ones nearest the middle.</p>
+          <p>Commands: select tanks first. Force fire, Force move, Attack move and Move &amp; guard apply to your next tap; tap a lit button to switch it off. Queue moves: each tap adds a stop; tap the first stop again to patrol (units on patrol stop to deal with enemies they meet, then carry on), or tap Queue moves to send. Same type and All on screen: tap twice for the whole map. At most 60 units are selected at once: past that, the ones nearest the middle.</p>
         </div>
         <button type="button" id="help-close" class="primary">Close</button>
       </div>

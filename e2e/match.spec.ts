@@ -385,13 +385,68 @@ test('Hardhats dig in with Ability, go into a Pillbox with a tap, and come out a
   expect(await page.evaluate('window.__ec.mine().every((u) => (window.__ec.state(u) & 4) !== 0)')).toBe(true);
   // Dug in or not, a tap on the Pillbox sends them in; they leave the selection.
   const box = await tapBuilding(page, 'pillbox');
+  // On the way, the Pillbox is marked in blue.
+  await expect.poll(() => page.evaluate('window.__ec.targets()[2]')).toEqual([box]);
   await expect.poll(() => page.evaluate(`window.__ec.inside(${box})`), { timeout: 30_000 }).toBe(2);
   await expect.poll(() => page.evaluate('window.__ec.mine().length')).toBe(0);
   await expect(page.locator('body')).toHaveAttribute('data-selected', '0');
   await tapBuilding(page, 'pillbox');
-  await expect(page.locator('#bp-status')).toContainText('2 of 2 soldiers inside');
+  await expect(page.locator('#bp-status')).toContainText('2 of 12 soldiers inside');
+  expect(await page.evaluate('window.__ec.targets()[2]')).toEqual([]);
   await expect(ability).toHaveText('Unload');
   await ability.click();
   await expect.poll(() => page.evaluate('window.__ec.mine().length')).toBe(2);
-  await expect(page.locator('#bp-status')).toContainText('0 of 2');
+  await expect(page.locator('#bp-status')).toContainText('0 of 12');
+});
+
+test('a construction can be paused and carried on with, and a repair too, or cancelled', async ({ page }) => {
+  test.setTimeout(200_000);
+  await ready(page);
+  await page.locator('#production-btn').click();
+  await page.locator('[data-building="generatorYard"]').click();
+  await page.locator('#place-ok').click();
+  await expect.poll(async () => (await ec3(page, (e) => e.buildingList())).some((b) => b[1] === 'generatorYard')).toBe(true);
+  await tapBuilding(page, 'generatorYard');
+  const [status, pause, cancel] = [page.locator('#bp-status'), page.locator('#bp-pause'), page.locator('#bp-stop')];
+  await expect(page.locator('#bp-repair')).toBeHidden();
+  await expect(page.locator('#bp-sell')).toHaveText('Cancel site');
+  await pause.click();
+  await expect(pause).toHaveText('Continue');
+  await expect(status).toContainText('paused');
+  const still = await ec(page, (e) => e.scrap());
+  await page.waitForTimeout(700);
+  expect(await ec(page, (e) => e.scrap())).toBe(still);
+  await pause.click();
+  await expect.poll(async () => (await ec3(page, (e) => e.buildingList())).find((b) => b[1] === 'generatorYard')?.[2], { timeout: 30_000 }).toBe(3);
+  await expect(pause).toBeHidden();
+  await expect(cancel).toBeHidden();
+  // Hurt it with a soldier's Force fire, then repair it.
+  await placeAndWait(page, 'workerCamp');
+  await page.evaluate(`(() => {
+    const e = window.__ec;
+    const camp = e.buildingList().find((b) => b[1] === 'workerCamp')[0];
+    e.command({ kind: 10, units: [], target: camp, unit: Number(e.unitType('hardhat')), count: 5 });
+  })()`);
+  await expect.poll(() => page.evaluate('window.__ec.mine().length'), { timeout: 40_000 }).toBe(5);
+  const list = async () => (await ec3(page, (e) => e.buildingList())).find((b) => b[1] === 'generatorYard')!;
+  const whole = await list();
+  await page.evaluate(([tx, ty]) => {
+    const e = (window as unknown as { __ec: { mine(): number[]; command(c: object): void } }).__ec;
+    e.command({ kind: 6, units: e.mine(), x: tx * 1024, y: ty * 1024 });
+  }, [whole[5], whole[6]] as const);
+  await expect.poll(async () => (await list())[3], { timeout: 90_000 }).toBeLessThan(whole[3] * 0.5);
+  await page.evaluate('window.__ec.command({ kind: 2, units: window.__ec.mine() })');
+  await tapBuilding(page, 'generatorYard');
+  await page.locator('#bp-repair').click();
+  await expect(cancel).toBeVisible();
+  await page.waitForTimeout(750);
+  await pause.click();
+  await expect(status).toContainText('paused');
+  await pause.click();
+  await expect(status).not.toContainText('paused');
+  await pause.click();
+  await cancel.click();
+  await expect(page.locator('#bp-repair')).toBeVisible();
+  await expect(cancel).toBeHidden();
+  expect((await list())[3]).toBeLessThan(whole[3]);
 });

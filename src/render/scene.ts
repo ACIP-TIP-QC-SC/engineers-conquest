@@ -63,6 +63,8 @@ const TEAM_COLOURS = [new THREE.Color(0xe0a43a), new THREE.Color(0x4f8fd8)];
 const FACTION_COLOURS = FACTIONS.map((f) => new THREE.Color(f.colour));
 const FACTION_TRIMS = FACTIONS.map((f) => new THREE.Color(f.trim));
 const MAX_BUILDINGS = 256;
+/** Chimneys, masts and roof markers for soldiers inside. */
+const MAX_STACKS = MAX_BUILDINGS * 4;
 const PILES_PER_FIELD = 18;
 /** Height of each kind of building (tiles). Placeholder shapes until Phase 6. */
 const BUILDING_HEIGHT: Record<BuildingRole, number> = {
@@ -111,6 +113,8 @@ export interface BuildingMark {
 
 /** Red of a building or unit the player's selection is attacking. */
 const TARGET_RED = new THREE.Color(0xff3b30);
+/** The building your soldiers are on their way into. */
+const ENTER_BLUE = new THREE.Color(0x3aa0ff);
 const MAX_TARGET_OUTLINES = 8;
 /** Range circles: orange for defenses that hit the ground, blue for those that hit aircraft only. */
 const RANGE_GROUND = new THREE.Color(0xffb03a);
@@ -261,8 +265,11 @@ export class BattleScene {
   private readonly outline: THREE.LineSegments;
   /** Red outlines and rings on what the selected units were told to attack. */
   private readonly targetOutlines: THREE.LineSegments[] = [];
+  private readonly redLine = new THREE.LineBasicMaterial({ color: TARGET_RED, depthTest: false, transparent: true });
+  private readonly blueLine = new THREE.LineBasicMaterial({ color: ENTER_BLUE, depthTest: false, transparent: true });
   private readonly targetRings: THREE.InstancedMesh;
   private aimedBuildings: ReadonlySet<number> = new Set();
+  private enteredBuildings: ReadonlySet<number> = new Set();
   private aimedUnits: readonly number[] = [];
   private readonly rallyPole: THREE.Mesh;
   private readonly rallyLine: THREE.Line;
@@ -383,7 +390,7 @@ export class BattleScene {
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     this.bodies = this.instanced(box, lambert(0xffffff), MAX_BUILDINGS, true);
     this.roofs = this.instanced(box.clone(), lambert(0xffffff), MAX_BUILDINGS, true);
-    this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), MAX_BUILDINGS * 2, true);
+    this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), MAX_STACKS, true);
     this.piles = this.instanced(new THREE.BoxGeometry(0.7, 0.45, 0.7).translate(0, 0.22, 0), lambert(0x6f6a62), 8 * PILES_PER_FIELD, true, false);
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
     this.ghostMesh = new THREE.InstancedMesh(box.clone(), ghostMat, GHOST_MAX);
@@ -406,9 +413,8 @@ export class BattleScene {
     this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(box.clone()), lineMat);
     this.outline.renderOrder = 5;
     this.outline.visible = false;
-    const redLine = new THREE.LineBasicMaterial({ color: 0xff3b30, depthTest: false, transparent: true });
     for (let k = 0; k < MAX_TARGET_OUTLINES; k++) {
-      const m = new THREE.LineSegments(this.outline.geometry, redLine);
+      const m = new THREE.LineSegments(this.outline.geometry, this.redLine);
       m.renderOrder = 5;
       m.visible = false;
       this.targetOutlines.push(m);
@@ -578,20 +584,21 @@ export class BattleScene {
       this.col.copy(colour);
       if (rising) this.col.lerp(SCAFFOLD, buf[o + BS_WORKING]! & 4 ? 0.55 : 0.7);
       else this.col.multiplyScalar(0.8);
-      // A building your selected units were told to attack glows red.
-      const aimed = this.aimedBuildings.has(id);
+      // A building your selected units were told to attack glows red; one they are going into, blue.
+      const aimed = this.aimedBuildings.has(id) ? TARGET_RED : this.enteredBuildings.has(id) ? ENTER_BLUE : null;
       if (aimed) {
-        this.col.lerp(TARGET_RED, 0.65);
+        this.col.lerp(aimed, 0.65);
         const mark = this.targetOutlines[aims++];
         if (mark) {
           mark.visible = true;
+          mark.material = aimed === TARGET_RED ? this.redLine : this.blueLine;
           mark.scale.set(t.w + 0.2, height + 0.1, t.h + 0.2);
           mark.position.set(cx, 0, cz);
         }
       }
       writeColour(bc, nb, this.col);
       this.tmp.makeScale(w * 0.7, 0.25, h * 0.7).setPosition(cx, height, cz).toArray(roof, nb * 16);
-      writeColour(rc, nb, aimed ? TARGET_RED : rising ? SCAFFOLD : trim);
+      writeColour(rc, nb, aimed ?? (rising ? SCAFFOLD : trim));
       nb++;
       if (!rising && t.weapon >= 0) {
         const a = buf[o + BS_AIM]! * ANGLE_TO_RAD;
@@ -599,9 +606,14 @@ export class BattleScene {
         writeColour(gc, ng, trim);
         ng++;
       }
-      // A green stub on the roof for each soldier inside.
-      for (let k = 0; k < buf[o + BS_INSIDE]! && ns < MAX_BUILDINGS * 2; k++) {
-        this.tmp.makeScale(0.28, 0.4, 0.28).setPosition(cx + (k % 2 ? 0.55 : -0.55), height + 0.2, cz + 0.55).toArray(stack, ns * 16);
+      // A green stub round the edge of the roof for each soldier inside: near side first, then far side, left and right.
+      const inside = buf[o + BS_INSIDE]!;
+      for (let k = 0; k < inside && ns < MAX_STACKS; k++) {
+        const along = ((k % 4) - 1.5) * 0.4;
+        const side = k >> 2;
+        const px = side === 0 || side === 1 ? along : k % 2 ? 0.62 : -0.62;
+        const pz = side === 0 ? 0.62 : side === 1 ? -0.62 : k % 4 < 2 ? -0.2 : 0.2;
+        this.tmp.makeScale(0.24, 0.4, 0.24).setPosition(cx + px, height + 0.2, cz + pz).toArray(stack, ns * 16);
         writeColour(sc, ns, GARRISON_PIP);
         ns++;
       }
@@ -625,7 +637,7 @@ export class BattleScene {
         const tall = t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : t.role === 'repair' ? 1.5 : 1.0;
         const thick = t.role === 'radar' ? 0.18 : t.role === 'repair' ? 0.3 : 0.55;
         const count = t.role === 'power' || t.role === 'repair' ? 2 : 1;
-        for (let k = 0; k < count && ns < MAX_BUILDINGS * 2; k++) {
+        for (let k = 0; k < count && ns < MAX_STACKS; k++) {
           const ox = count === 2 ? (k === 0 ? -0.35 : 0.35) * t.w * 0.5 : 0;
           this.tmp.makeScale(thick, tall, thick).setPosition(cx + ox, height, cz - h * 0.15).toArray(stack, ns * 16);
           writeColour(sc, ns, trim);
@@ -720,16 +732,18 @@ export class BattleScene {
     }
   }
 
-  /** What is marked in red now: building numbers, then unit numbers. */
-  get targets(): [number[], number[]] {
-    return [[...this.aimedBuildings], [...this.aimedUnits]];
+  /** What is marked now: buildings in red, units in red, buildings in blue. */
+  get targets(): [number[], number[], number[]] {
+    return [[...this.aimedBuildings], [...this.aimedUnits], [...this.enteredBuildings]];
   }
 
-  /** Marks in red what the selected units were told to attack. */
-  setTargets(buildings: ReadonlySet<number>, units: readonly number[]): void {
+  /** Marks in red what the selected units were told to attack, and in blue the buildings they are going into. */
+  setTargets(buildings: ReadonlySet<number>, units: readonly number[], entered: ReadonlySet<number>): void {
     this.aimedUnits = units;
-    if (buildings.size === this.aimedBuildings.size && [...buildings].every((b) => this.aimedBuildings.has(b))) return;
+    const same = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean => a.size === b.size && [...a].every((v) => b.has(v));
+    if (same(buildings, this.aimedBuildings) && same(entered, this.enteredBuildings)) return;
     this.aimedBuildings = buildings;
+    this.enteredBuildings = entered;
     this.updateBuildings(this.lastBuildings);
   }
 
@@ -1053,7 +1067,7 @@ export class BattleScene {
     this.queueSpots = [];
     this.setGhost(null);
     this.setBuildingMark(null);
-    this.setTargets(new Set(), []);
+    this.setTargets(new Set(), [], new Set());
     this.selected.fill(0);
     this.drawFlags.fill(0);
   }

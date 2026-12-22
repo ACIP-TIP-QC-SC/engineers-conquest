@@ -2,7 +2,7 @@ import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
 import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAP1, MAPS, MAP_MAP1, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp } from './sim/catalog';
-import { CMD_DEQUEUE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, type Command } from './sim/commands';
+import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, ORDER_ENTER, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import {
   BS_HP,
@@ -993,12 +993,13 @@ function syncSelection(): void {
 function syncTargets(): void {
   const buildings = new Set<number>();
   const units = new Set<number>();
+  const entered = new Set<number>();
   for (const u of controls.selection) {
     const t = next[u * UNIT_STRIDE + U_AIMS_AT] ?? -1;
-    if (t >= unitCount) buildings.add(t - unitCount);
+    if (t >= unitCount) (next[u * UNIT_STRIDE + U_ORDER] === ORDER_ENTER ? entered : buildings).add(t - unitCount);
     else if (t >= 0) units.add(t);
   }
-  scene.setTargets(buildings, [...units]);
+  scene.setTargets(buildings, [...units], entered);
 }
 
 // ---- side buttons, command bar, groups and menus ------------------------------
@@ -1024,6 +1025,10 @@ let buildTab: 'base' | 'defense' | 'units' = 'base';
 const bpanelEl = $('#bpanel');
 const sellBtn = $<HTMLButtonElement>('#bp-sell');
 const repairBtn = $<HTMLButtonElement>('#bp-repair');
+const pauseBtn = $<HTMLButtonElement>('#bp-pause');
+const stopRepairBtn = $<HTMLButtonElement>('#bp-stop');
+/** Taps on Pause right after Repair, in the same spot, are a double tap: they don't count until then. */
+let pauseFrom = 0;
 const minimapEl = $<HTMLCanvasElement>('#minimap');
 const minimap = new Minimap(minimapEl);
 
@@ -1196,11 +1201,14 @@ function refreshBuildingPanel(): void {
   bpanelEl.hidden = false;
   const t = BUILDINGS[b.type]!;
   const hp = bval(id, BS_HP);
+  const work = bval(id, BS_WORKING);
+  const halted = work & 8 ? ' · paused' : work & 4 ? '' : ' · waiting for Scrap';
+  const repairing = (work & 2) !== 0;
   $('#bp-name').textContent = t.name;
   $('#bp-status').textContent =
     b.state === B_DONE
-      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${t.garrison ? ` · ${bval(id, BS_INSIDE)} of ${t.garrison} soldiers inside` : purpose(t)}`
-      : `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%${bval(id, BS_WORKING) & 4 ? '' : ' · waiting for Scrap'}`;
+      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${t.garrison ? ` · ${bval(id, BS_INSIDE)} of ${t.garrison} soldiers inside` : purpose(t)}${repairing ? ` · repairing ${Math.floor((hp * 100) / t.hp)}%${halted}` : ''}`
+      : `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%${halted}`;
   $('#bpanel .hp i').style.width = `${Math.max(0, Math.min(100, (hp / t.hp) * 100))}%`;
   const training = b.state === B_DONE && t.trains.length > 0;
   $('#bp-train').hidden = !training;
@@ -1251,11 +1259,12 @@ function refreshBuildingPanel(): void {
     const bar = slots.querySelector<HTMLElement>('.bar');
     if (bar) bar.style.width = qlen > 0 ? `${bval(id, BS_QUEUE_PROGRESS) / 10}%` : '0';
   }
-  repairBtn.hidden = b.state !== B_DONE;
-  // Once started, a repair goes on until the building is whole, so the button has nothing more to do.
-  const repairing = (bval(id, BS_WORKING) & 2) !== 0;
-  repairBtn.disabled = hp >= t.hp || repairing;
-  repairBtn.textContent = !repairing ? 'Repair' : bval(id, BS_WORKING) & 4 ? `Repairing ${Math.floor((hp * 100) / t.hp)}%` : 'Waiting for Scrap';
+  // Once started, a repair goes on until the building is whole, unless it is paused or cancelled.
+  repairBtn.hidden = b.state !== B_DONE || repairing;
+  repairBtn.disabled = hp >= t.hp;
+  pauseBtn.hidden = b.state === B_DONE && !repairing;
+  pauseBtn.textContent = work & 8 ? 'Continue' : 'Pause';
+  stopRepairBtn.hidden = b.state !== B_DONE || !repairing;
   sellBtn.hidden = t.role === 'hq';
   const back = b.state === B_DONE ? Math.floor(t.cost / 2) : Math.floor((t.cost * bval(id, BS_PROGRESS)) / 1000);
   sellBtn.textContent = sellArmedFor === id ? `Tap again to sell (+${back})` : b.state === B_DONE ? 'Sell' : 'Cancel site';
@@ -1293,7 +1302,20 @@ repairBtn.addEventListener('click', () => {
   const id = controls.selectedBuilding;
   if (id < 0) return;
   sendCommand({ kind: CMD_REPAIR, units: [], target: id });
+  pauseFrom = performance.now() + 700;
   sound.play('order');
+});
+pauseBtn.addEventListener('click', () => {
+  const id = controls.selectedBuilding;
+  if (id < 0 || performance.now() < pauseFrom) return;
+  sendCommand({ kind: CMD_PAUSE, units: [], target: id, on: bval(id, BS_WORKING) & 8 ? 0 : 1 });
+  sound.play('order');
+});
+stopRepairBtn.addEventListener('click', () => {
+  const id = controls.selectedBuilding;
+  if (id < 0) return;
+  sendCommand({ kind: CMD_CANCEL_REPAIR, units: [], target: id });
+  sound.play('cancel');
 });
 $('#bp-close').addEventListener('click', () => controls.selectBuilding(-1));
 
@@ -1915,7 +1937,7 @@ hudEl.hidden = !settings.hud;
       const t = BUILDINGS[b.type]!;
       return [[id, t.id, b.state, bval(id, BS_HP), b.tx + (t.w >> 1), b.ty + (t.h >> 1)]];
     }),
-  /** What the selection was told to attack, as marked in red: [building numbers, unit numbers]. */
+  /** What the selection was told to attack, as marked in red, and the buildings it is going into, in blue: [buildings, units, buildings entered]. */
   targets: () => scene.targets,
   /** The range circle while placing a defense: centre x, y and radius in tiles, or null. */
   /** Also the circle of a selected repair building. */

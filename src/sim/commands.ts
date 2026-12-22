@@ -50,6 +50,10 @@ export const CMD_ABILITY = 16;
 export const CMD_GARRISON = 17;
 /** Match mode: everyone inside building `target` comes out. */
 export const CMD_UNLOAD = 18;
+/** Match mode: pause (`on` 1) or carry on with (`on` 0) the construction or repair of building `target`. */
+export const CMD_PAUSE = 19;
+/** Match mode: stop repairing building `target`; what was mended stays. */
+export const CMD_CANCEL_REPAIR = 20;
 
 /** Fire at targets of opportunity while driving. */
 export const MOVE_NORMAL = 0;
@@ -70,7 +74,8 @@ export interface Command {
   thenGuard?: number;
   /**
    * For CMD_ATTACK: the unit to attack or escort. For CMD_HARVEST: a field. For
-   * CMD_QUEUE, CMD_DEQUEUE, CMD_RALLY, CMD_SELL, CMD_REPAIR, CMD_GARRISON and CMD_UNLOAD: a building.
+   * CMD_QUEUE, CMD_DEQUEUE, CMD_RALLY, CMD_SELL, CMD_REPAIR, CMD_GARRISON, CMD_UNLOAD,
+   * CMD_PAUSE and CMD_CANCEL_REPAIR: a building.
    */
   target?: number;
   /** For CMD_WAYPOINTS: x, y pairs. */
@@ -81,6 +86,8 @@ export interface Command {
   building?: number;
   /** For CMD_QUEUE and CMD_DEQUEUE: unit type (index in the catalog). */
   unit?: number;
+  /** For CMD_PAUSE: 1 to pause, 0 to carry on. */
+  on?: number;
   /** For CMD_QUEUE and CMD_DEQUEUE: how many. */
   count?: number;
   /** For CMD_BUILD_WALL: the far end of the line, in tiles. */

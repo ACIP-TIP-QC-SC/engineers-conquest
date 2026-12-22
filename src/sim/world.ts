@@ -20,6 +20,8 @@ import {
   CMD_GARRISON,
   CMD_GUARD,
   CMD_MOVE,
+  CMD_CANCEL_REPAIR,
+  CMD_PAUSE,
   CMD_REPAIR,
   CMD_SCATTER,
   CMD_STOP,
@@ -68,6 +70,7 @@ export const U_HP = 5;
 export const U_ORDER = 6;
 /** What the unit was told to attack or fire at: a unit, or the unit count plus a building's number; -1 for nothing. */
 export const U_AIMS_AT = 7;
+// With ORDER_ENTER, it is the building the soldier is on its way into.
 /** Rank in the two lowest bits (0 recruit, 1 Veteran, 2 Elite), then the STATE_ bits. */
 export const U_STATE = 8;
 /** Updates until the unit's ability can be used again. */
@@ -182,6 +185,9 @@ interface MoveGroup {
   speed: number;
   /** Updates spent waiting for stragglers. */
   waited: number;
+  /** The way the leader point has been heading lately (1,024 is a full step), 0, 0 at the start. */
+  hx: number;
+  hy: number;
 }
 
 /** Everything needed to carry on a match exactly where it was (see saveState). */
@@ -279,7 +285,7 @@ export class World {
   /** Updates of Overdrive left, and until the ability can be used again. */
   readonly drive: Int32Array;
   readonly cool: Int32Array;
-  /** The update at which each unit last fired or was hit. */
+  /** The update at which each unit last took damage. */
   readonly fought: Int32Array;
   /** The building each unit is inside, or -1. */
   readonly inside: Int32Array;
@@ -342,6 +348,8 @@ export class World {
   private readonly offY: Int32Array;
   /** Groups moving together; null entries are free and reused. */
   private readonly moveGroups: (MoveGroup | null)[] = [];
+  /** How much of its route each group has left, worked out again every update. */
+  private readonly leadLeft: number[] = [];
   private buildBudget = 0;
   /** Every command applied, with the update it applied at, for replays. */
   readonly commandLog: LoggedCommand[] = [];
@@ -522,7 +530,7 @@ export class World {
       if (this.tick % 15 === 3) this.mend();
       for (let i = 0; i < this.count; i++) {
         this.onMap[i] = this.alive[i] && this.inside[i]! < 0 ? 1 : 0;
-        if (this.drive[i]! > 0) this.drive[i]!--;
+        if (this.drive[i]! > 0) this.strain(i);
         if (this.cool[i]! > 0) this.cool[i]!--;
       }
       if (this.tick % COMBAT.fog.everyTicks === 0) this.updateFog();
@@ -993,6 +1001,11 @@ export class World {
         }
       }
     }
+    // On patrol: don't be drawn far away from it.
+    if (tgt >= 0 && this.order[i] === ORDER_ATTACK_MOVE && this.groupOf[i]! >= 0) {
+      const grp = this.moveGroups[this.groupOf[i]!];
+      if (grp?.loop && this.targetDistance(grp.ax, grp.ay, tgt) > COMBAT.patrol.leash) tgt = -1;
+    }
     this.target[i] = tgt;
 
     let ax = this.hull[i]!;
@@ -1029,7 +1042,6 @@ export class World {
     let ticks = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
     if (this.drive[i]! > 0) ticks = Math.trunc((ticks * 100) / COMBAT.overdrive.ratePercent);
     this.reload[i] = ticks;
-    this.fought[i] = this.tick;
     // A Demolition Crew's ability is its charge, so both are ready together.
     if (w.fuse > 0) this.cool[i] = ticks;
   }
@@ -1100,7 +1112,19 @@ export class World {
     return fullHp(this.utype[i]!, this.rank[i]!);
   }
 
-  /** Whether Field Maintenance is mending unit i: a vehicle or mech of such a faction, out of combat for long enough. */
+  /** One update of Overdrive: it wears the unit down bit by bit, never to nothing. */
+  private strain(i: number): void {
+    const ticks = COMBAT.overdrive.ticks;
+    const cost = Math.trunc((this.maxHp(i) * COMBAT.overdrive.hpCostPercent) / 100);
+    const spent = (t: number): number => Math.trunc((cost * t) / ticks);
+    const t = ticks - this.drive[i]!;
+    this.drive[i]!--;
+    if (!this.alive[i]) return;
+    this.hp[i] = Math.max(1, this.hp[i]! - (spent(t + 1) - spent(t)));
+    this.fought[i] = this.tick;
+  }
+
+  /** Whether Field Maintenance is mending unit i: a vehicle or mech of such a faction that has taken no damage for long enough. */
   private maintained(i: number): boolean {
     const t = UNITS[this.utype[i]!]!;
     return (
@@ -1111,7 +1135,7 @@ export class World {
     );
   }
 
-  /** Once a second: Elite units heal slowly, and Field Maintenance mends vehicles out of combat. */
+  /** Once a second: Elite units heal slowly, and Field Maintenance mends vehicles left alone. */
   private mend(): void {
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
@@ -1194,7 +1218,6 @@ export class World {
     for (const u of of('overdrive')) {
       const cost = Math.trunc((this.maxHp(u) * COMBAT.overdrive.hpCostPercent) / 100);
       if (this.cool[u]! > 0 || this.hp[u]! <= cost) continue;
-      this.hp[u]! -= cost;
       this.drive[u] = COMBAT.overdrive.ticks;
       this.cool[u] = COMBAT.overdrive.cooldownTicks;
     }
@@ -1496,6 +1519,7 @@ export class World {
       const by = this.grid.bucketCoord(yi);
       let px = 0;
       let py = 0;
+      let touching = 0;
       for (let gy = Math.max(0, by - 1); gy <= Math.min(side - 1, by + 1); gy++) {
         for (let gx = Math.max(0, bx - 1); gx <= Math.min(side - 1, bx + 1); gx++) {
           const b = gy * side + gx;
@@ -1509,6 +1533,7 @@ export class World {
             if (d2 >= minSep * minSep) continue;
             // A vehicle that crushes doesn't push soldiers out of its way, and they don't slow it.
             if (this.base && (this.crushes(i, j) || this.crushes(j, i))) continue;
+            touching++;
             const d = F.isqrt(d2);
             const push = (minSep - d) >> 1;
             if (d === 0) {
@@ -1522,6 +1547,11 @@ export class World {
             }
           }
         }
+      }
+      if (this.base && touching > 2) {
+        // In a crowd, pushes from many sides at once would add up to more than the overlap: it would bounce.
+        px = Math.trunc((px * 2) / touching);
+        py = Math.trunc((py * 2) / touching);
       }
       this.pushX[i] = px > maxPush ? maxPush : px < -maxPush ? -maxPush : px;
       this.pushY[i] = py > maxPush ? maxPush : py < -maxPush ? -maxPush : py;
@@ -1601,8 +1631,8 @@ export class World {
       units.push(u);
     }
     // Dug-in soldiers get up for any order that could move them.
-    if (cmd.kind !== CMD_STOP && cmd.kind !== CMD_GUARD && cmd.kind !== CMD_ABILITY && cmd.kind !== CMD_GARRISON) for (const u of units) this.dug[u] = 0;
-    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || cmd.kind === CMD_GARRISON || cmd.kind === CMD_UNLOAD) {
+    if (cmd.kind !== CMD_STOP && cmd.kind !== CMD_GUARD && cmd.kind !== CMD_ABILITY && cmd.kind !== CMD_GARRISON && cmd.kind !== CMD_PAUSE) for (const u of units) this.dug[u] = 0;
+    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_CANCEL_REPAIR)) {
       units.sort((a, b) => a - b);
       this.base?.command(cmd, units);
       return;
@@ -1718,7 +1748,9 @@ export class World {
         if (spots.length === 0) return;
         const mode = cmd.mode === MOVE_ATTACK || cmd.mode === MOVE_FORCE ? cmd.mode : 0;
         const loop = cmd.kind === CMD_WAYPOINTS && cmd.loop === 1 && spots.length >= 4 ? 1 : 0;
-        this.startGroup(units, spots, mode, loop, cmd.kind === CMD_MOVE && cmd.thenGuard === 1 ? 1 : 0);
+        // A patrol deals with the enemies it meets before it goes on.
+        const how = loop && mode === MOVE_NORMAL ? MOVE_ATTACK : mode;
+        this.startGroup(units, spots, how, loop, cmd.kind === CMD_MOVE && cmd.thenGuard === 1 ? 1 : 0);
         break;
       }
     }
@@ -1828,7 +1860,7 @@ export class World {
       this.squads.push({ team: s.team, goal: s.goal, field, pendingGoal: s.pendingGoal, retargetAt: s.retargetAt });
     }
     this.moveGroups.length = 0;
-    for (const g of save.moveGroups) this.moveGroups.push(g ? { ...g, members: [...g.members], want: [...g.want], stops: [...g.stops] } : null);
+    for (const g of save.moveGroups) this.moveGroups.push(g ? { ...g, hx: g.hx ?? 0, hy: g.hy ?? 0, members: [...g.members], want: [...g.want], stops: [...g.stops] } : null);
     this.commandEvents = [...save.commandEvents];
     if (this.base && save.base) this.base.loadState(save.base);
     this.eventCount = 0;
@@ -2067,6 +2099,8 @@ export class World {
       done: 0,
       speed: 0,
       waited: 0,
+      hx: 0,
+      hy: 0,
     };
     // A crowd can't all reach their exact places: the bigger the formation, the
     // farther from its place a blocked unit may stop and still count as arrived.
@@ -2086,6 +2120,7 @@ export class World {
   /** Advances each group's leader point along its route, waiting for stragglers. */
   private updateGroups(): void {
     const orders = this.config.orders;
+    this.leadLeft.length = this.moveGroups.length;
     for (let g = 0; g < this.moveGroups.length; g++) {
       const grp = this.moveGroups[g];
       if (!grp) continue;
@@ -2096,15 +2131,25 @@ export class World {
       }
       grp.speed = 0;
       if (grp.done) continue;
+      this.leadLeft[g] = this.routeLeft(grp, grp.ax, grp.ay, grp.cls);
       // Members fighting on an attack move, or far from their place, hold the group up.
       let behind = 0;
       for (const u of grp.members) {
         const [tx, ty] = this.placeOf(u, grp);
         if (
           (this.order[u] === ORDER_ATTACK_MOVE && this.target[u]! >= 0) ||
-          F.distance(this.x[u]!, this.y[u]!, tx, ty) > orders.groupLagDistance
+          (F.distance(this.x[u]!, this.y[u]!, tx, ty) > orders.groupLagDistance && !this.isAhead(u, grp, tx, ty))
         ) {
           behind++;
+        }
+      }
+      // A patrol waits until its members have dealt with every enemy they met, unless nobody gets to fire.
+      if (grp.loop) {
+        const fighting = grp.members.filter((u) => this.order[u] === ORDER_ATTACK_MOVE && this.target[u]! >= 0);
+        if (fighting.some((u) => this.reload[u]! > 0)) grp.waited = 0;
+        if (fighting.length > 0 && grp.waited < COMBAT.patrol.giveUpTicks) {
+          grp.waited++;
+          continue;
         }
       }
       let speed = orders.groupSpeed;
@@ -2138,14 +2183,17 @@ export class World {
       if (!this.clearLine(grp.ax, grp.ay, sx, sy, grp.cls)) {
         const field = this.fieldFor(this.map.cellAt(sx, sy), grp.cls);
         if (!field) continue; // wait a moment for the route
-        const cell = this.map.cellAt(grp.ax, grp.ay);
-        const dir = field.dir[cell]!;
-        if (dir !== DIR_GOAL && dir !== DIR_NONE) {
-          const size = this.map.size;
-          const cx = cell % size;
-          const cy = (cell - cx) / size;
-          tx = (cx + DIR_X[dir]!) * F.ONE + F.HALF;
-          ty = (cy + DIR_Y[dir]!) * F.ONE + F.HALF;
+        const size = this.map.size;
+        let cell = this.map.cellAt(grp.ax, grp.ay);
+        // Straight to the farthest of the next tiles it can see, so the way doesn't zigzag from tile to tile.
+        for (let k = 0; k < 8; k++) {
+          const dir = field.dir[cell]!;
+          if (dir === DIR_GOAL || dir === DIR_NONE) break;
+          cell += DIR_X[dir]! + DIR_Y[dir]! * size;
+          const [nx, ny] = this.centreOf(cell);
+          if (k > 0 && !this.clearLine(grp.ax, grp.ay, nx, ny, grp.cls)) break;
+          tx = nx;
+          ty = ny;
         }
       }
       const dx = tx - grp.ax;
@@ -2153,11 +2201,50 @@ export class World {
       const len = F.distance(0, 0, dx, dy);
       if (len > 0) {
         const step = Math.min(speed, len);
+        const fromX = grp.ax;
+        const fromY = grp.ay;
         // The leader point keeps a tank's width from rock, so places beside it fit tanks.
         [grp.ax, grp.ay] = this.roomy(grp.ax + Math.trunc((dx * step) / len), grp.ay + Math.trunc((dy * step) / len), grp.cls);
+        // The way it really went (it slides along rock), averaged over the last updates.
+        const gone = Math.max(1, F.distance(fromX, fromY, grp.ax, grp.ay));
+        const hx = Math.trunc(((grp.ax - fromX) * F.ONE) / gone);
+        const hy = Math.trunc(((grp.ay - fromY) * F.ONE) / gone);
+        const fresh = grp.hx === 0 && grp.hy === 0;
+        grp.hx = fresh ? hx : Math.trunc((grp.hx * 5 + hx) / 6);
+        grp.hy = fresh ? hy : Math.trunc((grp.hy * 5 + hy) / 6);
       }
       grp.speed = speed;
     }
+  }
+
+  /** How far it is along the group's route from (x, y) to its next stop, in fifths of a tile; -1 if not known. */
+  private routeLeft(grp: MoveGroup, x: Fixed, y: Fixed, cls: number): number {
+    const goal = this.map.cellAt(grp.stops[grp.index * 2]!, grp.stops[grp.index * 2 + 1]!);
+    const field = this.fieldFor(goal, cls);
+    if (!field) return -1;
+    const size = this.map.size;
+    let cell = this.map.cellAt(x, y);
+    let left = 0;
+    for (let k = 0; k < 4 * size; k++) {
+      const d = field.dir[cell]!;
+      if (d === DIR_GOAL) return left;
+      if (d === DIR_NONE) return -1;
+      left += DIR_X[d] !== 0 && DIR_Y[d] !== 0 ? 7 : 5;
+      cell += DIR_X[d]! + DIR_Y[d]! * size;
+    }
+    return -1;
+  }
+
+  /**
+   * Whether unit u is out of formation and farther along the route than the
+   * group, with rock between it and its place (tx, ty). It waits there for the
+   * group: going on to the stop and back to its place by turns, it would shake.
+   */
+  private isAhead(u: number, grp: MoveGroup, tx: Fixed, ty: Fixed): boolean {
+    if (this.clearLine(this.x[u]!, this.y[u]!, tx, ty, this.classOf(u))) return false;
+    const lead = this.leadLeft[this.groupOf[u]!] ?? -1;
+    const left = this.routeLeft(grp, this.x[u]!, this.y[u]!, this.classOf(u));
+    return lead >= 0 && left >= 0 && left < lead;
   }
 
   /**
@@ -2214,15 +2301,37 @@ export class World {
         this.stuck[i] = 0;
       }
       this.lastDist[i] = d;
-    } else if (grp.speed === 0 && d <= orders.arriveRadius) {
-      return 0; // in its place while the group waits
+    } else if (grp.speed === 0 && (d <= orders.arriveRadius || (d <= orders.groupLagDistance && (this.standing[i] || this.pushX[i] !== 0 || this.pushY[i] !== 0)))) {
+      this.blocked[i] = 0;
+      return 0; // in its place while the group waits, or as near as the crowd lets it
+    }
+    // How far ahead of its place the unit is, along the way the group is heading (negative: behind).
+    const early = -(((tx - x) * grp.hx + (ty - y) * grp.hy) >> F.FRACTION_BITS);
+    const moving = grp.speed > 0 || early < -orders.arriveRadius;
+    if (!grp.done && moving && d <= 2 * orders.groupLagDistance && (grp.hx !== 0 || grp.hy !== 0)) {
+      // In formation: aim ahead of its place, the way the group is heading, and slow down when
+      // early. Aiming at the place itself, a fast unit passes it, turns back, and shakes.
+      const cls = this.classOf(i);
+      for (let far = 2; far > 0; far--) {
+        const px = this.clampCoord(tx + far * grp.hx);
+        const py = this.clampCoord(ty + far * grp.hy);
+        if (this.map.region[cls]![this.map.cellAt(px, py)] !== this.areaOf(i) || (d > orders.arriveRadius && !this.clearLine(x, y, px, py, cls))) continue;
+        const full = this.driveToward(i, px, py, -1, true, false, true);
+        const pace = Math.max(0, grp.speed - (early >> 2));
+        if (pace < full >> 1) this.blocked[i] = 0; // slow on purpose, not stuck
+        return Math.min(full, pace);
+      }
+    }
+    if (!grp.done && d > orders.arriveRadius && this.isAhead(i, grp, tx, ty)) {
+      this.blocked[i] = 0;
+      return 0;
     }
     // Straight to its place when no rock is in the way; otherwise along the group's
     // route, or, once the group has stopped, along a route to its own place.
     const routeCell = grp.done
       ? this.map.cellAt(tx, ty)
       : this.map.cellAt(grp.stops[grp.index * 2]!, grp.stops[grp.index * 2 + 1]!);
-    const speed = this.driveToward(i, tx, ty, routeCell, true);
+    const speed = this.driveToward(i, tx, ty, routeCell, true, false, !grp.done && d <= orders.groupLagDistance);
     // Keep pace with the leader point instead of overshooting the place.
     return Math.min(speed, Math.max(grp.speed, d >> 2));
   }
@@ -2550,9 +2659,9 @@ export class World {
    * follows the flow field for `goalCell` (-1 for none); close by it drives
    * straight. When the goal can't be reached (walled in, or built over), the
    * unit goes to the nearest spot it can reach. With `flanking`, it goes round
-   * friends in a firing line.
+   * friends in a firing line. `gentle` turns the hull softly toward small changes of course.
    */
-  driveToward(i: number, px: Fixed, py: Fixed, goalCell: number, straightWhenClear = false, flanking = false): number {
+  driveToward(i: number, px: Fixed, py: Fixed, goalCell: number, straightWhenClear = false, flanking = false, gentle = false): number {
     const tank = this.config.tank;
     const size = this.map.size;
     const x = this.x[i]!;
@@ -2635,7 +2744,9 @@ export class World {
     if (this.dodge[i]! > 0 && !flanking) want = A.wrap(want + (this.jam[i]! > 1 && this.jam[i]! % 2 === 0 ? -orders.dodgeAngle : orders.dodgeAngle));
     else if (flanking) want = this.goRound(i, want);
     // In a crowd the way round changes all the time: turn at half the rate, so the hull doesn't twitch.
-    this.hull[i] = A.turnToward(this.hull[i]!, want, flanking && this.flank[i]! > 0 ? tank.hullTurnRate >> 1 : tank.hullTurnRate);
+    let rate = flanking && this.flank[i]! > 0 ? tank.hullTurnRate >> 1 : tank.hullTurnRate;
+    if (gentle) rate = Math.min(rate, Math.max(8, Math.abs(A.diff(this.hull[i]!, want)) >> 2));
+    this.hull[i] = A.turnToward(this.hull[i]!, want, rate);
     const off = A.diff(this.hull[i]!, want);
     const speed = this.speedOf(i);
     return off > 512 || off < -512 ? speed >> 2 : speed;
@@ -2712,7 +2823,7 @@ export class World {
         (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0) | (this.utype[i]! << FLAG_TYPE_SHIFT);
       out[o + U_HP] = this.hp[i]!;
       out[o + U_ORDER] = this.order[i]!;
-      const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE;
+      const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE || this.order[i] === ORDER_ENTER;
       out[o + U_AIMS_AT] = this.alive[i] && attacks ? this.orderTarget[i]! : -1;
       out[o + U_STATE] =
         this.rank[i]! |
@@ -2848,6 +2959,11 @@ export class World {
         mix(grp.done);
         mix(grp.speed);
         mix(grp.waited);
+        // Left out while 0, so saves from 0.9.0, which don't have them, still check out.
+        if (grp.hx || grp.hy) {
+          mix(grp.hx);
+          mix(grp.hy);
+        }
       }
     }
     if (this.base) {

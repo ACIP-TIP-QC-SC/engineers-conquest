@@ -29,6 +29,7 @@ import {
   CMD_SELL,
   CMD_STOP,
   CMD_UNLOAD,
+  CMD_WAYPOINTS,
   MOVE_ATTACK,
   ORDER_ATTACK,
   ORDER_ATTACK_MOVE,
@@ -43,6 +44,7 @@ import {
   EVENT_STRIDE,
   FLAG_ALIVE,
   STATE_INSIDE,
+  U_AIMS_AT,
   U_FLAGS,
   U_STATE,
   UNIT_STRIDE,
@@ -240,7 +242,7 @@ describe('abilities', () => {
     expect(men.map((m) => w.dug[m])).toEqual([0, 0, 0]);
   });
 
-  it('Overdrive: 30% faster and quicker to fire for 8 seconds, for 10% of its HP, then 30 seconds before the next', () => {
+  it('Overdrive: 30% faster and quicker to fire for 8 seconds, wearing off 10% of its HP bit by bit, then 30 seconds before the next', () => {
     const run = (quick: boolean): { far: number; shots: number; w: World; u: number } => {
       const w = field();
       const u = w.addUnit(0, unit('bulwark'), at(40), at(60));
@@ -267,9 +269,9 @@ describe('abilities', () => {
     expect(fast.far / slow.far).toBeLessThan(1.4);
     expect(fast.shots / slow.shots).toBeGreaterThan(1.15);
     const { w, u } = fast;
-    expect(w.hp[u]).toBe(1050 - 105);
     steps(w, 10);
     expect(w.drive[u]).toBe(0);
+    expect(w.hp[u]).toBe(1050 - 105);
     const hp = w.hp[u];
     w.applyCommand({ kind: CMD_ABILITY, units: [u] }); // still cooling down
     expect([w.drive[u], w.hp[u]]).toEqual([0, hp]);
@@ -277,6 +279,24 @@ describe('abilities', () => {
     w.hp[u] = 100; // too weak to pay for it
     w.applyCommand({ kind: CMD_ABILITY, units: [u] });
     expect([w.drive[u], w.hp[u]]).toEqual([0, 100]);
+  });
+
+  it('Overdrive wears HP down evenly, never kills, and holds back Field Maintenance', () => {
+    const w = field();
+    const u = w.addUnit(0, unit('bulwark'), at(40), at(60));
+    const weak = w.addUnit(0, unit('bulwark'), at(50), at(60));
+    w.applyCommand({ kind: CMD_ABILITY, units: [u, weak] });
+    expect(w.hp[u]).toBe(1050); // nothing up front
+    w.hp[weak] = 20; // hit hard right after the start
+    steps(w, 60);
+    expect(w.hp[u]).toBeGreaterThanOrEqual(1050 - 53);
+    expect(w.hp[u]).toBeLessThanOrEqual(1050 - 52);
+    steps(w, 60);
+    expect([w.hp[u], w.hp[weak], w.alive[weak]]).toEqual([945, 1, 1]);
+    steps(w, COMBAT.maintenance.delayTicks - 5);
+    expect(w.hp[u]).toBe(945);
+    steps(w, 30);
+    expect(w.hp[u]).toBeGreaterThan(945);
   });
 
   it('Demolition Crews go for the nearest enemy building within 12 tiles, and stay put without one', () => {
@@ -297,26 +317,33 @@ describe('abilities', () => {
 });
 
 describe('the Pillbox garrison', () => {
-  function box(): { w: World; id: number; men: number[] } {
-    const w = match(FACTION_CIVIL, 0);
-    const id = add(w, 'pillbox', 0, 30, 96);
-    const men = [0, 1, 2].map((k) => w.addUnit(0, unit('hardhat'), at(27), at(94 + 2 * k)));
+  function box(count = 3, type = 'pillbox', who = 'hardhat'): { w: World; id: number; men: number[] } {
+    const w = match(type === 'pillbox' ? FACTION_CIVIL : FACTION_MECHANICAL, 0);
+    const id = add(w, type, 0, 30, 96);
+    const men = Array.from({ length: count }, (_, k) => w.addUnit(0, unit(who), at(27) - (k >> 3) * 600, at(93) + (k % 8) * 700));
     return { w, id, men };
   }
 
-  it('takes two soldiers, not three; they leave the map and can be told nothing until they come out', () => {
-    const { w, id, men } = box();
-    const crew = w.addUnit(0, unit('demolitionCrew'), at(28), at(97));
+  it.each([
+    ['pillbox', 'hardhat', 12],
+    ['rotaryCannonTurret', 'rivetman', 5],
+  ])('%s: takes %s, %i at most; they leave the map and can be told nothing until they come out', (type, who, room) => {
+    const { w, id, men } = box(room + 1, type, who);
+    const crew = w.addUnit(0, unit('compactor'), at(28), at(103));
     w.applyCommand({ kind: CMD_GARRISON, units: [...men, crew], target: id });
-    steps(w, 200);
+    // On the way, the screen knows which building they are going into (it turns blue).
+    const going = new Int32Array(w.count * UNIT_STRIDE);
+    w.writeUnits(going, 0);
+    expect(men.filter((m) => going[m * UNIT_STRIDE + U_AIMS_AT] === w.count + id)).toHaveLength(room);
+    steps(w, 400);
     const inside = w.base!.garrisonOf(id);
-    expect(inside).toHaveLength(2);
+    expect(inside).toHaveLength(room);
     expect(inside.every((u) => men.includes(u))).toBe(true);
-    expect(w.base!.writeBuildings()[id * BUILDING_STRIDE + BS_INSIDE]).toBe(2);
+    expect(w.base!.writeBuildings()[id * BUILDING_STRIDE + BS_INSIDE]).toBe(room);
     const out = new Int32Array(w.count * UNIT_STRIDE);
     w.writeUnits(out, 0);
     expect(out[inside[0]! * UNIT_STRIDE + U_STATE]! & STATE_INSIDE).toBeTruthy();
-    // The third is refused; the ones inside ignore orders.
+    // One more is refused; the ones inside ignore orders.
     const left = men.find((m) => !inside.includes(m))!;
     w.applyCommand({ kind: CMD_GARRISON, units: [left], target: id });
     w.applyCommand({ kind: CMD_MOVE, units: inside, x: at(40), y: at(97) });
@@ -324,6 +351,7 @@ describe('the Pillbox garrison', () => {
     expect(w.base!.garrisonOf(id)).toEqual(inside);
     w.applyCommand({ kind: CMD_UNLOAD, units: [], target: id });
     expect(w.base!.garrisonOf(id)).toEqual([]);
+    expect(new Set(inside.map((u) => `${w.x[u]},${w.y[u]}`)).size).toBe(room); // not on top of each other
     steps(w, 10);
     for (const u of inside) {
       expect(w.map.isBlocked(w.x[u]! >> 10, w.y[u]! >> 10)).toBe(false);
@@ -370,8 +398,86 @@ describe('the Pillbox garrison', () => {
   });
 });
 
+describe('patrols', () => {
+  const patrol = (w: World, units: number[]): void =>
+    w.applyCommand({ kind: CMD_WAYPOINTS, units, points: [at(60), at(60), at(60), at(90), at(30), at(90), at(30), at(60)], loop: 1 });
+
+  it('stops to deal with an enemy, then carries on with the round', () => {
+    const w = field();
+    const us = [0, 1, 2, 3].map((k) => w.addUnit(0, unit('compactor'), at(30 + 2 * k), at(60)));
+    // Out of the way of the route, but in sight of it, and tough enough to last.
+    const foe = w.addUnit(1, unit('scrapCrawler'), at(48), at(53));
+    w.hp[foe] = 3000;
+    patrol(w, us);
+    let met = -1;
+    for (let t = 0; t < 600 && met < 0; t++) {
+      w.step();
+      if (us.some((u) => w.target[u] === foe)) met = t;
+    }
+    expect(met).toBeGreaterThan(0);
+    steps(w, 20);
+    let farthest = 0;
+    let killed = false;
+    for (let t = 0; t < 900 && !killed; t++) {
+      w.step();
+      killed = !w.alive[foe];
+      for (const u of us) farthest = Math.max(farthest, F.distance(w.x[u]!, w.y[u]!, w.x[foe]!, w.y[foe]!));
+    }
+    expect(killed).toBe(true);
+    expect(farthest).toBeLessThan(at(15)); // nobody drove on without the others
+    // Afterwards they go on to the far corner.
+    let corner = false;
+    for (let t = 0; t < 1500 && !corner; t++) {
+      w.step();
+      corner = us.every((u) => F.distance(w.x[u]!, w.y[u]!, at(60), at(90)) < at(5));
+    }
+    expect(corner).toBe(true);
+  });
+
+  it('is not lured far away by an enemy that runs', () => {
+    const w = field();
+    const u = w.addUnit(0, unit('strider'), at(30), at(60));
+    const foe = w.addUnit(1, unit('scrapCrawler'), at(40), at(55));
+    w.hp[foe] = 1_000_000;
+    patrol(w, [u]);
+    let away = 0;
+    for (let t = 0; t < 900; t++) {
+      if (w.target[u] === foe) w.y[foe] = Math.max(at(3), w.y[foe]! - 300);
+      w.step();
+      away = Math.max(away, at(60) - w.y[u]!);
+    }
+    expect(away).toBeLessThan(at(COMBAT.patrol.leash >> 10));
+    expect(w.y[u]).toBeGreaterThan(at(55));
+  });
+
+  it.each([MAP_OPEN, 0])('drives smoothly, without shaking (map %i)', (map) => {
+    const w = new World(3, ECONOMY.unitCap, 'match', map === MAP_OPEN ? matchConfig(CONFIG, OPEN_GROUND) : matchConfig(), [0, 1], { kind: 'lab', map, opponent: 0, armies: [[], []], fog: 0 });
+    const us = Array.from({ length: 6 }, (_, k) => {
+      const [x, y] = w.snapToReachable(at(40) + (k % 3) * 1900, at(40) + Math.trunc(k / 3) * 1900)!;
+      return w.addUnit(0, unit('strider'), x, y);
+    });
+    w.applyCommand({ kind: CMD_WAYPOINTS, units: us, points: [at(70), at(45), at(70), at(75), at(40), at(70)], loop: 1 });
+    // A twitch: the hull turns one way, and the other way in the next update or two.
+    const last = us.map((u) => w.hull[u]!);
+    const turn = us.map(() => 0);
+    let twitches = 0;
+    for (let t = 0; t < 1200; t++) {
+      w.step();
+      us.forEach((u, k) => {
+        const d = ((w.hull[u]! - last[k]! + 6144) & 4095) - 2048;
+        last[k] = w.hull[u]!;
+        if (Math.abs(d) <= 40) return;
+        if (d * turn[k]! < 0) twitches++;
+        turn[k] = d;
+      });
+    }
+    // Before 0.9.1: 60 on open ground, 713 between the buildings.
+    expect(twitches).toBeLessThan(map === MAP_OPEN ? 6 : 260);
+  });
+});
+
 describe('Field Maintenance', () => {
-  it('mends Mechanical vehicles and mechs all the way, for free, after 8 seconds out of combat; no soldiers, no Civil tanks', () => {
+  it('mends Mechanical vehicles and mechs all the way, for free, after 10 seconds without damage; no soldiers, no Civil tanks', () => {
     const w = field();
     const list = ['bulwark', 'strider', 'scrapCrawler', 'exoTrooper', 'compactor'];
     const us = list.map((s, k) => w.addUnit(0, unit(s), at(40 + 4 * k), at(60)));
@@ -379,12 +485,28 @@ describe('Field Maintenance', () => {
     steps(w, COMBAT.maintenance.delayTicks - 3);
     expect(us.map((u) => w.hp[u])).toEqual([10, 10, 10, 10, 10]);
     steps(w, 15 * 10);
-    expect(w.hp[us[0]!]).toBeGreaterThan(200);
-    expect(w.hp[us[0]!]).toBeLessThan(260);
-    steps(w, 15 * 45);
+    expect(w.hp[us[0]!]).toBeGreaterThan(100); // about 1% a second
+    expect(w.hp[us[0]!]).toBeLessThan(130);
+    steps(w, 15 * 105);
     expect(us.map((u, k) => w.hp[u] === UNITS[unit(list[k]!)]!.hp)).toEqual([true, true, true, false, false]);
     expect([w.hp[us[3]!], w.hp[us[4]!]]).toEqual([10, 10]);
     expect(w.base!.players[0]!.cScrap).toBe(0);
+  });
+
+  it('firing does not stop it, only damage does', () => {
+    const w = field();
+    const u = w.addUnit(0, unit('bulwark'), at(40), at(60));
+    const foe = w.addUnit(1, unit('hardhat'), at(43), at(60));
+    w.hp[u] = 500;
+    w.hp[foe] = 1_000_000;
+    let shots = 0;
+    for (let t = 0; t < 300; t++) {
+      w.reload[foe] = 100; // it never fires back
+      w.step();
+      for (let e = 0; e < w.eventCount; e++) if (w.events[e * EVENT_STRIDE] === EV_FIRED) shots++;
+    }
+    expect(shots).toBeGreaterThan(3);
+    expect(w.hp[u]).toBeGreaterThan(550);
   });
 
   it('being hit starts the wait again', () => {
@@ -406,7 +528,7 @@ describe('Field Maintenance', () => {
     const [t, p] = [w.base!.buildings[turret]!, w.base!.buildings[plant]!];
     t.hp = 100;
     p.hp = 100;
-    steps(w, 1000);
+    steps(w, 1700);
     expect(t.hp).toBe(BUILDINGS[t.type]!.hp);
     expect(p.hp).toBe(100);
   });

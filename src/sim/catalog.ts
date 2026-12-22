@@ -129,6 +129,8 @@ export interface Faction {
   colour: string;
   trim: string;
   buildRatePercent: number;
+  /** How fast its repair buildings mend vehicles, in percent (100 is normal). */
+  vehicleRepairPercent: number;
   /** How fast its buildings are repaired, in percent (100 is normal). */
   repairPercent: number;
   /** 1 when defenses may go up near any of the faction's buildings (Rapid Formwork). */
@@ -161,7 +163,7 @@ export interface Economy {
   repairRatePercent: number;
   /** Repair buildings: reach from their middle (sub-tiles), HP share mended a second, and what a full repair costs (share of the price). */
   bayRadius: number;
-  bayPercentPerSecond: number;
+  bayTenthsPerSecond: number;
   bayCostPercent: number;
   wallMaxSegments: number;
 }
@@ -207,6 +209,7 @@ interface RawFaction {
   repairPercent: number;
   formwork: number;
   fieldMaintenance?: number;
+  vehicleRepairPercent?: number;
   units: {
     id: string;
     name: string;
@@ -289,6 +292,8 @@ export interface Combat {
   digIn: { armorPercent: number; cooldownTicks: number };
   overdrive: { ticks: number; cooldownTicks: number; ratePercent: number; hpCostPercent: number };
   charge: { seekTiles: number };
+  /** Patrols: how far from its patrol a unit chases (sub-tiles), and how long it holds for a fight in which nobody fires. */
+  patrol: { leash: number; giveUpTicks: number };
   maintenance: { delayTicks: number; percentPerSecond: number };
   opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };
@@ -419,6 +424,7 @@ for (const raw of RAW_FACTIONS) {
     trim: raw.trim,
     buildRatePercent: raw.buildRatePercent,
     repairPercent: raw.repairPercent,
+    vehicleRepairPercent: raw.vehicleRepairPercent ?? 100,
     formwork: raw.formwork,
     fieldMaintenance: raw.fieldMaintenance ?? 0,
     hq,

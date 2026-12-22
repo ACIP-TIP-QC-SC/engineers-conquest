@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.1: patrols, pausing and bigger garrisons
+
+- **Patrols stop for enemies:** when units on patrol meet an enemy, the patrol waits while they
+  deal with it, then carries on. They don't chase farther than 26 tiles from their round.
+- **Less shaking:** units in a group no longer swing back and forth on open ground, and much less
+  between buildings. A unit that got ahead of its group waits for it.
+- **Pause, Continue and Cancel** for a building that is going up and for a repair, in the
+  building's panel.
+- **Garrisons:** the Pillbox (Civil) now holds 12 soldiers. The Rotary Cannon Turret (Mechanical)
+  holds 5. The building turns blue while the selected soldiers are on their way in.
+- **Overdrive** wears off its 10% of HP bit by bit over the 8 seconds, not all at the start.
+- **Field Maintenance** starts after 10 seconds without damage (firing no longer matters) and is
+  slower: 1% of full HP a second, was 2%.
+- **Repair buildings** mend vehicles at half the speed: 2.5% of HP a second. The Repair Gantry
+  (Mechanical) is faster, at 3.75%.
+- Matches saved by 0.9.0 still load.
+
 ## 0.9.0: battle systems
 
 - **Fog of war**, for both sides. You see only around your own units and buildings. Enemy

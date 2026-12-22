@@ -9,6 +9,8 @@ import {
   CMD_MOVE,
   CMD_QUEUE,
   CMD_RALLY,
+  CMD_CANCEL_REPAIR,
+  CMD_PAUSE,
   CMD_REPAIR,
   CMD_SELL,
   ORDER_HARVEST,
@@ -35,6 +37,7 @@ import {
   BS_QUEUE_LEN,
   BS_QUEUE_PROGRESS,
   BS_RALLY_X,
+  BS_WORKING,
   BUILDING_STRIDE,
   EV_BUILDING_LOST,
   EV_BUILT,
@@ -80,7 +83,7 @@ function spotFor(w: World, type: number): [number, number] {
 function addFake(w: World, type: number, tx: number, ty: number): void {
   const b = w.base!;
   const t = BUILDINGS[type]!;
-  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, mState: 0, mProgress: 0, mHp: 0, mAim: 0 });
+  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, mState: 0, mProgress: 0, mHp: 0, mAim: 0 });
 }
 
 /** Places `type` near the HQ; returns the building's number. */
@@ -377,7 +380,7 @@ describe('replays', () => {
       [
         1596,
         4280,
-        2570740308,
+        4100299835,
       ]
     `);
   });
@@ -401,7 +404,7 @@ describe('replays', () => {
       [
         1150,
         3780,
-        446671150,
+        594681634,
       ]
     `);
   });
@@ -430,6 +433,76 @@ function baseWith(faction: number, ids: string[]): { w: World; got: number[] } {
   }
   return { w, got };
 }
+
+describe('pausing', () => {
+  const pause = (w: World, target: number, on: number): void => w.applyCommand({ kind: CMD_PAUSE, units: [], target, on });
+
+  it('a construction can be paused, carried on with, and cancelled', () => {
+    const w = newMatch();
+    const site = build(w, id('generatorYard'));
+    const b = w.base!.buildings[site]!;
+    for (let t = 0; t < 30; t++) w.step();
+    expect(b.spent).toBeGreaterThan(0);
+    pause(w, site, 1);
+    const [spent, purse] = [b.spent, scrap(w)];
+    for (let t = 0; t < 100; t++) w.step();
+    expect([b.spent, scrap(w), b.state]).toEqual([spent, purse, B_RISING]);
+    expect(w.base!.writeBuildings()[site * BUILDING_STRIDE + BS_WORKING]).toBe(1 + 8);
+    // It survives saving.
+    const again = World.fromSave(JSON.parse(JSON.stringify(w.saveState())));
+    expect(again.base!.buildings[site]!.paused).toBe(1);
+    expect(again.checksum()).toBe(w.checksum());
+    pause(w, site, 0);
+    until(w, () => b.state === B_DONE);
+    // A finished building that isn't being repaired has nothing to pause.
+    pause(w, site, 1);
+    expect(b.paused).toBe(0);
+    const other = build(w, id('generatorYard'));
+    for (let t = 0; t < 30; t++) w.step();
+    pause(w, other, 1);
+    w.applyCommand({ kind: CMD_SELL, units: [], target: other });
+    expect(w.base!.buildings[other]!.state).toBe(B_GONE);
+  });
+
+  it('a repair can be paused, carried on with, and cancelled; what was mended stays', () => {
+    const w = newMatch();
+    const site = build(w, id('generatorYard'));
+    const b = w.base!.buildings[site]!;
+    until(w, () => b.state === B_DONE);
+    const full = b.hp;
+    b.hp = 10;
+    w.applyCommand({ kind: CMD_REPAIR, units: [], target: site });
+    for (let t = 0; t < 30; t++) w.step();
+    pause(w, site, 1);
+    const hp = b.hp;
+    expect(hp).toBeGreaterThan(10);
+    for (let t = 0; t < 60; t++) w.step();
+    expect([b.hp, b.repairing]).toEqual([hp, 1]);
+    expect(w.base!.writeBuildings()[site * BUILDING_STRIDE + BS_WORKING]).toBe(2 + 8);
+    pause(w, site, 0);
+    for (let t = 0; t < 10; t++) w.step();
+    expect(b.hp).toBeGreaterThan(hp);
+    w.applyCommand({ kind: CMD_CANCEL_REPAIR, units: [], target: site });
+    const kept = b.hp;
+    for (let t = 0; t < 60; t++) w.step();
+    expect([b.hp, b.repairing, b.paused]).toEqual([kept, 0, 0]);
+    // Cancelled while paused, then started again: it isn't still paused.
+    w.applyCommand({ kind: CMD_REPAIR, units: [], target: site });
+    pause(w, site, 1);
+    w.applyCommand({ kind: CMD_CANCEL_REPAIR, units: [], target: site });
+    w.applyCommand({ kind: CMD_REPAIR, units: [], target: site });
+    until(w, () => b.hp === full);
+    expect(b.repairing).toBe(0);
+  });
+
+  it("the enemy's buildings can't be paused", () => {
+    const w = newMatch();
+    const theirs = w.base!.buildings.findIndex((x) => x.owner === 1);
+    w.base!.buildings[theirs]!.repairing = 1;
+    pause(w, theirs, 1);
+    expect(w.base!.buildings[theirs]!.paused).toBe(0);
+  });
+});
 
 describe('repair buildings mend vehicles', () => {
   const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);
@@ -467,11 +540,13 @@ describe('repair buildings mend vehicles', () => {
     w.step();
     const before = p.cScrap;
     const ticks = until(w, () => w.hp[near] === full);
-    expect(ticks).toBeGreaterThan(15 * 15);
-    expect(ticks).toBeLessThan(25 * 15);
+    // 2.5% a second for Civil; 3.75% for Mechanical, plus Field Maintenance.
+    const [least, most] = faction === FACTION_CIVIL ? [38, 44] : [19, 27];
+    expect(ticks).toBeGreaterThan(least * 15);
+    expect(ticks).toBeLessThan(most * 15);
     const paid = before - p.cScrap;
     const quarter = UNITS[unitId(vehicle)]!.cost * 25;
-    // Mechanical vehicles also mend for free after 8 seconds (Field Maintenance), so they need less of it.
+    // Mechanical vehicles also mend for free after 10 seconds (Field Maintenance), so they need less of it.
     const free = FACTIONS[faction]!.fieldMaintenance === 1;
     expect(paid).toBeGreaterThan(quarter * (free ? 0.75 : 0.9));
     expect(paid).toBeLessThan(quarter * (free ? 0.9 : 1.05));

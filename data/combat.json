@@ -47,12 +47,16 @@
     "ratePercent": 130,
     "hpCostPercent": 10
   },
+  "patrol": {
+    "leash": 26624,
+    "giveUpTicks": 150
+  },
   "charge": {
     "seekTiles": 12
   },
   "maintenance": {
-    "delayTicks": 120,
-    "percentPerSecond": 2
+    "delayTicks": 150,
+    "percentPerSecond": 1
   },
   "opponent": {
     "firstWaveTicks": 3600,

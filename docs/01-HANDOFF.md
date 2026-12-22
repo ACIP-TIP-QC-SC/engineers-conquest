@@ -1,18 +1,18 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 6 · Last updated: 2026-12-22, at v0.9.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 6 · Last updated: 2026-12-22, at v0.9.1. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
 | Item | State |
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
-| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. Published 2026-12-22; it waits for the owner's check on the iPad |
+| Now | v0.9.0 is step 4A2, battle systems: fog of war, ranks, crushing, the Ability button, the Pillbox garrison and Field Maintenance. The owner checked it on 2026-12-22. v0.9.1 has the owner's changes: patrols that stop for enemies, less shaking, Pause and Continue, bigger garrisons, Overdrive that drains, slower repairs |
 | Next task | The owner's check on the iPad (below), then step 4B |
 | Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (v0.9.0) |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The checks of v0.8.6 and v0.9.0 |
+| Waiting on the owner | The yes to publish v0.9.1, then its check on the iPad |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -73,6 +73,12 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 | ra2-engine is not used | Confirmed | It rebuilds another game and needs its files |
 | No timeboxes | Confirmed | Owner's choice |
 | Field Maintenance repairs all the way to 100%, not only to 50% | Confirmed | Owner's choice, 2026-12-22. The Repair Gantry is the faster way, for Scrap |
+| Field Maintenance starts after 10 seconds without damage | Confirmed | Owner's choice, 2026-12-22. 1% a second was picked for "slowly" |
+| Garrisons: Civil strongest, 5 to 12 by faction | Confirmed | Owner's choice, 2026-12-22. 12 in the Pillbox, 5 in the Rotary Cannon Turret were picked within that |
+| Overdrive drains HP over its 8 seconds | Confirmed | Owner's choice, 2026-12-22. 10% in all, and it kept its 30% speed |
+| Repair buildings at half speed, Mechanical faster | Confirmed | Owner's choice, 2026-12-22. 2.5% and 3.75% a second |
+| Pause, Continue, Cancel for construction and repair | Confirmed | Owner's choice, 2026-12-22. A second tap right after Repair doesn't pause it |
+| A patrol waits while its units fight | Confirmed | Owner's choice, 2026-12-22 |
 
 ## Open questions
 
@@ -94,7 +100,7 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 
 ## What is in the repository now
 
-Built in Phases 0 to 3 and Phase 4 steps 4A1 and 4A2 (v0.9.0):
+Built in Phases 0 to 3 and Phase 4 steps 4A1 and 4A2 (v0.9.1):
 
 | Part | What it does |
 | --- | --- |
@@ -136,18 +142,14 @@ In the Claude Code cloud sandbox, Playwright browser downloads are blocked. Run 
 
 ### 1. Check on the iPad (owner, about 15 minutes)
 
-Menu > Stress panel shows 0.9.0. Matches saved by earlier versions can't be loaded.
+Menu > Stress panel shows 0.9.1. A match saved by 0.9.0 still loads.
 
-1. **Fog:** start a match. Only the ground round your base is bright. Send a unit out: the ground lights up round it and dims behind it. Enemy buildings it found stay on the map after it leaves.
-2. **Tower:** a Survey Tower or Gyro Tower lights up a wide area.
-3. **Dig in:** select Hardhats, tap Ability. A ring of earth shows and they stay put until you send them off.
-4. **Pillbox:** select two soldiers and tap a Pillbox. They go in (green stubs on the roof). Tap it and then Ability: they come out.
-5. **Overdrive:** as Mechanical, select Striders or Bulwarks and tap Ability. They glow orange and the button counts down.
-6. **Crushing:** in the Battle lab, Compactors against Rivetmen, use Force move to drive over them.
-7. **Ranks:** in a longer Battle lab fight, gold chevrons show over units that destroyed a lot.
-8. **Field Maintenance:** as Mechanical, leave a damaged vehicle alone for 8 seconds. Its health bar shows and fills up.
-9. **Repair buildings (from v0.8.6):** build a Motor Pool or Repair Gantry, select damaged vehicles and tap it. They drive there and are mended for Scrap.
-10. **Speed:** a Battle lab fight of 200 against 200 with fog on still feels smooth.
+1. **Patrol:** set a patrol that passes an enemy. They stop, destroy it, then carry on. Watch a group between buildings: does it still shake?
+2. **Garrison:** send up to 12 Hardhats into a Pillbox (5 Rivetmen into a Rotary Cannon Turret). It turns blue while they walk. Tap it, then Ability: they come out.
+3. **Pause:** tap a building that is going up: Pause, Continue, Cancel site. Tap a damaged one: Repair, then Pause, Continue or Cancel repair.
+4. **Overdrive:** the health bar goes down slowly over the 8 seconds.
+5. **Field Maintenance:** a damaged Mechanical vehicle starts to mend after 10 seconds without damage.
+6. **Repair buildings:** half as fast as before; the Repair Gantry somewhat faster than the Motor Pool.
 
 ### 2. Step 4B
 
@@ -164,10 +166,13 @@ Electrical and Chemical, Tier 1, with Maps 2 and 3. Details in the plan. Answer 
 - **Saving:** a save holds every whole-number array and counter of `World` and `Base` by field name (`src/sim/save.ts`). New rules state must live in a typed array or a number field on them, or be added by hand to `saveState` and `loadState` (as the route cache, squads, moving groups and buildings are). The save tests in `tests/unit/save.test.ts` compare the whole state of a reloaded world with the original after hundreds of updates, so a forgotten field shows up there. Bump `SAVE_FORMAT` in `world.ts` (4 since 0.9.0) when the shape changes: older saves are then refused with a message instead of loading wrong. Saving is offered in match mode only; the app keeps one save (`ec-save` in localStorage).
 - **Production and building snapshots:** each building in a snapshot has `BUILDING_STRIDE` (30) values, including its queue (up to `QUEUE_GROUPS` pairs of unit type and number), the first unit's progress and its rally point (`BS_*` in `src/sim/base.ts`); add new values at the end and update the stride. A finished unit waits in its building while the match is full (`World.addUnit` returns -1). New units reach their rally point through `World.moveUnit`, which is not a player command and so is not logged.
 - **Big groups and routes:** a move makes a formation group (`MoveGroup` in `src/sim/world.ts`): one leader point follows the route (one shared route per stop) and each unit drives to its own place beside it. Never give each unit its own route: one route per unit overflows the route cache (64 routes, 4 builds per update in a match) and units stand still waiting. Stops and the leader keep a tank's width from rock (`roomy`), or the leader can be pushed back from a stop forever. Speed and waiting: `groupSpeed`, `groupLagDistance`, `groupWaitTicks`; blocked units sidestep right (`blockedTicks`, `dodgeTicks`, `dodgeAngle`), all in `data/stress-test.json`.
+- **Shaking:** measure it, don't judge by eye. Count hull turns that change direction and steps that go backward (`drives smoothly` in `tests/unit/battle.test.ts`). The causes so far: aiming at a place that a fast unit has just passed (now it aims ahead, along the way the leader really went: `hx`, `hy`), a unit ahead of its group switching between "on to the stop" and "back to my place" (`isAhead`: it waits), and several pushes at once in a crowd adding up to more than the overlap (`computeSeparation`).
+- **Patrols:** a move group with `loop` 1 whose members have an attack-move order. `updateGroups` holds the leader point while a member has a target; `COMBAT.patrol` has the leash and the time after which a fight without shots is given up.
+- **New fields and old saves:** `Building.paused` and the group's `hx`, `hy` are filled in with 0 on loading and left out of the checksum while 0, so 0.9.0 saves load without a new `SAVE_FORMAT`.
 
 - **Combat:** a unit's target is -1, a unit index, or `count + buildingId` for a building (`World.unitCount` is the split). Shells carry their weapon, side, source and Force fire flag; building shots use source `-1 - id`. Damage is `damage × damagePercent[type][armor] / 100` (at least 1), then the Exo Trooper's `ballisticTaken`. An idle unit hit by an enemy it can hurt guards its spot and fires back (`hitBy`); without that, the side that waits wins every fight. On an attack move, units go after enemies within `engageRadius`. When part of a group is firing, members without a target are called to that fight (`groupsTarget`, `groupCallRadius`); idle units and units guarding of their own accord (`GUARD_AUTO`) join friends close by (`friendsTarget`, `helpRadius`, `callRadius`). `needsMore` stops the call at `callCrowd` units for each enemy there. A unit with a friend stuck behind it steps closer (`press`, `pressPercent`), and others slide round (`closeIn`, `goRound`). Judge changes with 200 against 200, not with small groups: 60 units hid the problem in v0.8.0.
 - **Walls:** never a target (`validTarget`, `buildingInRange`, `CMD_ATTACK`); only Force fire hits them. The computer's units that stand with nothing in range and can't get near their goal force fire at the wall in the way (`wallInTheWay`, `forceFireAt` in the opponent's update).
-- **Repair buildings:** `Base.updateBays` runs once a second for buildings with the role `repair`; values are `bayRadius`, `bayPercentPerSecond` and `bayCostPercent` in `data/economy.json`. They hold no state of their own. Tapping one with vehicles selected sends only the vehicles (`controls.ts`).
+- **Repair buildings:** `Base.updateBays` runs once a second for buildings with the role `repair`; values are `bayRadius`, `bayTenthsPerSecond` and `bayCostPercent` in `data/economy.json`, times the faction's `vehicleRepairPercent`. They hold no state of their own. Tapping one with vehicles selected sends only the vehicles (`controls.ts`).
 - **Fog of war:** `World.fogNow` and `fogEver` hold one bit a side per tile, worked out every `fog.everyTicks` updates (`updateFog`). Every rule that picks a target must ask `sees(team, x, y)` for units and `Base.known(id, team)` for buildings. The player's side only gets what it may know: `writeUnits(out, 0)`, `writeBuildings(0)` (enemy buildings as last seen, the `m...` fields of `Building`) and `eventsFor(0)`. A new event type must be sorted into `eventsFor`, or it tells the player about hidden things. A base match has fog unless `MatchSetup.fog` is 0; the lab has none unless it is 1.
 - **Units inside a building:** `World.inside` holds the building number. They are alive and count for the unit limit, but are in no grid, get no orders and can't be hit; loops over living units must skip them (`onMap`). The screen gets them with `STATE_INSIDE` and doesn't draw them.
 - **Ranks and Overdrive:** full HP depends on rank (`World.maxHp`, `fullHp` on the screen); never use `UNITS[t].hp` as the limit. A shell carries the damage bonus of its firer from the moment it is fired (`shellBoost`).

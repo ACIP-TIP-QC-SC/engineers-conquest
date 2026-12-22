@@ -66,7 +66,11 @@ describe('player orders', () => {
     const units = mine(w, 10);
     w.applyCommand({ kind: CMD_MOVE, units, x: T(80), y: T(60) });
     expect(w.order[units[0]!]).toBe(ORDER_MOVE);
-    steps(w, 600);
+    let took = 0;
+    while (took < 660 && units.some((u) => w.order[u] !== ORDER_IDLE)) {
+      w.step();
+      took++;
+    }
     const [cx, cy] = centre(w, units);
     expect(Math.hypot(cx - 80, cy - 60)).toBeLessThan(4);
     for (const u of units) expect(w.order[u]).toBe(ORDER_IDLE); // arrived
@@ -294,7 +298,7 @@ describe('commands replay exactly', () => {
   });
 
   it('matches the recorded play-mode result', () => {
-    expect(session().world.checksum()).toMatchInlineSnapshot(`990300756`);
+    expect(session().world.checksum()).toMatchInlineSnapshot(`4006937661`);
   });
 
   it('updates 500 tanks under orders well inside the budget', () => {
