@@ -30,6 +30,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - **Live fences** (`Base.updateFences`): each pylon holds its links (`link`) and what the other side last saw (`linkSeen`). `Base.fence` is the real fence, for running into things; `TileMap.fence` on a side's own map is what it plans with.
 - **Balance of a new faction:** compare armies of equal Scrap, each unit against each and mixed armies, from both starting sides. The side that is attacked in its lab formation has an edge, so always average the two.
 - **Numbers from the design are not enough for area weapons.** Sprays and gas grow with the size of the battle: with the first numbers Chemical won every large battle easily and lost the small ones. Measure at 5,000, 10,000 and 15,000 Scrap a side.
+- **Never rewrite a button's text on every update** (`setText` in `main.ts` skips it when nothing changed). In the iPad's browser engine a tap can get lost when the text is replaced while the finger is down. This is the likely cause of taps on Pause and Sell missing in GitHub's WebKit runs of v0.12.0 and v0.13.0.
 - When something should gather around a building, test with 20 or more: the first repair building reached 6 tiles, but 20 vehicles park up to 8 tiles out.
 - In tests, put units on open ground (`snapToReachable`); one placed inside a rock block can't be shot.
 

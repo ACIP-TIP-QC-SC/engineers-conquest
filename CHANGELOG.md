@@ -15,6 +15,7 @@
 - **Stim:** Stim Runners run half as fast again for 6 seconds.
 - **Scrubber Tower** (minimap) clears enemy gas near it. The **Decon Bay** mends vehicles and washes
   acid off units.
+- **Buttons:** Pause, Continue and Sell no longer miss a tap now and then.
 - Help no longer mentions the limit of 60 selected units, which went in 0.8.1.
 - Matches saved by 0.10.0 and later still load.
 

@@ -1219,6 +1219,11 @@ function refreshUnitCards(): void {
   );
 }
 
+/** Changes a button's text only when it is new. Rewriting it on every update, under a finger that is still down, can make Safari drop the tap. */
+function setText(b: HTMLElement, text: string): void {
+  if (b.textContent !== text) b.textContent = text;
+}
+
 let sellArmedFor = -1;
 let sellTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -1302,11 +1307,11 @@ function refreshBuildingPanel(): void {
   repairBtn.hidden = b.state !== B_DONE || repairing;
   repairBtn.disabled = hp >= t.hp;
   pauseBtn.hidden = b.state === B_DONE && !repairing;
-  pauseBtn.textContent = work & 8 ? 'Continue' : 'Pause';
+  setText(pauseBtn, work & 8 ? 'Continue' : 'Pause');
   stopRepairBtn.hidden = b.state !== B_DONE || !repairing;
   sellBtn.hidden = t.role === 'hq';
   const back = b.state === B_DONE ? Math.floor(t.cost / 2) : Math.floor((t.cost * bval(id, BS_PROGRESS)) / 1000);
-  sellBtn.textContent = sellArmedFor === id ? `Tap again to sell (+${back})` : b.state === B_DONE ? 'Sell' : 'Cancel site';
+  setText(sellBtn, sellArmedFor === id ? `Tap again to sell (+${back})` : b.state === B_DONE ? 'Sell' : 'Cancel site');
   sellBtn.classList.toggle('armed', sellArmedFor === id);
   const rx = bval(id, BS_RALLY_X);
   scene.setBuildingMark({
@@ -1571,7 +1576,7 @@ function refreshAbility(): void {
   const kind = a && controls.selection.length ? controls.selection.map((u) => host.abilityOf!(u)).find((k) => k) : undefined;
   const full = kind === 'charge' ? CHARGE_TICKS : COMBAT[kind || 'digIn'].cooldownTicks;
   const text = !a ? 'Ability' : a.wait > 0 ? `${a.label} ${Math.ceil(a.wait / 15)} s` : a.label;
-  if (abilityBtn.textContent !== text) abilityBtn.textContent = text;
+  setText(abilityBtn, text);
   const off = !a;
   if (abilityBtn.disabled !== off) abilityBtn.disabled = off;
   abilityBtn.classList.toggle('waiting', !!a && !a.ready);
@@ -1579,8 +1584,7 @@ function refreshAbility(): void {
   // Carriers with soldiers in them, among the selection.
   const riders = controls.loaded().reduce((n, u) => n + host.carrier!(u)!.inside, 0);
   unloadBtn.hidden = riders === 0;
-  const unload = `Unload ${riders} ${riders === 1 ? 'soldier' : 'soldiers'}`;
-  if (unloadBtn.textContent !== unload) unloadBtn.textContent = unload;
+  setText(unloadBtn, `Unload ${riders} ${riders === 1 ? 'soldier' : 'soldiers'}`);
 }
 unloadBtn.addEventListener('click', () => controls.getOut());
 /** The time between a Demolition Crew's charges. */

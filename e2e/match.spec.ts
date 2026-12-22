@@ -450,7 +450,13 @@ test('a construction can be paused and carried on with, and a repair too, or can
   const still = await ec(page, (e) => e.scrap());
   await page.waitForTimeout(700);
   expect(await ec(page, (e) => e.scrap())).toBe(still);
-  await pause.click();
+  // A slow press, over several updates: the button must not be redrawn under the finger, or Safari can drop the tap.
+  await pause.evaluate((b) => ((window as unknown as { __label: ChildNode | null }).__label = b.firstChild));
+  await pause.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(500);
+  expect(await pause.evaluate((b) => b.firstChild === (window as unknown as { __label: ChildNode | null }).__label)).toBe(true);
+  await page.mouse.up();
   await expect.poll(async () => (await ec3(page, (e) => e.buildingList())).find((b) => b[1] === 'generatorYard')?.[2], { timeout: 30_000 }).toBe(3);
   await expect(pause).toBeHidden();
   await expect(cancel).toBeHidden();
