@@ -65,7 +65,7 @@ export interface ControlsHost {
   /** Short message for the player. */
   say(text: string): void;
   /** Confirmation sound. */
-  sound(kind: 'select' | 'order' | 'cancel' | 'group'): void;
+  sound(kind: 'select' | 'order' | 'attack' | 'cancel' | 'group'): void;
 
   // Match mode only (base building). Leave out for the tank tests.
   /** 'tank' or 'harvester'. */
@@ -670,7 +670,7 @@ export class Controls {
   private send(cmd: Command, spot: Spot, kind: 'move' | 'attack' | 'force' | 'guard'): void {
     this.host.send({ ...cmd, units: [...cmd.units] });
     this.host.marker(spot, kind);
-    this.host.sound('order');
+    this.host.sound(kind === 'attack' || kind === 'force' ? 'attack' : 'order');
   }
 
   // ---- cancelling --------------------------------------------------------------

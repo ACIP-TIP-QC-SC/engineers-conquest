@@ -66,11 +66,16 @@ import {
   type PlacedBuilding,
 } from './sim/placement';
 import { GestureRecognizer, type GestureEvent } from './ui/gestures/recognizer';
-import { Sound } from './ui/sound';
+import { WATER } from './sim/terrain';
+import { Around } from './audio/battle';
+import { Sound, type Surround } from './audio/sound';
+import { SPEAKER_NAMES, Speech, type BaseEvent, type Speaker, type UnitEvent } from './audio/voices';
 import { CONFIG } from './sim/config';
 import { LEVELS } from './sim/computer';
 import {
   EV_ATTACKED,
+  EV_DESTROYED,
+  EV_FIRED,
   EVENT_STRIDE,
   FLAG_ALIVE,
   FLAG_OWNER_SHIFT,
@@ -152,6 +157,12 @@ interface Settings {
   detail: boolean;
   /** Battery saver: draw every other frame. */
   fps30: boolean;
+  /** How loud: 0 off, 1 low, 2 medium, 3 full. */
+  music: number;
+  effects: number;
+  voices: number;
+  /** Show what is said as text. */
+  captions: boolean;
   /** Show the measurement panel during play. */
   hud: boolean;
   commands: boolean;
@@ -178,6 +189,10 @@ const settings: Settings = {
   shadows: true,
   detail: true,
   fps30: false,
+  music: 2,
+  effects: 2,
+  voices: 2,
+  captions: true,
   hud: false,
   commands: true,
   groups: false,
@@ -204,6 +219,7 @@ if (!matchMaps().includes(settings.map)) settings.map = 0;
 settings.teams = settings.teams !== false;
 settings.capstones = settings.capstones !== false;
 if (!LEVELS[settings.level - 1]) settings.level = 2;
+for (const bus of ['music', 'effects', 'voices'] as const) if (![0, 1, 2, 3].includes(settings[bus])) settings[bus] = 2;
 settings.others = [0, 1, 2].map((k) => (FACTIONS[settings.others?.[k] ?? -1] ? settings.others[k]! : k + 1));
 
 /** Test length in minutes; ?testMinutes=0.2 gives a short run for checking the app. */
@@ -284,6 +300,9 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   unitCount = msg.unitCount;
   lastSnapshotAt = now;
   scene.addEvents(msg.events, now);
+  let shots = 0;
+  for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) if (msg.events[e] === EV_FIRED) shots++;
+  sound.mind.feel(shots, TICK_MS / 1000);
   scene.setGas(msg.gas ?? null);
   strikesNow = msg.strikes ?? null;
   scene.setStrikes(strikesNow, msg.tick, now);
@@ -314,7 +333,12 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   sendSpeedTest();
   refreshAbility();
   for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) {
-    if (msg.events[e] === EV_ATTACKED) controls.attacked({ x: msg.events[e + 2]!, y: msg.events[e + 3]! }, now);
+    if (msg.events[e] === EV_ATTACKED) {
+      controls.attacked({ x: msg.events[e + 2]!, y: msg.events[e + 3]! }, now);
+      const type = typeOf(msg.events[e + 1]!);
+      if (UNITS[type]?.role === 'harvester') news('harvester');
+      else talk('hit', type);
+    } else if (msg.events[e] === EV_DESTROYED && mode === 'match' && msg.events[e + 5] === 0) talk('lost', msg.events[e + 4]!);
   }
   perf.step(msg.stepMs);
   hud.units = mode === 'match' ? liveUnits() : msg.unitCount;
@@ -482,6 +506,10 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   fight.reset();
   overEl.hidden = true;
   lastHitToast = -1e9;
+  lowPower = broke = null;
+  speech.clear();
+  captionEl.classList.remove('show');
+  sound.setSong(mode === 'match' ? matchFaction : 0);
   if (load) {
     // The worker answers with the reload check, then carries on from the saved update.
     loading = true;
@@ -525,6 +553,7 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
     scene.rig.jumpTo(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
   }
   else scene.rig.jumpTo(CONFIG.map.tiles / 2, CONFIG.map.tiles / 2, scene.rig.options.distances.wide);
+  if (!load) news('start');
   // Restarting from the Menu keeps the battle paused until the Menu closes.
   if (!menuEl.hidden || !mainMenuEl.hidden || !helpEl.hidden) setPaused(true);
   refreshPlayUi();
@@ -706,6 +735,78 @@ function homeSpot(): Spot {
 }
 
 const sound = new Sound();
+sound.setVolumes(settings);
+sound.setSong(settings.faction);
+scene.hear = (name, x, z, loud, delay) => sound.playAt(name, x, z, loud, delay);
+const captionEl = $('#caption');
+let captionTimer: ReturnType<typeof setTimeout> | undefined;
+const speech = new Speech((line) => {
+  const seconds = sound.say(line);
+  if (settings.captions) {
+    const who = document.createElement('b');
+    who.textContent = SPEAKER_NAMES[line.who];
+    captionEl.replaceChildren(who, ` ${line.text}`);
+    captionEl.classList.add('show');
+    clearTimeout(captionTimer);
+    captionTimer = setTimeout(() => captionEl.classList.remove('show'), seconds * 1000 + 700);
+  }
+  return seconds;
+});
+
+/** The base says something. Only in a real match: the lab and the tests have no base. */
+function news(event: BaseEvent): void {
+  if (mode === 'match' && !isLab()) speech.news(event, performance.now() / 1000);
+}
+
+/** One of the player's crews says something, in the voice of its faction. */
+function talk(event: UnitEvent, type: number): void {
+  const faction = FACTIONS[UNITS[type]?.faction ?? -1];
+  if (faction && mode !== 'stress') speech.talk(faction.id as Speaker, event, performance.now() / 1000);
+}
+
+/** Taps and orders: the tone, and an answer from the units selected. */
+function answer(kind: 'select' | 'order' | 'attack' | 'cancel' | 'group'): void {
+  sound.play(kind === 'attack' ? 'order' : kind);
+  const first = controls.selection[0];
+  if (first !== undefined && (kind === 'select' || kind === 'order' || kind === 'attack')) talk(kind, typeOf(first));
+}
+
+/** How often the sounds around the view are looked at, in ms. */
+const HEAR_MS = 200;
+let lastHeard = 0;
+/** A bird sings about this often, in seconds, by the look of the map; and which. */
+const BIRDS: Partial<Record<string, ['bird' | 'gull', number]>> = { pine: ['bird', 4], city: ['gull', 14], canyon: ['bird', 18], desert: ['bird', 22] };
+const WINDS: Partial<Record<string, number>> = { snow: 0.5, canyon: 0.4, desert: 0.34, pine: 0.26, city: 0.2 };
+
+/** What is heard around the view: engines, fires, wind, water, birds and builders. */
+function listen(now: number): void {
+  speech.update(now / 1000);
+  if (now - lastHeard < HEAR_MS) return;
+  const passed = Math.min(1000, now - lastHeard) / 1000;
+  lastHeard = now;
+  const { focusX: x, focusZ: z, distance: far } = scene.rig;
+  sound.ear = { x, z, far };
+  if (paused || !sound.awake) {
+    sound.surround({});
+    return;
+  }
+  const near = new Around(sound.ear);
+  scene.noises(near);
+  const look = mode === 'match' ? map.shapes.look : 'snow';
+  near.add('wind', x, z, WINDS[look] ?? 0.3);
+  if (mode === 'match') {
+    for (let dz = -12; dz <= 12; dz += 6) {
+      for (let dx = -18; dx <= 18; dx += 6) {
+        const [tx, tz] = [Math.floor(x + dx), Math.floor(z + dz)];
+        if (tx >= 0 && tz >= 0 && tx < map.width && tz < map.height && map.ground.kind[tz * map.width + tx] === WATER) near.add('water', tx, tz, 0.16);
+      }
+    }
+    const [song, every] = BIRDS[look] ?? ['bird', 0];
+    if (every && sound.mind.mood === 0 && Math.random() < passed / every) sound.playAt(song, x + (Math.random() - 0.5) * 30, z - Math.random() * 14, 0.5);
+    for (const [sx, sz] of scene.sites()) if (Math.random() < passed * 1.6) sound.playAt(Math.random() < 0.65 ? 'clank' : 'weld', sx, sz, 0.55);
+  }
+  sound.surround(near.result() as Surround);
+}
 
 const host: ControlsHost = {
   pick(sx, sy) {
@@ -751,7 +852,7 @@ const host: ControlsHost = {
   send: (command) => sendCommand(command),
   marker: (s, kind) => scene.addMarker(s.x / SUB, s.y / SUB, kind, performance.now()),
   say: (text) => toast(text),
-  sound: (kind) => sound.play(kind),
+  sound: answer,
   roleOf: (u) => UNITS[typeOf(u)]?.role ?? 'tank',
   canPlace: (type, tx, ty) => canPlace(placeWorld, 0, matchFaction, type, tx, ty),
   showGhost: (g) => scene.setGhost(g),
@@ -847,6 +948,7 @@ function loop(now: number): void {
   syncSelection();
   syncTargets();
   scene.rig.update(now - lastFrame);
+  listen(now);
   lastFrame = now;
   const t = paused ? 1 : Math.min((now - lastSnapshotAt) / TICK_MS, 1);
   scene.updateUnits(prev, next, unitCount, t, now);
@@ -861,6 +963,31 @@ const unitButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-unit
 const scaleButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-scale]')];
 const shadowButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-shadows]')];
 const detailButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-detail]')];
+
+const volumeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-volume]')];
+const captionButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-captions]')];
+
+function refreshSound(): void {
+  for (const b of volumeButtons) b.setAttribute('aria-pressed', String(settings[b.dataset.volume as 'music' | 'effects' | 'voices'] === Number(b.dataset.level)));
+  for (const b of captionButtons) b.setAttribute('aria-pressed', String((b.dataset.captions === 'on') === settings.captions));
+}
+for (const b of volumeButtons) {
+  b.addEventListener('click', () => {
+    settings[b.dataset.volume as 'music' | 'effects' | 'voices'] = Number(b.dataset.level);
+    sound.setVolumes(settings);
+    saveSettings();
+    refreshSound();
+  });
+}
+for (const b of captionButtons) {
+  b.addEventListener('click', () => {
+    settings.captions = b.dataset.captions === 'on';
+    if (!settings.captions) captionEl.classList.remove('show');
+    saveSettings();
+    refreshSound();
+  });
+}
+refreshSound();
 
 function refreshButtons(): void {
   for (const b of unitButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.units) === settings.units));
@@ -1040,7 +1167,14 @@ async function keepAwake(on: boolean): Promise<void> {
   }
 }
 
+// iPadOS wakes sound only for a finished tap. Sound also needs waking after a call or an alarm.
+for (const type of ['pointerup', 'click', 'keydown'] as const) document.addEventListener(type, () => sound.unlock(), { capture: true });
+// Every button answers.
+document.addEventListener('click', (e) => {
+  if (e.target instanceof Element && e.target.closest('button')) sound.play('tap', 0.7);
+});
 document.addEventListener('visibilitychange', () => {
+  sound.setHidden(document.hidden);
   if (document.hidden) {
     // Leaving the app pauses drawing, so the run can't be judged fairly.
     if (run.running) run.end('left');
@@ -1207,6 +1341,9 @@ function sendCommand(command: Command): void {
   worker.postMessage({ type: 'command', command } satisfies ToWorker);
 }
 
+/** Whether power was short and Scrap gone a moment ago; unknown in a match that just opened. */
+let lowPower: boolean | null = null;
+let broke: boolean | null = null;
 /** Scrap and power in the top bar. */
 function refreshEconomy(): void {
   if (playerBuf.length < PLAYER_STRIDE) return;
@@ -1221,6 +1358,10 @@ function refreshEconomy(): void {
   meter.style.width = `${made > 0 ? Math.min(100, (used / made) * 100) : used > 0 ? 100 : 0}%`;
   econEl.classList.toggle('low', used > made);
   document.body.dataset.scrap = String(scrap);
+  if (used > made && lowPower === false) news('power');
+  lowPower = used > made;
+  if (scrap <= 0 && broke === false) news('poor');
+  broke = scrap <= 0;
   if (!buildEl.hidden) refreshCards();
 }
 
@@ -1703,24 +1844,30 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
       lastHitToast = now;
       toast('Base under attack');
       sound.play('alert');
+      news('attack');
     }
     return;
   }
 
   if (type === EV_BUILT && ev[e + 3] === 0) {
     toast(`${BUILDINGS[ev[e + 2]!]!.name} is ready`);
-    sound.play('group');
+    sound.play('ready');
+    if (BUILDINGS[ev[e + 2]!]!.role !== 'wall' && BUILDINGS[ev[e + 2]!]!.role !== 'fence') news('built');
   } else if (type === EV_REFUSED) {
     toast(PLACE_MESSAGES[ev[e + 1]!] ?? 'It cannot go there');
     sound.play('cancel');
+    news('refused');
   } else if (type === EV_UNIT_READY && ev[e + 3] === 0) {
     toast(`${UNITS[ev[e + 2]!]!.name} ready`);
+    news('unit');
   } else if (type === EV_SOLD && ev[e + 3] === 0) {
     toast(`${BUILDINGS[ev[e + 2]!]!.name} sold: +${ev[e + 4]} Scrap`);
+    sound.play('sold');
   } else if (type === EV_RESEARCHED && ev[e + 3] === 0) {
     const up = COMBAT.upgrades[ev[e + 1]!]!;
     toast(`${up.name} is ready: ${up.note}`);
-    sound.play('group');
+    sound.play('ready');
+    news('research');
   } else if (type === EV_BURROW && ev[e + 5] === 0 && ev[e + 4] === 2) {
     toast(`${UNITS[typeOf(ev[e + 1]!)]!.name} is up`);
     sound.play('group');
@@ -1733,8 +1880,10 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
   } else if (type === EV_BUILDING_LOST && ev[e + 3] === 0) {
     toast(`${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
     sound.play('cancel');
+    news('lost');
   } else if (type === EV_BUILDING_LOST) {
     toast(`${isFoe(ev[e + 3]!) ? 'Enemy' : "Your ally's"} ${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
+    if (isFoe(ev[e + 3]!)) news('cleared');
   }
 }
 
@@ -1744,20 +1893,26 @@ function strikeNews(t: (typeof BUILDINGS)[number], player: number, phase: number
   const whose = own ? 'Your' : player < looks.length && isFoe(player) && looks.length === 2 ? "The enemy's" : `${playerName(player)}'s`;
   if (phase === STRIKE_CHARGING) {
     if (!own) toast(`${whose} ${t.name} is charging`, 5000);
+    if (!own && isFoe(player)) news('charging');
   } else if (phase === STRIKE_READY) {
     toast(`${whose} ${t.strike!.name} is ready`, 5000);
+    if (own) news('ready');
   } else if (phase === STRIKE_LAUNCHED) {
     toast(own ? `${t.strike!.name} on its way` : `${whose} ${t.strike!.name} is coming: leave the red square`, 4000);
     // Last alert jumps to where it will hit.
     if (!own) controls.attacked(at, now);
+    news(own ? 'launched' : 'incoming');
+    sound.play('whoosh', 0.7);
+    if (!own) sound.play('siren', 0.8);
   }
-  if (phase !== STRIKE_HIT) sound.play(own ? 'group' : 'alert');
+  if (phase !== STRIKE_HIT) sound.play(own ? 'ready' : 'alert');
 }
 
 /** A player's HQ fell in a match of four: says so, and when it is yours and your ally stands, you watch the rest. */
 function playerOut(player: number): void {
   if (player > 0) {
     toast(`${playerName(player)} is out of the match`, 5000);
+    if (isFoe(player)) news('out');
     return;
   }
   const ally = looks.findIndex((l, p) => p > 0 && l.side === 0 && !isOut(p));
@@ -1862,7 +2017,9 @@ function matchOver(winner: number, tick: number): void {
       return th;
     }),
   );
-  sound.play(winner === 0 ? 'group' : 'cancel');
+  sound.play(winner === 0 ? 'won' : 'defeat');
+  sound.mind.calm();
+  news(winner === 0 ? 'won' : 'defeat');
   controls.cancelPlacement(true);
   buildEl.hidden = true;
   menuEl.hidden = true;
@@ -2447,6 +2604,7 @@ hudEl.hidden = !settings.hud;
     return p ? [p[0] + viewLeft, p[1] + viewTop] : null;
   },
   mine: () => host.allMine(),
+  sound: () => sound.state,
   onScreen: () => host.mineOnScreen(),
   enemiesOnScreen() {
     const out: number[] = [];

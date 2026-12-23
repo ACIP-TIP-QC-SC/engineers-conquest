@@ -3,9 +3,23 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.27.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.28.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.28.0: sound, music and voices (about 10 minutes; the last three need a match)
+
+Sound starts with your first tap. If you hear nothing, check the volume buttons and that silent mode is off (the bell in Control Center).
+
+- [ ] **28-1 First sound:** open the app and tap a button. *You hear a click, and music within a few seconds.*
+- [ ] **28-2 Volumes:** Menu, then Music, Sound effects and Voices. *Each has Off, Low, Mid and Full, works at once, and is still set after you close and open the app. Which levels are right for you?*
+- [ ] **28-3 Weapons:** Battle lab with different units. *Can you tell guns, cannons, artillery, lightning and acid apart with your eyes closed? Is any sound annoying?*
+- [ ] **28-4 Where it comes from:** move the view away from a fight. *It gets quieter, and moves to the left or right side.*
+- [ ] **28-5 Music:** play with each faction. *It is calm while you build and changes when a fight starts. Which tune do you like, and which not?*
+- [ ] **28-6 Voices and captions:** select units, send them, and wait for news. *You understand the lines, they don't come too often, and the same words show above the command bar. Captions Off hides them.*
+- [ ] **28-7 Interruptions:** switch to another app and back, and lock the iPad and unlock it. *The sound stops, and comes back with the game, at the latest after a tap.*
+
+To use your own voice: record a line in Voice Memos, name the file after the line's id, and upload it to the project. Claude has the full list of the 77 lines.
 
 ### v0.27.0: fire, smoke and weapon effects (about 10 minutes)
 

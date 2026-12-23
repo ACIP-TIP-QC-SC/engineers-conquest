@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Updated 2026-12-23 at v0.27.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
+Updated 2026-12-23 at v0.28.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
 
 Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
@@ -171,7 +171,7 @@ Claude builds the models in code, because no Blender connection is available, an
 
 ### Sound
 
-- **Music:** free-licensed tracks only (CC0, or CC BY with credit in `CREDITS.md`), stored with the app so they play offline.
+- **Music and effects (as built in v0.28.0):** the game's own, made by code on the iPad (`src/audio/`), so no tracks or samples of others are used. `CREDITS.md` lists the rest.
 - **Voice lines:** short English lines for units (selected, order given, attacking, under fire, destroyed) and for the base (construction complete, unit ready, low power, base under attack, Capstone ready and launched, salvage field empty). Each line is listed in `data/voice-lines.json` with an ID, the text, who says it and a file name.
 - **Your recordings:** ask for the complete list at any time and Claude gives it, ready to record. Upload a file named after its ID (`.m4a` from the iPad's Voice Memos, or `.mp3`), and it replaces the placeholder without code changes. Until then, placeholder audio plays (proposed: made with a free offline speech tool), and every line also shows as text.
 - **Safari rule:** sound starts from the first tap on Play, because iPadOS blocks audio until then.
@@ -735,7 +735,7 @@ Measured for v0.14.0 on the build computer, 500 against 500 on Canyon Crossing w
 - [x] Claude: Phase 6, part 2: textured ground, water, city and scenery (v0.25.0)
 - [x] Claude: Phase 6, part 3: detailed buildings (v0.26.0)
 - [x] Claude: Phase 6, part 4: fire, smoke and weapon effects (v0.27.0)
-- [ ] Claude: Phase 6, part 5: sound effects, music and voice lines (v0.28.0)
+- [x] Claude: Phase 6, part 5: sound effects, music and voice lines (v0.28.0)
 - [ ] Claude: Phase 6, part 6: interface polish and the speed check (v0.29.0)
 - [ ] You and Claude: Phase 7, tuning together
 

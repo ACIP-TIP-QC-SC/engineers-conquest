@@ -112,6 +112,7 @@
       <button type="button" id="place-ok" class="primary">Place</button>
     </div>
 
+    <div id="caption" role="status" aria-live="polite"></div>
     <section id="commands" aria-label="Commands">
       <button type="button" data-cmd="ability" disabled>Ability</button>
       <button type="button" data-cmd="guard">Guard</button>
@@ -257,6 +258,44 @@
             <button type="button" id="hud-btn" aria-pressed="false">Stress panel</button>
           </div>
         </div>
+        <section id="sound-settings" aria-label="Sound">
+          <div class="pairs">
+            <div class="group">
+              <span class="label">Music</span>
+              <div class="row">
+                <button type="button" data-volume="music" data-level="0">Off</button>
+                <button type="button" data-volume="music" data-level="1">Low</button>
+                <button type="button" data-volume="music" data-level="2">Mid</button>
+                <button type="button" data-volume="music" data-level="3">Full</button>
+              </div>
+            </div>
+            <div class="group">
+              <span class="label">Sound effects</span>
+              <div class="row">
+                <button type="button" data-volume="effects" data-level="0">Off</button>
+                <button type="button" data-volume="effects" data-level="1">Low</button>
+                <button type="button" data-volume="effects" data-level="2">Mid</button>
+                <button type="button" data-volume="effects" data-level="3">Full</button>
+              </div>
+            </div>
+            <div class="group">
+              <span class="label">Voices</span>
+              <div class="row">
+                <button type="button" data-volume="voices" data-level="0">Off</button>
+                <button type="button" data-volume="voices" data-level="1">Low</button>
+                <button type="button" data-volume="voices" data-level="2">Mid</button>
+                <button type="button" data-volume="voices" data-level="3">Full</button>
+              </div>
+            </div>
+            <div class="group">
+              <span class="label">Captions</span>
+              <div class="row">
+                <button type="button" data-captions="on">On</button>
+                <button type="button" data-captions="off">Off</button>
+              </div>
+            </div>
+          </div>
+        </section>
         <section id="controls" aria-label="Stress test controls">
           <div class="group">
             <span class="label">Tanks (restarts the battle)</span>

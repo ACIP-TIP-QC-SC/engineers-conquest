@@ -1,0 +1,1 @@
+Your own recordings go here, named after the line's id in `data/voice-lines.json`, such as `civil-select-1.m4a` (or `.mp3`). Each one replaces the placeholder of the same name in the next build. Nothing else needs to change.

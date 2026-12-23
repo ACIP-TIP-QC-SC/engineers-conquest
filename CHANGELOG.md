@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.28.0: sound effects, music and voices (art and sound, part 5)
+
+- **Sound effects** for every weapon, hit, explosion, collapse, engine, building site and Capstone, placed left or
+  right and near or far by where you look. Wind, water, birds and gulls fit each map.
+- **Music** of the game's own, one tune for each faction, that changes from calm to battle with the fighting.
+- **Voices:** 77 lines for the crews of the four factions and the site office, for now spoken by a free speech tool.
+  Your own recordings replace them one by one.
+- **Menu:** Music, Sound effects and Voices with Off, Low, Mid and Full, and Captions that show every line as text.
+- All effects and music are made on the iPad by the game's code, so they add almost nothing to the download. The voices
+  add 0.7 MB. No rules changed, and saved matches still load.
+
 ## 0.27.0: fire, smoke and weapon effects (art, part 4)
 
 - **Explosions** with a flash, fire, smoke, sparks, flying pieces and a scorch mark that stays for a while. Large

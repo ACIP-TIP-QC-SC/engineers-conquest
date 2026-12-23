@@ -4,7 +4,7 @@ An original, free, fully offline real-time strategy game for **iPad (10th genera
 It is a web app: open the link once in Safari, add it to the Home Screen, and it
 plays in Airplane Mode from then on. No App Store, no Mac, no account, no payments.
 
-**Status (v0.27.0):** all four factions (Civil, Mechanical, Electrical, Chemical) play from Tier 1 to Tier 3, with aircraft and a Capstone superweapon each,
+**Status (v0.28.0):** all four factions (Civil, Mechanical, Electrical, Chemical) play from Tier 1 to Tier 3, with aircraft and a Capstone superweapon each,
 on five maps with plateaus, bridges and fog of war, two of them for four players (2 v 2 or free for all). The
 computer opponent has four levels, from Easy to Expert; see `docs/01-HANDOFF.md`.
 
@@ -82,7 +82,8 @@ src/
   main.ts            Starts the rules worker, draw loop and offline support
   sim/               Game rules: fixed-point math, angle tables, flow fields, world, workers
   render/            Three.js scene (instanced tanks, effects, selection) and camera rig
-  ui/                Gestures, controls, sound, panel, 15-minute test run, offline registration
+  audio/             Sound effects and music made by code, voice lines, mixing
+  ui/                Gestures, controls, panel, 15-minute test run, offline registration
 data/                Rules values (stress-test.json); whole numbers only
 docs/                Hand-off (01-HANDOFF.md) and development plan (02-DEVELOPMENT-PLAN.md)
 scripts/             Icon and angle-table generators, rules lint
@@ -93,6 +94,8 @@ e2e/                 Browser tests: touch controls, stress test, offline reload
 ```
 
 ## Originality
+
+Credits for the placeholder voices and libraries are in `CREDITS.md`.
 
 Engineer's Conquest is its own game, with its own factions, units, art, sound and
 names. Do not copy code, assets or names from other games.

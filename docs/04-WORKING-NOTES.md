@@ -60,6 +60,9 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - `updateBuildings` takes in a snapshot, 15 times a second; `drawBuildings` places what is in view, every frame. A building going up is cut off at a height by the graphics chip (`iMove.y` below 0 in `kit.ts`), and its shadow too.
 - **Effects** (`effects.ts`): a puff is written once and then moved by the graphics chip, so give it everything at the start (speed, drag, fall, sizes, colours, a start in the future if needed). There is room for 2,600; the oldest make way. Things that go on (chimneys, fires, dust) use `due` in `scene.ts`, which spreads them over time. `Math.random` is fine here, never in the rules.
 - To look at effects, draw one recipe at several times next to each other; a single picture of a game shows little.
+- **Sound** (`src/audio/`): Claude can't hear it. Check the numbers instead (peak, average loudness, a picture of the spectrum with ffmpeg's `showspectrumpic`), and ask the owner how it sounds. Voices are checked with speech recognition (faster-whisper); very short lines are misheard, so reword them.
+- A new sound: a recipe in `synth.ts`, then `scene.hear(...)` where its effect starts, or `sound.play(...)` for the player's own. Keep everything under 20 MB; a second costs 128 KB.
+- A new voice line: add it to `data/voice-lines.json`, run `scripts/make_voices.py`; the tests check that every line has a file.
 - **A new map** needs its look in `PLACES` (`landscape.ts`): colours, plants, sun and sky. `landscape.test.ts` checks every map for holes, folded ground and weight.
 - **Scenery** stands only where nobody can drive, and is drawn in squares of 40 tiles, so what is out of view costs nothing. `buildLandscape` takes up to a second on the build computer; keep it there.
 - To look at models, bundle a small page with `npx rolldown` that draws them in rows, and take a picture with Playwright.

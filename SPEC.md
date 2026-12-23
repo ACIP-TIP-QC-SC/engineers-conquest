@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.27.0)
+# Engineer's Conquest: game rules as built (v0.28.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -274,6 +274,13 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 
 A match saves itself every minute and when you leave the app. One save, on the iPad only. The save holds the whole rules state and its checksum, which must match after loading. `SAVE_FORMAT` is 5: only matches saved by 0.10.0 or later load; the game says so when it finds an older one. The map itself is not in the save, so changing a map file means raising `SAVE_FORMAT`.
 
+## Sound
+
+- What you hear depends on where you look: loudest in the middle of the view, to the left or right of it on that side, quieter from high up, and gone two and a half screens away. Capstone strikes are heard everywhere. Enemies out of sight make no sound.
+- Music follows the fighting you can see: calm, watchful or battle. Each faction has its own tune.
+- Crews answer when selected or sent, and the site office reports news; urgent news cuts in, the rest waits its turn or is dropped after 5 seconds. The same news is not repeated for a while (base under attack: 25 seconds).
+- Music, Sound effects and Voices each have Off, Low, Mid and Full; Captions show every line as text. The game follows the iPad's silent mode and leaves other apps' music playing.
+
 ## Not built yet
 
-The real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+The last polish of the screens (Phase 6), and balance (Phase 7).

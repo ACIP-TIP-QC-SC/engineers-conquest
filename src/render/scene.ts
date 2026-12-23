@@ -1,3 +1,4 @@
+import { type Around, type Hear, engineOf, hitSound, shotSound } from '../audio/battle';
 import { EV_STRIKE, STRIKE_HIT } from '../sim/strikes';
 import { StrikeMarks } from './strike-marks';
 import * as THREE from 'three';
@@ -1215,6 +1216,34 @@ export class BattleScene {
     });
   }
 
+  /** Told of every sound on the map as its effect starts. */
+  hear: Hear = () => {};
+
+  /** Adds the engines, fires, plants and gas near the view to what is heard. */
+  noises(to: Around): void {
+    for (let i = 0; i < this.drawFlags.length; i++) {
+      const flags = this.drawFlags[i]!;
+      if (!(flags & FLAG_ALIVE)) continue;
+      const look = UNITS[flags >> FLAG_TYPE_SHIFT]?.look;
+      const engine = look && engineOf(look);
+      if (!engine) continue;
+      // What stands still idles quietly; aircraft never stand still.
+      const loud = engine === 'rotors' ? 0.4 : 0.32 * this.moving[i]! + (engine === 'treads' ? 0.03 : 0);
+      if (loud > 0.02) to.add(engine, this.drawX[i]!, this.drawZ[i]!, look === 'colossus' ? loud * 2.5 : loud);
+    }
+    for (const b of this.standing) {
+      const t = BUILDINGS[b.type]!;
+      if (b.risen < 0 && b.health < BURNS_BELOW && t.role !== 'wall' && t.role !== 'fence') to.add('fire', b.cx, b.cz, 0.6);
+      if (b.risen < 0 && !b.out && t.power > 0) to.add('hum', b.cx, b.cz, 0.22);
+    }
+    for (const [c, p] of this.gasTiles) if (p.goal > 0) to.add('gas', (c % this.mapWidth) + 0.5, Math.floor(c / this.mapWidth) + 0.5, 0.12);
+  }
+
+  /** The middles of the buildings going up now. */
+  sites(): [number, number][] {
+    return this.standing.filter((b) => b.working && b.risen >= 0).map((b) => [b.cx, b.cz]);
+  }
+
   /** Starts effects for rules events (shots, destroyed tanks) that just arrived. */
   addEvents(events: Int32Array, now: number): void {
     let shots = 0;
@@ -1239,6 +1268,12 @@ export class BattleScene {
         const fired = this.weaponOf(unit, (type && type.second >= 0 && this.airAt(ex, ey) > 0 ? type.second : type?.weapon) ?? -1);
         const from = this.heightAt(sx, sy) + (type && AIR_LOOKS.has(type.look) ? AIR_HEIGHT - 0.9 : type?.look === 'colossus' ? COLOSSUS_GUNS - TURRET_Y : 0);
         const to = this.heightAt(ex, ey) + (fired?.air ? this.airAt(ex, ey) : 0);
+        if (fired) {
+          const shot = shotSound(fired);
+          if (shot) this.hear(shot[0], sx, sy, shot[1]);
+          const hit = hitSound(fired);
+          if (hit[1] > 0) this.hear(hit[0], ex, ey, hit[1], events[e + 6]! * TICK_MS);
+        }
         if (fired && fired.pierce > 0) {
           // Right through, out to its full range.
           const far = fired.range / SUB / (Math.hypot(ex - sx, ey - sy) || 1);
@@ -1300,18 +1335,22 @@ export class BattleScene {
         if (strike) this.strikeHits(strike.kind, events[e + 2]! / SUB, events[e + 3]! / SUB, strike.tiles, now);
       } else if (type === EV_BURROW) {
         this.blasts.earth(events[e + 2]! / SUB, events[e + 3]! / SUB, events[e + 4] === 1 ? 0.8 : 1.6, now);
+        this.hear('earth', events[e + 2]! / SUB, events[e + 3]! / SUB, events[e + 4] === 1 ? 0.4 : 0.9);
       } else if (type === EV_LEAP) {
         const dur = events[e + 6]! * TICK_MS;
         this.leaps.set(events[e + 1]!, { start: now, dur });
         this.blasts.earth(events[e + 4]! / SUB, events[e + 5]! / SUB, 1.2, now + dur);
+        this.hear('punch', events[e + 4]! / SUB, events[e + 5]! / SUB, 1, dur);
       } else if (type === EV_PATCH) {
         const [x, z, bx, bz] = [2, 3, 4, 5].map((k) => events[e + k]! / SUB) as [number, number, number, number];
+        this.hear('pump', x, z, 0.5);
         for (let k = 0; k < 3; k++) {
           this.blasts.spurt([x, this.heightAt(x, z) + 0.9, z], [bx, this.heightAt(bx, bz) + 0.8, bz], 0.7, now + k * 160, SPRAY_MS * 1.5, CONCRETE);
         }
       } else if (type === EV_PULSE) {
         const [x, z, r] = [2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number];
         const y = this.heightAt(x, z) + 0.6;
+        this.hear('powerDown', x, z, 0.6);
         for (let k = 0; k < PULSE_BOLTS; k++) {
           const a = (k / PULSE_BOLTS) * 2 * Math.PI;
           this.boltList.push({ ax: x, ay: y, az: z, bx: x + Math.cos(a) * r, by: y, bz: z + Math.sin(a) * r, start: now, life: PULSE_MS });
@@ -1323,9 +1362,13 @@ export class BattleScene {
         const y = events[e + 3]! / SUB;
         const flew = lost !== undefined && AIR_LOOKS.has(lost.look);
         const y0 = this.heightAt(x, y);
-        if (small) this.blasts.fallen(x, y, now);
-        else {
+        if (small) {
+          this.blasts.fallen(x, y, now);
+          this.hear('thud', x, y, 0.25);
+        } else {
           const size = lost ? 0.7 + Math.min(1.3, lost.hp / 900) : 1;
+          this.hear(size > 1.3 ? 'bigBlast' : 'blast', x, y, Math.min(1, 0.5 + size * 0.3));
+          if (flew) this.hear('blast', x, y, 0.6, 480);
           this.blasts.explode(x, y0 + (flew ? AIR_HEIGHT : 0.5), y, size, now);
           // It comes down burning.
           for (let k = 0; flew && k < 8; k++) this.blasts.burn(x, y0 + AIR_HEIGHT * (1 - (k / 8) ** 2), y, 0.6, now + k * 60);
@@ -1338,6 +1381,11 @@ export class BattleScene {
           const x = this.lastBuildings[o + BS_TX]! + t.w / 2;
           const y = this.lastBuildings[o + BS_TY]! + t.h / 2;
           this.blasts.collapse(x, y, t.w, t.h, now);
+          if (t.role === 'wall' || t.role === 'fence') this.hear('thud', x, y, 0.6);
+          else {
+            this.hear('bigBlast', x, y, 0.8);
+            this.hear('collapse', x, y, 0.5 + Math.min(0.5, (t.w * t.h) / 14), 120);
+          }
         }
       }
     }
@@ -1402,6 +1450,7 @@ export class BattleScene {
   private strikeHits(kind: string, x: number, z: number, n: number, now: number): void {
     const y = this.heightAt(x, z);
     if (kind === 'quake') {
+      this.hear('quake', x, z, 2);
       // Pile after pile, from one corner to the other.
       for (let k = 0; k < 16; k++) {
         const [px, pz] = [x + ((k % 4) - 1.5) * (n / 4), z + (Math.floor(k / 4) - 1.5) * (n / 4)];
@@ -1411,8 +1460,12 @@ export class BattleScene {
       }
     } else if (kind === 'slug') {
       this.blasts.explode(x, y + 0.6, z, 3, now);
+      this.hear('bigBlast', x, z, 2);
+      this.hear('collapse', x, z, 1, 100);
       for (let k = 0; k < 8; k++) this.blasts.earth(x + Math.cos(k * 0.785) * n * 0.45, z + Math.sin(k * 0.785) * n * 0.45, 1.7, now + 60);
     } else if (kind === 'blackout') {
+      this.hear('powerDown', x, z, 2);
+      this.hear('zap', x, z, 1);
       this.boltList.push({ ax: x, ay: y + 22, az: z, bx: x, by: y + 0.4, bz: z, start: now, life: PULSE_MS * 1.5 });
       for (let ring = 0; ring < 3; ring++) {
         for (let k = 0; k < PULSE_BOLTS; k++) {
@@ -1422,6 +1475,8 @@ export class BattleScene {
         }
       }
     } else {
+      this.hear('acidSplash', x, z, 2);
+      this.hear('whoosh', x, z, 0.8);
       for (let k = 0; k < 24; k++) {
         const a = k * 2.4;
         const r = (n / 2) * Math.sqrt((k + 1) / 24);
