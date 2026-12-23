@@ -3,9 +3,18 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.25.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.26.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.26.0: detailed buildings (about 10 minutes)
+
+- [ ] **26-1 Look:** build one of everything for your faction. *You can tell what each building is without tapping it. Which ones can't you?*
+- [ ] **26-2 Construction:** place a building and watch it. *It rises layer by layer inside a scaffold, without flickering.*
+- [ ] **26-3 Walls:** draw a wall with corners and a crossing. *The pieces join up.*
+- [ ] **26-4 Placing:** *is the see-through building easy to read, and is it clear where it fits and where it doesn't?*
+- [ ] **26-5 Defenses:** let the enemy come. *The guns turn smoothly to their targets and kick back.*
+- [ ] **26-6 Speed:** in a late match, look at a full base. *Target: 60 fps.*
 
 ### v0.25.0: detailed landscapes (about 10 minutes)
 

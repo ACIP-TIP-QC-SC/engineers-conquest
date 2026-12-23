@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.26.0: detailed buildings (art, part 3)
+
+- **All 58 buildings have their own detailed model:** a site office with a tower crane, a foundry with a gear clock,
+  coils and insulators, acid pools and tanks, and four Capstones you can tell apart at once.
+- **They work:** fans, gears, dishes and rings turn, windows and lamps are lit, and defense guns swing round smoothly
+  and kick back when they fire. A pulse puts out the lights and stops everything.
+- **Construction:** a building grows layer by layer inside its scaffolding.
+- **Walls join up** along straight lines, corners and crossings, in the style of each faction.
+- **Placing:** the see-through building is now its real model on a green or red plate.
+- Buildings outside the view aren't drawn at all. No rules changed, and saved matches still load.
+
 ## 0.25.0: detailed landscapes (art, part 2)
 
 - **Every map has its own country:** snow and pines, desert and dry brush, green river land, red canyon rock, an island

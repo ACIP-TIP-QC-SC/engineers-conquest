@@ -339,9 +339,17 @@ varying float vGlow;
 varying float vLow;
 `;
 
-/** Moves a corner as its rig says; iMove is how far the unit has driven, how much it is on the move (0..1), and its gun's kick. */
+/**
+ * Moves a corner as its rig says; iMove is how far the unit has driven, how much it is on the move (0..1),
+ * and its gun's kick. For buildings the second is RUNNING, OUT (lights off, nothing turns), or below 0 for one
+ * going up: nothing stands higher than that yet.
+ */
+const CUT = /* glsl */ `
+if (iMove.y < 0.0) transformed.y = min(transformed.y, -iMove.y);
+`;
 const VERTEX_RIG = /* glsl */ `
 #include <begin_vertex>
+float running = 1.0 - step(1.5, iMove.y);
 vSkin = skin;
 float kind = rig.x;
 if (kind > 0.5) {
@@ -358,7 +366,7 @@ if (kind > 0.5) {
     transformed.xy = rig.yz + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
     transformed.y += max(0.0, a * 0.12);
   } else if (kind < 4.5) {
-    float a = uTime * rig.w * 6.2831853;
+    float a = uTime * running * rig.w * 6.2831853;
     vec2 q = transformed.xz - rig.yz;
     transformed.xz = rig.yz + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
   } else if (kind < 5.5) {
@@ -369,14 +377,14 @@ if (kind > 0.5) {
     transformed.x -= iMove.z;
   }
 }
-float code = mod(paint.a, 4.0);
+${CUT}float code = mod(paint.a, 4.0);
 vTint = code < 0.5 ? paint.rgb : paint.rgb * (code < 1.5 ? instanceColor : iTrim);
 // Painted metal is a little dull, and dusty lower down.
 if (code > 0.5) {
   vTint = mix(vec3(dot(vTint, vec3(0.3, 0.55, 0.15))), vTint, 0.93);
   vTint = mix(vTint, vec3(0.3, 0.25, 0.18), 0.2 * (1.0 - smoothstep(0.1, 1.0, position.y)) * step(paint.a, 3.5));
 }
-vGlow = step(3.5, paint.a);
+vGlow = step(3.5, paint.a) * running;
 // Darker toward the ground, where less of the sky reaches.
 vLow = 0.62 + 0.38 * smoothstep(0.0, 0.75, position.y);
 `;
@@ -409,6 +417,22 @@ export function kitMaterial(): THREE.MeshPhongMaterial {
   return m;
 }
 
+/** What shadows are drawn with: a building going up throws no more shadow than there is of it. */
+let shadowMaterial: THREE.MeshDepthMaterial | null = null;
+function kitShadow(): THREE.MeshDepthMaterial {
+  if (shadowMaterial) return shadowMaterial;
+  shadowMaterial = new THREE.MeshDepthMaterial();
+  shadowMaterial.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 iMove;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${CUT}`);
+  };
+  shadowMaterial.customProgramCacheKey = () => 'kit shadow';
+  return shadowMaterial;
+}
+
+/** For ModelMesh.next: a building at work, and one that is switched off. */
+export const RUNNING = 1;
+export const OUT = 2;
+
 /** All units (or buildings) of one kind: each with its place, its colours and how it moves. */
 export class ModelMesh {
   readonly mesh: THREE.InstancedMesh;
@@ -425,6 +449,7 @@ export class ModelMesh {
     this.mesh = new THREE.InstancedMesh(full, material, room);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
+    this.mesh.customDepthMaterial = kitShadow();
     this.mesh.visible = false;
     this.grow(room);
   }
