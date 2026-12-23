@@ -429,6 +429,27 @@ function kitShadow(): THREE.MeshDepthMaterial {
   return shadowMaterial;
 }
 
+/** What a vehicle leaves on the ground: the tracks of its treads or tyres, so many tiles wide. */
+export interface Gear {
+  tracked: boolean;
+  wide: number;
+}
+
+/** The running gear of a model, or null when it has none. */
+export function gearOf(g: THREE.BufferGeometry): Gear | null {
+  const rig = g.getAttribute('rig');
+  const pos = g.getAttribute('position');
+  let tracked = false;
+  let wide = 0;
+  for (let k = 0; k < rig.count; k++) {
+    const kind = rig.getX(k);
+    if (kind !== RIG_WHEEL && kind !== RIG_TRACK) continue;
+    tracked ||= kind === RIG_TRACK;
+    wide = Math.max(wide, Math.abs(pos.getZ(k)) * 2);
+  }
+  return wide > 0 ? { tracked, wide } : null;
+}
+
 /** For ModelMesh.next: a building at work, and one that is switched off. */
 export const RUNNING = 1;
 export const OUT = 2;

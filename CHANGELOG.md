@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.27.0: fire, smoke and weapon effects (art, part 4)
+
+- **Explosions** with a flash, fire, smoke, sparks, flying pieces and a scorch mark that stays for a while. Large
+  buildings come down in several blasts and a ring of dust; aircraft fall burning.
+- **Every kind of shot looks different:** tracers, shells that trail smoke, lobbed artillery, blue bolts, acid that
+  splashes, and flak that bursts in the air.
+- **Damage shows:** buildings and vehicles smoke below 60% health and burn below a third or less.
+- **Life in the base:** chimneys smoke, vats steam, and building sites spark while they are worked on.
+- **Driving** raises dust and leaves tracks of treads and tyres on open ground, not on streets.
+- Detail: Simple draws fewer puffs and no tracks. No rules changed, and saved matches still load.
+
 ## 0.26.0: detailed buildings (art, part 3)
 
 - **All 58 buildings have their own detailed model:** a site office with a tower crane, a foundry with a gear clock,

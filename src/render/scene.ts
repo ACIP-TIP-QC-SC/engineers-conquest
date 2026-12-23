@@ -3,7 +3,8 @@ import { StrikeMarks } from './strike-marks';
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
 import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
-import { BUILDINGS, ECONOMY, FACTIONS, COMBAT, MAPS, UNITS, WEAPONS, fullHp, unitCapOf, type BuildingRole, type BuildingType, type MapDef, type UnitLook } from '../sim/catalog';
+import { BRIDGE, CITY } from '../sim/terrain';
+import { BUILDINGS, DMG_BALLISTIC, DMG_CHEMICAL, DMG_ELECTRIC, DMG_EXPLOSIVE, DMG_FLAK, ECONOMY, FACTIONS, COMBAT, MAPS, UNITS, WEAPONS, fullHp, unitCapOf, type BuildingRole, type BuildingType, type MapDef, type UnitLook } from '../sim/catalog';
 import {
   BS_AIM,
   BS_HP,
@@ -65,16 +66,18 @@ import { TICK_MS } from '../sim/protocol';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CameraRig, type GroundPoint } from './camera-rig';
 import { Heights, PLATEAU_HEIGHT, buildLandscape, placeOf, type Landscape } from './landscape';
-import { Kit, ModelMesh, OUT, RUNNING, kitMaterial, kitTime } from './kit';
+import { Kit, ModelMesh, OUT, RUNNING, gearOf, kitMaterial, kitTime, type Gear } from './kit';
 import { setPlain } from './ground';
+import { Blasts } from './blasts';
+import { Effects, MARK_TREADS, MARK_TYRES } from './effects';
 import { BUILDING_MODELS, scaffold } from './models/buildings';
 import { HEAPS } from './models/nature';
 import { UNIT_MODELS, slungPillbox, wreckModel } from './models/units';
 
 /**
  * 3D view of the battle. All units of a kind are drawn in one or two calls: a hull and,
- * for those with a gun that turns, a top (models/units.ts). Shells, flashes and explosions
- * are instanced the same way.
+ * for those with a gun that turns, a top (models/units.ts). Fire, smoke, dust and marks on the
+ * ground are in effects.ts, and what they are put together from in blasts.ts.
  *
  * The rules use whole numbers; drawing converts them to decimals and smooths
  * motion between rules updates. Nothing here feeds back into the rules.
@@ -176,8 +179,6 @@ const HULL_TOP = 0.65;
 const TURRET_Y = HULL_TOP + 0.17;
 const RECOIL_MS = 220;
 const RECOIL_DIST = 0.28;
-const FLASH_MS = 90;
-const BLAST_MS = 650;
 const MARKER_MS = 700;
 /** Lightning: how long a bolt shows, how often it changes shape, and the pieces it is drawn in. */
 const BOLT_MS = 180;
@@ -219,11 +220,33 @@ const GAS_SIZE = 2.1;
 const GAS_THIN_TICKS = 18;
 /** The share of the way a puff grows or shrinks to its size each drawn frame. */
 const GAS_GLIDE = 0.12;
-/** Puffs of a spray: how long they fly, how many a shot, and the most drawn. */
+/** Puffs of a spray: how long they fly, and how many a shot. */
 const SPRAY_MS = 420;
 const SPRAY_PUFFS = 5;
-const SPLASH_MS = 500;
-const MAX_PUFFS = 800;
+/** Damage of a shot that counts as 1 for the size of its flash and blast. */
+const BIG_SHOT = 110;
+/** From this damage on a shell trails smoke. */
+const SMOKY_SHOT = 80;
+/** With more shots than this in one update, only some of them get a flash and sparks. */
+const BUSY = 14;
+/** How often a chimney, a fire, a smoking vehicle and a driving one give off a puff (ms). */
+const CHIMNEY_MS = 330;
+const FIRE_MS = 95;
+const SMOKE_MS = 170;
+const DUST_MS = 150;
+const TRAIL_MS = 45;
+/** Below these shares of its health a building or vehicle smokes, and burns. */
+const SMOKES_BELOW = 0.6;
+const BURNS_BELOW = 0.33;
+/** How far a vehicle drives before it leaves its next mark on the ground (tiles), and how long that stays. */
+const MARK_EVERY = 1.1;
+const MARK_MS = 14_000;
+const SHELL_COLOURS = {
+  tracer: new THREE.Color(0xfff0a0),
+  shell: new THREE.Color(0xffa850),
+  electric: new THREE.Color(0x9fe6ff),
+  acid: new THREE.Color(0xc0f040),
+} as const;
 const GARRISON_PIP = new THREE.Color(0x7dff8a);
 
 /** Colours of the ground marker left by an order. */
@@ -253,6 +276,12 @@ interface Shell {
   /** Height of the ground at both ends. */
   from: number;
   to: number;
+  colour: THREE.Color;
+  long: number;
+  thick: number;
+  /** How high it flies in the middle. */
+  lob: number;
+  smoky: boolean;
 }
 
 type AirLook = 'gyro' | 'drone' | 'duster' | 'crane';
@@ -271,11 +300,17 @@ const COLOSSUS_GUNS = 1.75;
 /** An Apex Mutant's size next to a soldier's, and how high it leaps (tiles). */
 const APEX_SIZE = 2.4;
 const LEAP_HEIGHT = 2.6;
-/** Earth thrown up by a Tunnel Boring Machine or a landing. */
-const EARTH = new THREE.Color(0x8a6f4d);
-const EARTH_MS = 900;
+/** How often the ground stirs over a Tunnel Boring Machine. */
+const EARTH_MS = 450;
 /** A railgun's beam. */
 const BEAM_MS = 320;
+
+/** The meshes of a unit type, and what it leaves on the ground when it drives. */
+interface UnitMeshes {
+  base: ModelMesh;
+  top: ModelMesh | null;
+  gear: Gear | null;
+}
 
 /** The meshes of a building type: what stands still, a defense's gun, and what joins a wall to the next. */
 interface BuildingMeshes {
@@ -301,6 +336,10 @@ interface Standing {
   risen: number;
   /** Switched off by a pulse. */
   out: boolean;
+  /** The share of its health it has. */
+  health: number;
+  /** Being built on now. */
+  working: boolean;
   /** Where its gun points (radians). */
   aim: number;
 }
@@ -319,30 +358,6 @@ interface Bolt {
   life?: number;
   /** A straight, thick beam rather than lightning. */
   beam?: boolean;
-}
-
-interface Burst {
-  x: number;
-  y: number;
-  z: number;
-  start: number;
-  /** Scale of the burst (1 for a tank). */
-  size?: number;
-}
-
-/** A puff of gas or acid flying from one spot to another (tiles; y is up), growing on the way. */
-interface Puff {
-  ax: number;
-  ay: number;
-  az: number;
-  bx: number;
-  by: number;
-  bz: number;
-  start: number;
-  life: number;
-  size: number;
-  /** Its colour, when not that of gas. */
-  colour?: THREE.Color;
 }
 
 export interface SceneStats {
@@ -391,11 +406,12 @@ export class BattleScene {
   private readonly billboard = new THREE.Quaternion();
   private readonly pos = new THREE.Vector3();
   private readonly scl = new THREE.Vector3();
+  private readonly aim = new THREE.Vector3();
   private readonly col = new THREE.Color();
   private readonly sun: THREE.DirectionalLight;
   private readonly sunUp = new THREE.Vector3();
   /** The models of each unit type on the map so far, by type. */
-  private readonly models = new Map<number, { base: ModelMesh; top: ModelMesh | null }>();
+  private readonly models = new Map<number, UnitMeshes>();
   private readonly material = kitMaterial();
   /** Distance each unit has driven (tiles), and how much it is on the move (0..1). */
   private readonly driven = new Float32Array(MAX_UNITS);
@@ -407,8 +423,6 @@ export class BattleScene {
   private readonly ball = new THREE.Sphere(new THREE.Vector3(), VIEW_MARGIN);
   private readonly bigBall = new THREE.Sphere();
   private readonly shells: THREE.InstancedMesh;
-  private readonly flashes: THREE.InstancedMesh;
-  private readonly blasts: THREE.InstancedMesh;
   private readonly casters: THREE.Object3D[] = [];
   private readonly lastFire = new Float64Array(MAX_UNITS).fill(-1e9);
   private shellList: Shell[] = [];
@@ -418,9 +432,14 @@ export class BattleScene {
   /** Lightning, and the wires of live fences. */
   private readonly bolts: THREE.InstancedMesh;
   private readonly wires: THREE.InstancedMesh;
-  /** Gas lying on the ground, and the puffs of sprays and acid. */
+  /** Gas lying on the ground. */
   private readonly gas: THREE.InstancedMesh;
-  private readonly puffs: THREE.InstancedMesh;
+  private readonly effects: Effects;
+  private readonly blasts: Blasts;
+  /** When the last picture was drawn. */
+  private lastNow = 0;
+  /** How far each unit had driven at its last mark on the ground. */
+  private readonly marked = new Float32Array(MAX_UNITS);
   private readonly wrecks: ModelMesh;
   private readonly slung: ModelMesh;
   /** Aircraft by look, their tail fins in the owner's colour, rotors, and a dark spot on the ground below each where shadows are off. */
@@ -436,13 +455,10 @@ export class BattleScene {
   private readonly drawAir = new Uint8Array(MAX_UNITS);
   /** By tile: how much of a full puff to show (0..1), and how much is drawn now. */
   private readonly gasTiles = new Map<number, { goal: number; now: number }>();
-  private puffList: Puff[] = [];
   private readonly pips: THREE.InstancedMesh;
   /** Blue rings under the carriers selected soldiers are heading into. */
   private readonly enterRings: THREE.InstancedMesh;
   private enteredUnits: readonly number[] = [];
-  private flashList: Burst[] = [];
-  private blastList: Burst[] = [];
   private readonly strikes: StrikeMarks;
   private width = 1;
   private height = 1;
@@ -521,24 +537,9 @@ export class BattleScene {
     this.wrecks = this.model(wreckModel, MAX_WRECKS);
     this.slung = this.model(slungPillbox);
 
-    this.shells = this.instanced(
-      new THREE.BoxGeometry(0.34, 0.1, 0.1),
-      new THREE.MeshBasicMaterial({ color: 0xfff2b0 }),
-      1024,
-      false,
-    );
-    this.flashes = this.instanced(
-      new THREE.OctahedronGeometry(0.32, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffd27a }),
-      MAX_IN_MATCH,
-      false,
-    );
-    this.blasts = this.instanced(
-      new THREE.IcosahedronGeometry(1, 0),
-      new THREE.MeshBasicMaterial({ color: 0xff7a2a }),
-      256,
-      false,
-    );
+    this.shells = this.instanced(new THREE.OctahedronGeometry(0.5, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1024, false, true);
+    this.effects = new Effects(this.scene, (x, z) => this.heightAt(x, z));
+    this.blasts = new Blasts(this.effects, (x, z) => this.heightAt(x, z));
 
     // Selection rings lie flat under selected tanks; health bars face the camera.
     const ringGeo = new THREE.RingGeometry(1.05, 1.25, 32).rotateX(-Math.PI / 2).translate(0, 0.05, 0);
@@ -579,10 +580,7 @@ export class BattleScene {
     this.wires = this.instanced(beam.clone(), new THREE.MeshBasicMaterial({ color: 0x8fe6ff }), 64, false);
 
     this.strikes = new StrikeMarks(this.scene, (x, z) => this.heightAt(x, z));
-    const puff = puffTexture();
-    const cloud = (opacity: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ map: puff, transparent: true, opacity, depthWrite: false });
-    this.gas = this.instanced(new THREE.PlaneGeometry(1, 1), cloud(0.5), 512, false, true);
-    this.puffs = this.instanced(new THREE.PlaneGeometry(1, 1), cloud(0.6), MAX_PUFFS, false, true);
+    this.gas = this.instanced(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: puffTexture(), transparent: true, opacity: 0.5, depthWrite: false }), 512, false, true);
     this.pips = this.instanced(new THREE.PlaneGeometry(0.2, 0.2), overlay(0x7dff8a), MAX_IN_MATCH, false);
     this.pips.renderOrder = 3;
 
@@ -663,7 +661,8 @@ export class BattleScene {
       this.land = buildLandscape(map, this.heights, this.casters);
       this.mapGroup = this.land.group;
       setPlain(this.land.ground, this.simpleModels);
-      const { sun, sky } = placeOf(map);
+      const { sun, sky, dirt } = placeOf(map);
+      this.blasts.dustColour.set(dirt[1]);
       this.sun.color.set(sun);
       this.sky.color.set(sky);
       for (const f of map.fields) this.fieldDiscs.push({ x: f.x + 0.5, z: f.y + 0.5, r: f.radius });
@@ -687,6 +686,7 @@ export class BattleScene {
     this.bBarBacks.count = 0;
     this.bBarFills.count = 0;
     this.lastBuildings = new Int32Array(0);
+    this.effects.clear();
     this.setShadows(this.shadows);
   }
 
@@ -893,7 +893,7 @@ export class BattleScene {
           if (x >= 0 && x < this.mapWidth && walls.has((ty + dz) * this.mapWidth + x)) joins |= 1 << k;
         });
       }
-      this.standing.push({ id, type, cx, cz, base, body, trim, joins, risen: rising ? p : -1, out: (work & 32) > 0, aim: buf[o + BS_AIM]! * ANGLE_TO_RAD });
+      this.standing.push({ id, type, cx, cz, base, body, trim, joins, risen: rising ? p : -1, out: (work & 32) > 0, health: buf[o + BS_HP]! / t.hp, working: (work & 4) > 0, aim: buf[o + BS_AIM]! * ANGLE_TO_RAD });
 
       // A live fence: two wires to the next pylon east, and south.
       const link = buf[o + BS_LINK]!;
@@ -977,8 +977,10 @@ export class BattleScene {
           const [arr, k] = poles.next(WHITE, WHITE, 0, RUNNING);
           this.tmp.makeScale(1, Math.min(STOREY, tall - y), 1).setPosition(b.cx, b.base + y, b.cz).toArray(arr, k * 16);
         }
+        if (b.working && this.due(now, 520, b.id)) this.blasts.crackle(b.cx + ((b.id * 7 + Math.floor(now / 520)) % 5) * 0.2 * t.w - t.w * 0.4, b.base + b.risen * model.tall, b.cz + t.h * 0.3, now);
         continue;
       }
+      if (b.risen < 0) this.smoulder(b, t, now);
       if (!model.top) continue;
       const old = this.gunAngles.get(b.id) ?? b.aim;
       const angle = old + Math.atan2(Math.sin(b.aim - old), Math.cos(b.aim - old)) * GUN_GLIDE;
@@ -988,6 +990,26 @@ export class BattleScene {
       writeYaw(...model.top.next(b.body, b.trim, 0, running, kick), Math.cos(angle), Math.sin(angle), b.cx, b.base, b.cz);
     }
     for (const m of all) m?.end();
+  }
+
+  /** Smoke from the chimneys of a building at work, and from its walls when it is damaged; fire when it is badly so. */
+  private smoulder(b: Standing, t: BuildingType, now: number): void {
+    if (!b.out && !this.simpleModels) {
+      BUILDING_MODELS[t.id]!.smoke?.forEach(([x, y, z, size, dark], k) => {
+        if (this.due(now, CHIMNEY_MS, b.id * 5 + k)) this.blasts.smoke(b.cx + x, b.base + y, b.cz + z, size, dark, now);
+      });
+    }
+    if (b.health >= SMOKES_BELOW || t.role === 'wall' || t.role === 'fence') return;
+    const tall = Math.min(1.6, buildingHeight(t) * 0.6);
+    const fires = b.health < BURNS_BELOW ? Math.min(3, t.w) : 1;
+    for (let k = 0; k < fires; k++) {
+      // Always the same spots of the same building.
+      const own = b.id * 3 + k;
+      const x = b.cx + (((own * 0.618) % 1) - 0.5) * t.w * 0.7;
+      const z = b.cz + (((own * 0.414) % 1) - 0.3) * t.h * 0.7;
+      if (this.due(now, SMOKE_MS, own)) this.blasts.smoke(x, b.base + tall + 0.3, z, 0.9, b.health < BURNS_BELOW ? 1 : 0.5, now);
+      if (b.health < BURNS_BELOW && this.due(now, FIRE_MS, own)) this.blasts.burn(x, b.base + tall, z, 0.8, now);
+    }
   }
 
   /** The models of a building type, built the first time they are asked for. */
@@ -1195,9 +1217,13 @@ export class BattleScene {
 
   /** Starts effects for rules events (shots, destroyed tanks) that just arrived. */
   addEvents(events: Int32Array, now: number): void {
+    let shots = 0;
+    for (let e = 0; e < events.length; e += EVENT_STRIDE) if (events[e] === EV_FIRED) shots++;
+    const every = Math.ceil(shots / BUSY);
     for (let e = 0; e < events.length; e += EVENT_STRIDE) {
       const type = events[e]!;
       if (type === EV_FIRED) {
+        shots++;
         const unit = events[e + 1]!;
         const sx = events[e + 2]! / SUB;
         const sy = events[e + 3]! / SUB;
@@ -1218,19 +1244,54 @@ export class BattleScene {
           const far = fired.range / SUB / (Math.hypot(ex - sx, ey - sy) || 1);
           const [bx, bz] = [sx + (ex - sx) * Math.max(1, far), sy + (ey - sy) * Math.max(1, far)];
           this.boltList.push({ ax: sx, ay: from + 1.3, az: sy, bx, by: this.heightAt(bx, bz) + 0.7, bz, start: now, life: BEAM_MS, beam: true });
+          this.blasts.muzzle(sx, from + 1.3, sy, ex - sx, ey - sy, 1.6, now, true);
+          this.blasts.sparks(ex, to + 0.6, ey, 8, 5, now);
         } else if (fired && fired.chain > 0) {
-          const up = unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y;
+          const up = unit < 0 ? 2 : type?.look === 'infantry' ? 0.5 : TURRET_Y;
           this.boltList.push({ ax: sx, ay: from + up, az: sy, bx: ex, by: to + 0.45, bz: ey, start: now });
+          if (shots % every === 0) this.blasts.crackle(ex, to + 0.5, ey, now);
         } else if (fired && fired.cone > 0) {
-          this.spray(sx, from + (unit < 0 ? 1.4 : 0.55), sy, ex, to + 0.4, ey, fired.cone * ANGLE_TO_RAD, now, fired.slow > 0 ? CONCRETE : undefined);
+          this.spray(sx, from + (unit < 0 ? 1.05 : 0.55), sy, ex, to + 0.4, ey, fired.cone * ANGLE_TO_RAD, now, fired.slow > 0 ? CONCRETE : GAS_LIGHT);
         } else if (fired && fired.melee > 0) {
           // A blow, not a shot: only the hit shows.
-          this.blastList.push({ x: ex, y: ey, z: to + 0.5, start: now, size: 0.3 });
-        } else if (charge) this.shellList.push({ sx: ex, sy: ey, ex, ey, from: to, to, start: now, dur: events[e + 6]! * TICK_MS });
-        else this.shellList.push({ sx, sy, ex, ey, from, to, start: now, dur: events[e + 6]! * TICK_MS });
-        // Acid bursts into green drops where it lands.
-        if (fired && fired.corrode > 0) this.splash(ex, to, ey, now + events[e + 6]! * TICK_MS);
-        if (!fired || (fired.cone === 0 && !fired.melee)) this.flashList.push({ x: sx, y: sy, z: from + (unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03), start: now });
+          this.blasts.ping(ex, to + 0.5, ey, now);
+          this.blasts.earth(ex, ey, 0.4, now);
+        } else {
+          const soldier = type?.look === 'infantry';
+          const lands = now + events[e + 6]! * TICK_MS;
+          const far = Math.hypot(ex - sx, ey - sy);
+          const damage = fired?.damage ?? 20;
+          const power = Math.sqrt(damage / BIG_SHOT);
+          const kind = fired?.type ?? -1;
+          const thin = kind === DMG_BALLISTIC || kind === DMG_FLAK;
+          const up = unit < 0 ? 1.15 : soldier ? 0.5 : TURRET_Y;
+          const drawn = shots % every === 0 || damage >= SMOKY_SHOT;
+          this.shellList.push({
+            // A planted charge sits where it was put until it blows.
+            ...(charge ? { sx: ex, sy: ey, from: to - TURRET_Y } : { sx, sy, from: from + up - TURRET_Y }),
+            ex,
+            ey,
+            to,
+            start: now,
+            dur: events[e + 6]! * TICK_MS,
+            colour: thin ? SHELL_COLOURS.tracer : kind === DMG_ELECTRIC ? SHELL_COLOURS.electric : kind === DMG_CHEMICAL ? SHELL_COLOURS.acid : SHELL_COLOURS.shell,
+            long: thin ? 0.7 : kind === DMG_ELECTRIC ? 1 : 0.3 + power * 0.2,
+            thick: thin ? 0.05 : 0.08 + power * 0.1,
+            lob: fired && fired.over > 0 && fired.splash > 0 ? far * 0.24 : kind === DMG_CHEMICAL && soldier ? far * 0.2 : 0.15,
+            smoky: kind === DMG_EXPLOSIVE && damage >= SMOKY_SHOT && !charge,
+          });
+          if (!charge && drawn) {
+            // From the end of the barrel, not the middle of the tank.
+            const out = Math.min(far * 0.4, unit < 0 ? 1.2 : soldier ? 0.5 : 0.9) / (far || 1);
+            const loud = kind === DMG_CHEMICAL ? 0.3 : thin ? 0.35 : power * (soldier ? 0.7 : 1);
+            this.blasts.muzzle(sx + (ex - sx) * out, from + up, sy + (ey - sy) * out, ex - sx, ey - sy, loud, now, kind === DMG_ELECTRIC);
+          }
+          if (kind === DMG_FLAK) this.blasts.flak(ex, to + 0.4, ey, lands);
+          else if (kind === DMG_CHEMICAL) this.blasts.acid(ex, to, ey, 0.6 + power * 0.4, lands);
+          else if (charge) this.blasts.explode(ex, to + 0.3, ey, 1.5, lands);
+          else if (kind === DMG_EXPLOSIVE && damage > 30) this.blasts.explode(ex, to + 0.35, ey, 0.25 + power * 0.45 + fired!.splash / SUB / 4, lands);
+          else if (drawn) this.blasts.ping(ex, to + 0.45, ey, lands, kind === DMG_ELECTRIC ? SHELL_COLOURS.electric : undefined);
+        }
       } else if (type === EV_ARC) {
         const [ax, az, bx, bz] = [1, 2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         this.boltList.push({ ax, ay: this.heightAt(ax, az) + this.airAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + this.airAt(bx, bz) + 0.45, bz, start: now });
@@ -1238,15 +1299,15 @@ export class BattleScene {
         const strike = events[e + 5] === STRIKE_HIT ? BUILDINGS[events[e + 1]!]?.strike : null;
         if (strike) this.strikeHits(strike.kind, events[e + 2]! / SUB, events[e + 3]! / SUB, strike.tiles, now);
       } else if (type === EV_BURROW) {
-        this.earth(events[e + 2]! / SUB, events[e + 3]! / SUB, events[e + 4] === 1 ? 0.7 : 1.3, now);
+        this.blasts.earth(events[e + 2]! / SUB, events[e + 3]! / SUB, events[e + 4] === 1 ? 0.8 : 1.6, now);
       } else if (type === EV_LEAP) {
         const dur = events[e + 6]! * TICK_MS;
         this.leaps.set(events[e + 1]!, { start: now, dur });
-        this.earth(events[e + 4]! / SUB, events[e + 5]! / SUB, 1, now + dur);
+        this.blasts.earth(events[e + 4]! / SUB, events[e + 5]! / SUB, 1.2, now + dur);
       } else if (type === EV_PATCH) {
         const [x, z, bx, bz] = [2, 3, 4, 5].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         for (let k = 0; k < 3; k++) {
-          this.puffList.push({ ax: x, ay: this.heightAt(x, z) + 0.9, az: z, bx, by: this.heightAt(bx, bz) + 0.8, bz, start: now + k * 160, life: SPRAY_MS * 1.5, size: 0.6, colour: CONCRETE });
+          this.blasts.spurt([x, this.heightAt(x, z) + 0.9, z], [bx, this.heightAt(bx, bz) + 0.8, bz], 0.7, now + k * 160, SPRAY_MS * 1.5, CONCRETE);
         }
       } else if (type === EV_PULSE) {
         const [x, z, r] = [2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number];
@@ -1260,37 +1321,36 @@ export class BattleScene {
         const small = lost?.look === 'infantry';
         const x = events[e + 2]! / SUB;
         const y = events[e + 3]! / SUB;
-        this.blastList.push({ x, y, z: this.heightAt(x, y) + (lost && AIR_LOOKS.has(lost.look) ? AIR_HEIGHT : small ? 0.3 : 0.6), start: now, size: small ? 0.45 : 1 });
+        const flew = lost !== undefined && AIR_LOOKS.has(lost.look);
+        const y0 = this.heightAt(x, y);
+        if (small) this.blasts.fallen(x, y, now);
+        else {
+          const size = lost ? 0.7 + Math.min(1.3, lost.hp / 900) : 1;
+          this.blasts.explode(x, y0 + (flew ? AIR_HEIGHT : 0.5), y, size, now);
+          // It comes down burning.
+          for (let k = 0; flew && k < 8; k++) this.blasts.burn(x, y0 + AIR_HEIGHT * (1 - (k / 8) ** 2), y, 0.6, now + k * 60);
+          if (flew) this.blasts.explode(x, y0 + 0.3, y, 0.7, now + 480);
+        }
       } else if (type === EV_BUILDING_LOST) {
         const o = events[e + 1]! * BUILDING_STRIDE;
         const t = BUILDINGS[events[e + 2]!];
         if (t && o + BUILDING_STRIDE <= this.lastBuildings.length) {
           const x = this.lastBuildings[o + BS_TX]! + t.w / 2;
           const y = this.lastBuildings[o + BS_TY]! + t.h / 2;
-          this.blastList.push({ x, y, z: this.heightAt(x, y) + 1, start: now, size: Math.min(3, Math.max(t.w, t.h) * 0.8) });
+          this.blasts.collapse(x, y, t.w, t.h, now);
         }
       }
     }
   }
 
-  /** Earth thrown up round (x, z), `size` tiles wide or so. */
-  private earth(x: number, z: number, size: number, start: number): void {
-    const y = this.heightAt(x, z);
-    for (let k = 0; k < 9; k++) {
-      const a = k * 2.4;
-      const r = size * (k % 3 === 0 ? 0.5 : 1.3);
-      this.puffList.push({ ax: x, ay: y + 0.1, az: z, bx: x + Math.cos(a) * r, by: y + size * (k % 3 === 0 ? 1.3 : 0.6), bz: z + Math.sin(a) * r, start, life: EARTH_MS, size: size * 1.2, colour: EARTH });
-    }
-  }
-
   /** Puffs fanned over a spray's cone (`half` to each side, in radians). */
-  private spray(ax: number, ay: number, az: number, x: number, y: number, z: number, half: number, now: number, colour?: THREE.Color): void {
+  private spray(ax: number, ay: number, az: number, x: number, y: number, z: number, half: number, now: number, colour: THREE.Color): void {
     const far = Math.hypot(x - ax, z - az);
     const way = Math.atan2(z - az, x - ax);
     for (let k = 0; k < SPRAY_PUFFS; k++) {
       const a = way + ((2 * k) / (SPRAY_PUFFS - 1) - 1) * half * 0.8;
       const d = far * (k % 2 ? 0.75 : 1);
-      this.puffList.push({ ax, ay, az, bx: ax + Math.cos(a) * d, by: y, bz: az + Math.sin(a) * d, start: now + k * 25, life: SPRAY_MS, size: 0.45 + far * 0.2, ...(colour && { colour }) });
+      this.blasts.spurt([ax, ay, az], [ax + Math.cos(a) * d, y, az + Math.sin(a) * d], 0.55 + far * 0.24, now + k * 25, SPRAY_MS, colour);
     }
   }
 
@@ -1308,14 +1368,6 @@ export class BattleScene {
       writeYaw(...this.wrecks.next(WHITE, WHITE), Math.cos(a), Math.sin(a), x, this.heightAt(x, z) - (1 - sink) * 0.8, z, 0.05, -0.04);
     }
     this.wrecks.end();
-  }
-
-  /** Drops of acid thrown up round a spot. */
-  private splash(x: number, y: number, z: number, start: number): void {
-    for (let k = 0; k < 4; k++) {
-      const a = k * 1.571 + x;
-      this.puffList.push({ ax: x, ay: y + 0.2, az: z, bx: x + Math.cos(a) * 0.55, by: y + 0.7, bz: z + Math.sin(a) * 0.55, start, life: SPLASH_MS, size: 0.8 });
-    }
   }
 
   /** The gas in sight (GAS_STRIDE values a tile), or null for none. */
@@ -1354,12 +1406,12 @@ export class BattleScene {
       for (let k = 0; k < 16; k++) {
         const [px, pz] = [x + ((k % 4) - 1.5) * (n / 4), z + (Math.floor(k / 4) - 1.5) * (n / 4)];
         const start = now + ((k * 7) % 16) * 45;
-        this.earth(px, pz, 1.5, start);
-        this.blastList.push({ x: px, y: pz, z: this.heightAt(px, pz) + 0.4, start, size: 0.9 });
+        this.blasts.earth(px, pz, 1.4, start);
+        if (k % 3 === 0) this.blasts.explode(px, this.heightAt(px, pz) + 0.3, pz, 1, start);
       }
     } else if (kind === 'slug') {
-      this.blastList.push({ x, y: z, z: y + 0.6, start: now, size: 3.2 });
-      for (let k = 0; k < 8; k++) this.earth(x + Math.cos(k * 0.785) * n * 0.55, z + Math.sin(k * 0.785) * n * 0.55, 1.6, now + 60);
+      this.blasts.explode(x, y + 0.6, z, 3, now);
+      for (let k = 0; k < 8; k++) this.blasts.earth(x + Math.cos(k * 0.785) * n * 0.45, z + Math.sin(k * 0.785) * n * 0.45, 1.7, now + 60);
     } else if (kind === 'blackout') {
       this.boltList.push({ ax: x, ay: y + 22, az: z, bx: x, by: y + 0.4, bz: z, start: now, life: PULSE_MS * 1.5 });
       for (let ring = 0; ring < 3; ring++) {
@@ -1373,7 +1425,7 @@ export class BattleScene {
       for (let k = 0; k < 24; k++) {
         const a = k * 2.4;
         const r = (n / 2) * Math.sqrt((k + 1) / 24);
-        this.puffList.push({ ax: x, ay: y + 3, az: z, bx: x + Math.cos(a) * r, by: y + 0.8, bz: z + Math.sin(a) * r, start: now + k * 15, life: EARTH_MS * 1.4, size: 2.4 });
+        this.blasts.spurt([x, y + 3, z], [x + Math.cos(a) * r, y + 0.8, z + Math.sin(a) * r], 3, now + k * 15, 1250, GAS_LIGHT);
       }
     }
   }
@@ -1421,7 +1473,7 @@ export class BattleScene {
     this.flying.length = 0;
     this.drawAir.fill(0, 0, count);
     this.drawTall.fill(0, 0, count);
-    const shake = now - this.lastEarth >= EARTH_MS / 2;
+    const shake = now - this.lastEarth >= EARTH_MS;
     if (shake) this.lastEarth = now;
     let nd = 0;
     const body = this.col;
@@ -1433,7 +1485,7 @@ export class BattleScene {
       if (!(flags & FLAG_ALIVE) || state & STATE_INSIDE) {
         this.drawFlags[i] = 0;
         // The player's own Tunnel Boring Machine: the ground stirs where it is going to come up.
-        if (flags & FLAG_ALIVE && state & STATE_BURIED && shake) this.earth(next[o + U_X]! / SUB, next[o + U_Y]! / SUB, 0.35, now);
+        if (flags & FLAG_ALIVE && state & STATE_BURIED && shake) this.blasts.earth(next[o + U_X]! / SUB, next[o + U_Y]! / SUB, 0.3, now);
         continue;
       }
       const type = UNITS[flags >> FLAG_TYPE_SHIFT];
@@ -1473,6 +1525,7 @@ export class BattleScene {
           this.sparks[i] = beat;
           const a = beat * 2.4;
           this.boltList.push({ ax: x, ay: g + 1.1, az: y, bx: x + Math.cos(a) * 0.7, by: g + 0.4, bz: y + Math.sin(a) * 0.7, start: now });
+          this.blasts.sparks(x, g + 1, y, 2, 1.6, now, SHELL_COLOURS.electric, SHELL_COLOURS.electric);
         }
       }
       const flies = type !== undefined && AIR_LOOKS.has(type.look);
@@ -1515,6 +1568,7 @@ export class BattleScene {
         }
         continue;
       }
+      this.wear(i, type, model.gear, next[o + U_HP]!, state, x, g, y, hcos, hsin, now);
       const age = now - this.lastFire[i]!;
       const kick = age < RECOIL_MS ? RECOIL_DIST * (1 - age / RECOIL_MS) : 0;
       writeYaw(...model.base.next(body, trim, far, moves, kick), hcos, hsin, x, g, y, slopeX, slopeZ);
@@ -1541,9 +1595,33 @@ export class BattleScene {
     this.updateEffects(now);
   }
 
+  /** Whether something that happens every `each` ms, for thing number `own`, happens in this picture. */
+  private due(now: number, each: number, own: number): boolean {
+    const off = own * 0.618;
+    return Math.floor(now / each + off) !== Math.floor(this.lastNow / each + off);
+  }
+
+  /** What a vehicle leaves behind it: dust, marks on the ground, and smoke when it is damaged. It looks along (dx, dz). */
+  private wear(i: number, type: (typeof UNITS)[number] | undefined, gear: Gear | null, hp: number, state: number, x: number, y: number, z: number, dx: number, dz: number, now: number): void {
+    const most = !type || type.index === 0 ? CONFIG.tank.hp : fullHp(type.index, state & STATE_RANK, (state & STATE_PLATED) !== 0);
+    const f = hp / most;
+    if (f < SMOKES_BELOW && this.due(now, SMOKE_MS, i)) this.blasts.smoke(x - dx * 0.4, y + 0.8, z - dz * 0.4, 0.55, f < BURNS_BELOW ? 1 : 0.5, now);
+    if (f < BURNS_BELOW * 0.7 && this.due(now, FIRE_MS * 1.4, i)) this.blasts.burn(x - dx * 0.4, y + 0.7, z - dz * 0.4, 0.45, now);
+    if (this.moving[i]! < 0.4) return;
+    // No dust, and no marks, on streets and bridges.
+    const g = this.heights?.ground;
+    const kind = g ? g.kind[Math.floor(z) * g.width + Math.floor(x)] : 0;
+    if (kind === CITY || kind === BRIDGE) return;
+    if (this.due(now, DUST_MS, i)) this.blasts.dust(x - dx * 0.9, z - dz * 0.9, 0.9, now);
+    if (!gear || this.simpleModels || Math.abs(this.driven[i]! - this.marked[i]!) < MARK_EVERY) return;
+    this.marked[i] = this.driven[i]!;
+    this.effects.mark(gear.tracked ? MARK_TREADS : MARK_TYRES, x - dx * 0.4, z - dz * 0.4, dx, dz, MARK_EVERY * 1.1, gear.wide, now, MARK_MS);
+  }
+
   /** Draws units in their simple version and the ground without close-ups, for slower devices. */
   setSimple(on: boolean): void {
     this.simpleModels = on;
+    this.blasts.few = on;
     if (this.land) setPlain(this.land.ground, on);
   }
 
@@ -1568,11 +1646,12 @@ export class BattleScene {
   }
 
   /** The models of a unit type, built when the first of its kind comes into view. */
-  private modelOf(type: number): { base: ModelMesh; top: ModelMesh | null } {
+  private modelOf(type: number): UnitMeshes {
     let m = this.models.get(type);
     if (!m) {
       const make = UNIT_MODELS[UNITS[type]?.id ?? 'testTank'] ?? UNIT_MODELS.testTank!;
-      m = { base: this.model(make.base), top: make.top ? this.model(make.top) : null };
+      const base = this.model(make.base);
+      m = { base, top: make.top ? this.model(make.top) : null, gear: gearOf(base.mesh.geometry) };
       m.base.begin(this.drawSimple);
       m.top?.begin(this.drawSimple);
       this.models.set(type, m);
@@ -1733,11 +1812,9 @@ export class BattleScene {
   reset(): void {
     this.shellList = [];
     this.boltList = [];
-    this.puffList = [];
+    this.effects.clear();
     this.leaps.clear();
     this.gasTiles.clear();
-    this.flashList = [];
-    this.blastList = [];
     this.lastFire.fill(-1e9);
     this.markerList = [];
     this.queueSpots = [];
@@ -1751,20 +1828,25 @@ export class BattleScene {
 
   private updateEffects(now: number): void {
     const ms = this.shells.instanceMatrix.array as Float32Array;
+    const mc0 = this.shells.instanceColor!.array as Float32Array;
     this.shellList = this.shellList.filter((s) => now - s.start < s.dur);
     let k = 0;
     for (const s of this.shellList) {
       if (k >= this.shells.instanceMatrix.count) break;
+      const at = (p: number): [number, number, number] => [lerp(s.sx, s.ex, p), lerp(s.from + TURRET_Y + 0.03, s.to + 0.45, p) + Math.sin(p * Math.PI) * s.lob, lerp(s.sy, s.ey, p)];
       const p = Math.max(0, (now - s.start) / s.dur);
-      const dx = s.ex - s.sx;
-      const dy = s.ey - s.sy;
-      const len = Math.hypot(dx, dy) || 1;
-      const z = lerp(s.from + TURRET_Y + 0.03, s.to + 0.45, p) + Math.sin(p * Math.PI) * 0.4;
-      writeYaw(ms, k, dx / len, dy / len, lerp(s.sx, s.ex, p), z, lerp(s.sy, s.ey, p));
-      k++;
+      const here = at(p);
+      const next = at(p + 0.02);
+      // It points along its way, up and then down when it is lobbed.
+      this.aim.set(next[0] - here[0], next[1] - here[1], next[2] - here[2]).normalize();
+      this.quat.setFromUnitVectors(ALONG, this.aim);
+      this.tmp.compose(this.pos.set(...here), this.quat, this.scl.set(s.long, s.thick, s.thick)).toArray(ms, k * 16);
+      writeColour(mc0, k++, s.colour);
+      if (s.smoky && this.due(now, TRAIL_MS, k)) this.blasts.smoke(here[0], here[1], here[2], 0.28, 0.2, now);
     }
     this.shells.count = k;
     this.shells.instanceMatrix.needsUpdate = true;
+    this.shells.instanceColor!.needsUpdate = true;
 
     // Lightning: jagged pieces from end to end, taking a new shape every few moments.
     this.boltList = this.boltList.filter((s) => now - s.start < (s.life ?? BOLT_MS)).slice(-MAX_BOLTS);
@@ -1795,10 +1877,8 @@ export class BattleScene {
 
     this.drawGas(now);
 
-    this.flashList = this.flashList.filter((f) => now - f.start < FLASH_MS);
-    this.drawBursts(this.flashes, this.flashList, now, FLASH_MS, (p) => 1.2 - p * 0.8);
-    this.blastList = this.blastList.filter((f) => now - f.start < BLAST_MS);
-    this.drawBursts(this.blasts, this.blastList, now, BLAST_MS, (p) => (p < 0.3 ? 0.4 + p * 5 : 1.9 * (1 - (p - 0.3) / 0.7)));
+    this.effects.draw(now);
+    this.lastNow = now;
 
     this.markerList = this.markerList.filter((m) => now - m.start < MARKER_MS);
     const mm = this.markers.instanceMatrix.array as Float32Array;
@@ -1828,7 +1908,7 @@ export class BattleScene {
     this.markers.instanceColor!.needsUpdate = true;
   }
 
-  /** Gas on the ground as soft puffs that drift a little, and the puffs in the air. */
+  /** Gas on the ground as soft puffs that drift a little. */
   private drawGas(now: number): void {
     makeRoom(this.gas, this.gasTiles.size);
     const gm = this.gas.instanceMatrix.array as Float32Array;
@@ -1851,41 +1931,10 @@ export class BattleScene {
       writeColour(gc, k++, this.col.copy(GAS_DARK).lerp(GAS_LIGHT, (own % 11) / 10));
     }
     this.strikes.draw(now);
-    this.puffList = this.puffList.filter((p) => now - p.start < p.life).slice(-MAX_PUFFS);
-    const pm = this.puffs.instanceMatrix.array as Float32Array;
-    const pc = this.puffs.instanceColor!.array as Float32Array;
-    let n = 0;
-    for (const p of this.puffList) {
-      const t = (now - p.start) / p.life;
-      if (t < 0) continue;
-      const out = 1 - (1 - t) * (1 - t);
-      const s = p.size * (0.3 + 0.7 * out) * (t > 0.7 ? (1 - t) / 0.3 : 1);
-      this.pos.set(lerp(p.ax, p.bx, out), lerp(p.ay, p.by, out), lerp(p.az, p.bz, out));
-      this.tmp.compose(this.pos, this.billboard, this.scl.set(s, s, s)).toArray(pm, n * 16);
-      writeColour(pc, n++, p.colour ?? GAS_LIGHT);
-    }
-    for (const [m, count] of [
-      [this.gas, k],
-      [this.puffs, n],
-    ] as const) {
-      m.count = count;
-      m.visible = count > 0;
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.needsUpdate = true;
-    }
-  }
-
-  private drawBursts(mesh: THREE.InstancedMesh, list: Burst[], now: number, life: number, size: (p: number) => number): void {
-    let k = 0;
-    for (const f of list) {
-      if (k >= mesh.instanceMatrix.count) break;
-      const s = Math.max(0.01, size((now - f.start) / life) * (f.size ?? 1));
-      this.tmp.makeScale(s, s, s).setPosition(f.x, f.z, f.y);
-      this.tmp.toArray(mesh.instanceMatrix.array as Float32Array, k * 16);
-      k++;
-    }
-    mesh.count = k;
-    mesh.instanceMatrix.needsUpdate = true;
+    this.gas.count = k;
+    this.gas.visible = k > 0;
+    this.gas.instanceMatrix.needsUpdate = true;
+    this.gas.instanceColor!.needsUpdate = true;
   }
 
   private instanced(
@@ -1954,6 +2003,7 @@ export class BattleScene {
 
 const SCAFFOLD = new THREE.Color(0xd8d2c0);
 const UP = new THREE.Vector3(0, 1, 0);
+const ALONG = new THREE.Vector3(1, 0, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);
 /** Where the sun stands, from what it shines on. */
 const SUN_FROM = new THREE.Vector3(60, 105, -45);

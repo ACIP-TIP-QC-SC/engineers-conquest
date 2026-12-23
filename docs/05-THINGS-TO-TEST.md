@@ -3,9 +3,18 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.26.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.27.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.27.0: fire, smoke and weapon effects (about 10 minutes)
+
+- [ ] **27-1 A fight up close:** Battle lab, 10 against 10, view close. *You can see who shoots at whom, and hits and explosions look right.*
+- [ ] **27-2 Reading a big battle:** 50 against 50. *Is there too much smoke to see your units, too little, or is it right?*
+- [ ] **27-3 Damage:** *Damaged vehicles and buildings smoke, badly damaged ones burn, and it stops once they are repaired.*
+- [ ] **27-4 A building falls:** destroy a large one. *It goes in several blasts, then dust, then a dark mark on the ground.*
+- [ ] **27-5 Tracks and dust:** drive tanks over sand and snow. *They leave tracks that fade after about 14 seconds.*
+- [ ] **27-6 Speed:** repeat the 1,000-unit speed test (14-1), view close to the fight. *Target: 60 fps. Note the number with Detail: Full, and with Simple if Full is lower.*
 
 ### v0.26.0: detailed buildings (about 10 minutes)
 

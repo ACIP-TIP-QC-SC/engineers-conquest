@@ -10,6 +10,8 @@ import { BLACK, BRASS, CONCRETE, COPPER, DARK, GLASS, HAZARD, Kit, LIGHT, RUST, 
 export interface BuildingModel {
   base: (k: Kit) => void;
   top?: (k: Kit) => void;
+  /** Where smoke or steam rises while it works: x, y, z, how wide, and how dark (0..1). */
+  smoke?: readonly (readonly [number, number, number, number, number])[];
   /** Walls: what joins the post to the next one, from the middle to the edge along +x. */
   arm?: (k: Kit) => void;
 }
@@ -250,6 +252,7 @@ const CIVIL: Record<string, BuildingModel> = {
     },
   },
   generatorYard: {
+    smoke: [[-0.55, 1.55, 0.42, 0.3, 0.4], [-0.55, 1.55, -0.42, 0.3, 0.4]],
     base: (k) => {
       slab(k, 2, 2);
       k.both((s) => {
@@ -328,6 +331,7 @@ const CIVIL: Record<string, BuildingModel> = {
     },
   },
   heavyEquipmentDepot: {
+    smoke: [[0.72, 1.95, -1.15, 0.4, 0.4]],
     base: (k) => {
       slab(k, 4, 3);
       shed(k, 2.3, 1.25, 2.2, -0.65, -0.2, 0.5, { skin: 'ribs' });
@@ -544,6 +548,7 @@ const CIVIL: Record<string, BuildingModel> = {
 
 const MECHANICAL: Record<string, BuildingModel> = {
   assemblyHall: {
+    smoke: [[-1.55, 2.75, -1.45, 0.5, 0.4], [1.55, 2.75, -1.45, 0.5, 0.4]],
     base: (k) => {
       slab(k, 4, 4, { paint: 0x8b8f93, skin: 'concrete' });
       hall(k, 3.0, 1.35, 2.3, 0, -0.45, { paint: 0x8c6a56, skin: 'brick' }, dark);
@@ -567,6 +572,7 @@ const MECHANICAL: Record<string, BuildingModel> = {
     },
   },
   combustionPlant: {
+    smoke: [[-0.45, 2.05, -0.5, 0.5, 0.7], [0.35, 2.05, -0.5, 0.5, 0.7]],
     base: (k) => {
       slab(k, 2, 2, { paint: 0x8b8f93, skin: 'concrete' });
       k.pipe(0.44, 0.44, 1.25, -0.15, 0.6, 0.3, { skin: 'panel' }, 14);
@@ -580,6 +586,7 @@ const MECHANICAL: Record<string, BuildingModel> = {
     },
   },
   salvageMill: {
+    smoke: [[1.15, 2.35, -1.2, 0.45, 0.4]],
     base: (k) => {
       slab(k, 3, 3, { paint: 0x8b8f93, skin: 'concrete' });
       hall(k, 1.7, 1.25, 1.5, 0.5, -0.65, { paint: 0x8c6a56, skin: 'brick' }, dark);
@@ -600,6 +607,7 @@ const MECHANICAL: Record<string, BuildingModel> = {
     },
   },
   fittersBarracks: {
+    smoke: [[0.8, 1.75, -0.6, 0.3, 0.2]],
     base: (k) => {
       slab(k, 3, 2, { paint: 0x8b8f93, skin: 'concrete' });
       shed(k, 2.3, 0.85, 1.05, -0.15, -0.3, 0.42, { paint: 0x8c6a56, skin: 'brick' });
@@ -615,6 +623,7 @@ const MECHANICAL: Record<string, BuildingModel> = {
     },
   },
   fabricationBay: {
+    smoke: [[1.6, 2.05, -1.15, 0.4, 0.4]],
     base: (k) => {
       slab(k, 4, 3, { paint: 0x8b8f93, skin: 'concrete' });
       hall(k, 3.5, 1.2, 1.9, 0, -0.35, { skin: 'ribs' }, dark);
@@ -695,6 +704,7 @@ const MECHANICAL: Record<string, BuildingModel> = {
     },
   },
   machineShop: {
+    smoke: [[1.1, 2.05, -1.1, 0.4, 0.4]],
     base: (k) => {
       slab(k, 3, 3, { paint: 0x8b8f93, skin: 'concrete' });
       hall(k, 2.5, 1.0, 1.5, 0, -0.6, { paint: 0x8c6a56, skin: 'brick' }, dark);
@@ -834,6 +844,7 @@ const ELECTRICAL: Record<string, BuildingModel> = {
     },
   },
   smelter: {
+    smoke: [[-0.45, 2.1, -0.4, 0.8, 0.5], [-1.15, 2.25, -1.15, 0.4, 0.4]],
     base: (k) => {
       slab(k, 3, 3, { paint: 0x8f949c, skin: 'concrete' });
       // An arc furnace: three electrodes into a glowing pot.
@@ -1090,6 +1101,7 @@ const CHEMICAL: Record<string, BuildingModel> = {
     },
   },
   leachRefinery: {
+    smoke: [[1.2, 1.95, -1.2, 0.35, 0.2]],
     base: (k) => {
       slab(k, 3, 3, { paint: 0x90958a, skin: 'concrete' });
       // Pools of leach, one above the other.
@@ -1144,6 +1156,7 @@ const CHEMICAL: Record<string, BuildingModel> = {
     },
   },
   scrubberTower: {
+    smoke: [[0, 2.6, 0, 0.8, 0.05]],
     base: (k) => {
       slab(k, 2, 2, { paint: 0x90958a, skin: 'concrete' });
       k.tube(0.5, 0.42, 2.1, 0, 1.15, 0, { paint: PLASTER, skin: 'panel' }, 14);
@@ -1229,6 +1242,7 @@ const CHEMICAL: Record<string, BuildingModel> = {
     },
   },
   catalystVats: {
+    smoke: [[-0.7, 1.1, -0.6, 0.7, 0.05], [0.7, 1.1, -0.6, 0.7, 0.05], [0, 1.1, 0.65, 0.8, 0.05]],
     base: (k) => {
       slab(k, 3, 3, { paint: 0x90958a, skin: 'concrete' });
       // Three open vats that bubble, stirred.
