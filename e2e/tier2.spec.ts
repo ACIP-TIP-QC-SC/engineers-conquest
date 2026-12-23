@@ -9,6 +9,15 @@ test.use({ storageState: lightDrawing });
 type Building = [number, string, number, number, number, number];
 
 const ec = <T>(page: Page, fn: string): Promise<T> => page.evaluate(`((e) => ${fn})(window.__ec)`) as Promise<T>;
+/** Continues the saved match, and waits until the units on screen are the save's and no longer those of the match the app opens with. */
+async function continueSave(page: Page, units: number): Promise<number[]> {
+  await page.locator('#mm-continue').click();
+  await expect(page.locator('#main-menu')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-reload', 'pass');
+  // The opening match has a harvester; the saves here have none.
+  await expect.poll(() => ec(page, '[e.mine().length, e.unitRoles().harvester ?? 0]')).toEqual([units, 0]);
+  return ec<number[]>(page, 'e.mine()');
+}
 /** Switched off by a pulse (STATE_OFF). */
 const OFF = 128;
 
@@ -22,12 +31,10 @@ test('Electrical: the EMP Van needs its lab, Pulse stops the tanks near it, and 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
-  await page.locator('#mm-continue').click();
-  await expect(page.locator('#main-menu')).toBeHidden();
+  const [van] = (await continueSave(page, 1)) as [number];
 
   // Pulse.
   const buildings = await ec<Building[]>(page, 'e.buildingsOf(0)');
-  const van = (await ec<number[]>(page, 'e.mine()')).at(-1)!;
   await ec(page, 'e.look(33, 148, 24)');
   await expect.poll(() => ec<number[] | null>(page, `e.unitScreen(${van})`)).not.toBeNull();
   const [vx, vy] = await ec<[number, number]>(page, `e.unitScreen(${van})`);
@@ -69,8 +76,7 @@ test('Mechanical: a Recovery Rig turns wrecks into Scrap, and the Machine Shop r
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
-  await page.locator('#mm-continue').click();
-  await expect(page.locator('#main-menu')).toBeHidden();
+  await continueSave(page, 2);
 
   // The four wrecks hold a quarter of two Compactors and two Concrete Pumpers.
   await expect.poll(() => ec(page, 'e.wrecks()')).toBe(4);
@@ -101,10 +107,7 @@ test('Civil: a Sky Crane lifts a tank, sets it down, and drops a Pillbox', async
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
-  await page.locator('#mm-continue').click();
-  await expect(page.locator('#main-menu')).toBeHidden();
-
-  const [tank, crane] = (await ec<number[]>(page, 'e.mine()')).slice(-2) as [number, number];
+  const [tank, crane] = (await continueSave(page, 2)) as [number, number];
   await ec(page, 'e.look(35, 151, 24)');
   const tap = async (u: number): Promise<void> => {
     await expect.poll(() => ec<number[] | null>(page, `e.unitScreen(${u})`)).not.toBeNull();
