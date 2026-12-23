@@ -7,6 +7,10 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.29.0 | 2026-12-23 12:38 | Pictures of units and buildings on the cards, map pictures, icons on the buttons, steel panels. This completes Phase 6 (art and sound). Also put v0.26.0, v0.27.0 and v0.28.0 live |
+| 0.28.0 | 2026-12-23 12:38 (with 0.29.0) | Sound effects, music for each faction, 77 voice lines with placeholder voices, volume settings and captions |
+| 0.27.0 | 2026-12-23 12:38 (with 0.29.0) | Fire, smoke, explosions, dust, tracks and a look of its own for every kind of shot |
+| 0.26.0 | 2026-12-23 12:38 (with 0.29.0) | Detailed models for all buildings, with moving parts and scaffolding while they go up |
 | 0.25.0 | 2026-12-23 11:59 | Detailed landscapes on all maps: textured ground, moving water, roads, trees, rocks, city blocks and bridges |
 | 0.24.0 | 2026-12-23 11:35 | Detailed models for every unit, with faction materials, wear, moving parts and wrecks |
 | 0.23.0 | 2026-12-23 11:18 | A smarter computer opponent: uses its special units, attacks from the side, raids harvesters, puts soldiers into pillboxes and pulls out of danger. This completes Phase 5 (computer opponent) |
