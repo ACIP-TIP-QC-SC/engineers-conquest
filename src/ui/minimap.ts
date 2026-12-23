@@ -21,9 +21,8 @@ export interface MinimapState {
   /** Why the minimap is dark, or '' when it is on. */
   dark: string;
   buildings: readonly MinimapBuilding[];
-  /** Unit positions in tiles, x, y pairs, the player's first then the others'. */
-  mine: readonly number[];
-  theirs: readonly number[];
+  /** Units: each player's colour and their positions in tiles (x, y pairs), drawn from the last to the first. */
+  units: readonly { colour: string; spots: readonly number[] }[];
   /** Corners of the view on the ground in tiles (x, y pairs), or empty. */
   view: readonly number[];
 }
@@ -114,10 +113,11 @@ export class Minimap {
     }
     if (this.foggy) ctx.drawImage(this.fog, 0, 0);
     const dot = Math.max(1.2, 2.4 / k);
-    ctx.fillStyle = '#ff5a4a';
-    for (let i = 0; i + 1 < state.theirs.length; i += 2) ctx.fillRect(state.theirs[i]! - dot / 2, state.theirs[i + 1]! - dot / 2, dot, dot);
-    ctx.fillStyle = '#7dff8a';
-    for (let i = 0; i + 1 < state.mine.length; i += 2) ctx.fillRect(state.mine[i]! - dot / 2, state.mine[i + 1]! - dot / 2, dot, dot);
+    for (let p = state.units.length - 1; p >= 0; p--) {
+      const { colour, spots } = state.units[p]!;
+      ctx.fillStyle = colour;
+      for (let i = 0; i + 1 < spots.length; i += 2) ctx.fillRect(spots[i]! - dot / 2, spots[i + 1]! - dot / 2, dot, dot);
+    }
     if (state.view.length === 8) {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.5 / k;

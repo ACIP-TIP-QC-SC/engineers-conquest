@@ -757,14 +757,14 @@ describe('fog of war', () => {
 
   it('the computer goes for the HQ until it has seen other buildings', () => {
     const w = new World(1, ECONOMY.unitCap, 'match', matchConfig(), [0, 1]);
-    const b = w.base! as unknown as { opponentTarget(x: number, y: number): number };
+    const b = w.base! as unknown as { computerTarget(p: number, x: number, y: number): number };
     const hq = w.base!.buildings.findIndex((x) => x.owner === 0);
     const near = add(w, 'generatorYard', 0, 40, 90);
-    expect(b.opponentTarget(w.base!.aiGatherX, w.base!.aiGatherY)).toBe(hq);
+    expect(b.computerTarget(1, w.base!.aiGatherX[1]!, w.base!.aiGatherY[1]!)).toBe(hq);
     const spy = w.addUnit(1, unit('rivetman'), at(43), at(90));
     w.hp[spy] = 1_000_000;
     steps(w, 6);
-    expect(b.opponentTarget(w.base!.aiGatherX, w.base!.aiGatherY)).toBe(near);
+    expect(b.computerTarget(1, w.base!.aiGatherX[1]!, w.base!.aiGatherY[1]!)).toBe(near);
   });
 
   it('two armies in the fog find each other and fight to the end, whoever attacks', () => {

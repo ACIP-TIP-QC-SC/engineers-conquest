@@ -104,6 +104,10 @@
     "waveGrowth": 4,
     "gatherTiles": 9
   },
+  "fall": {
+    "buildingsPerTick": 1,
+    "unitsPerTick": 8
+  },
   "lab": {
     "maxPerSide": 250,
     "startGapTiles": 26,

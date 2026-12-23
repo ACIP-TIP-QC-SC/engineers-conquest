@@ -297,10 +297,10 @@ describe('the scripted opponent', () => {
     expect(kinds.has('strider')).toBe(true);
     expect(army.every((i) => w.order[i] !== ORDER_ATTACK_MOVE)).toBe(true);
     for (let t = 0; t < 20; t++) w.step();
-    expect(b.aiWaves).toBe(1);
+    expect(b.aiWaves[1]).toBe(1);
     const wave = side(w, 1).filter((i) => w.order[i] === ORDER_ATTACK_MOVE);
     expect(wave).toHaveLength(COMBAT.opponent.waveBase);
-    expect(b.aiNextWave).toBe(COMBAT.opponent.firstWaveTicks + 7 + COMBAT.opponent.waveTicks);
+    expect(b.aiNextWave[1]).toBe(COMBAT.opponent.firstWaveTicks + 7 + COMBAT.opponent.waveTicks);
   });
 });
 

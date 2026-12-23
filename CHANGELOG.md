@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0: four-player matches
+
+- **Canyon Crossing for four players**: pick it in the main menu, then **2 v 2** with a computer ally or
+  **Free for all**, and a faction for each of the three computers.
+- **Allies** share what they see, don't hurt each other, and don't trigger each other's gas or fences.
+  Move & guard on an ally's unit escorts it.
+- **Player colors** on roofs, turrets, helmets, health bar edges and the minimap: you are green, your
+  ally blue, the others red and yellow. Unit and building bodies keep their faction's color.
+- **A player whose HQ falls is out**, and what they had left goes too. In 2 v 2 the match goes on when
+  yours falls: you watch your ally, win if they win, and can leave at any time.
+- The end screen shows all four players. Matches of four are saved and continued like the others.
+- Each computer player attacks the nearest enemy base.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.14.0: the 1,000-unit speed test
 
 - **Canyon Crossing**, the first map for four players, is in the Battle lab: four bases on plateaus, a

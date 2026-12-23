@@ -88,9 +88,12 @@ export const STATE_CORRODED = 64;
 export const STATE_LOAD_SHIFT = 8;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
+/** Not one of the player's own units: an enemy's or an ally's. */
 export const FLAG_TEAM = 2;
+/** Whose unit it is (0 to 3) sits in two flag bits from here up. */
+export const FLAG_OWNER_SHIFT = 2;
 /** Unit type (index in the catalog's UNITS) sits in the flag bits from here up. */
-export const FLAG_TYPE_SHIFT = 2;
+export const FLAG_TYPE_SHIFT = 4;
 
 /** Values per event. */
 export const EVENT_STRIDE = 7;
@@ -125,6 +128,12 @@ export interface MatchSetup {
   opponent: number;
   /** Lab only: each side's army as [unit type, count] pairs. */
   armies: [[number, number][], [number, number][]];
+  /**
+   * The side each player is on, the player's own (0) first: [0, 1, 1, 0] for two against two,
+   * [0, 1, 2, 3] for all against all. Players on one side are allies: they share what they
+   * see and don't hurt each other. Left out: two players, [0, 1].
+   */
+  sides?: number[];
   /** 1 for fog of war, 0 for none. Left out: on in a base match, off in the Battle lab. */
   fog?: number;
 }
@@ -210,7 +219,7 @@ export interface WorldSave {
   seed: number;
   mode: WorldMode;
   count: number;
-  factions: [number, number];
+  factions: number[];
   tick: number;
   /** Checksum at the moment of saving: the reload check compares against it. */
   checksum: number;
@@ -229,6 +238,7 @@ export const SAVE_FORMAT = 5;
 
 /** World fields that saveState handles itself, or that never change or are rebuilt each update. */
 const WORLD_SKIP = new Set([
+  'sides',
   'cells',
   'looked',
   'looks',
@@ -262,7 +272,7 @@ export class World {
   tick = 0;
   /** The seed and sides the world was made with. */
   readonly seed: number;
-  readonly factions: [number, number];
+  readonly factions: number[];
   readonly rng: Rng;
   readonly map: TileMap;
   readonly count: number;
@@ -412,6 +422,10 @@ export class World {
   private readonly routes: readonly FlowFieldCache[];
   private readonly grid: BucketGrid;
 
+  /** The side of each player, and how many sides there are. `team` in the rules is a player; allies are on one side. */
+  readonly sideOf: readonly number[];
+  readonly sides: number;
+
   /** Events from the last step(), EVENT_STRIDE values each. */
   events: Int32Array = new Int32Array(64 * EVENT_STRIDE);
   eventCount = 0;
@@ -425,14 +439,16 @@ export class World {
     unitCount: number,
     mode: WorldMode = 'stress',
     config: StressConfig = CONFIG,
-    factions: readonly [number, number] = [0, 1],
+    factions: readonly number[] = [0, 1],
     setup: MatchSetup = defaultSetup(),
   ) {
     this.config = config;
     this.mode = mode;
     this.setup = { ...setup, armies: [[...setup.armies[0]], [...setup.armies[1]]] };
+    this.sideOf = mode === 'match' && setup.sides ? [...setup.sides] : [0, 1];
+    this.sides = Math.max(...this.sideOf) + 1;
     this.seed = seed;
-    this.factions = [factions[0], factions[1]];
+    this.factions = [...factions];
     this.rng = new Rng(seed);
     this.count = unitCount;
     const ground = config.map.ground ?? flatGround(config.map.tiles, config.map.rocks);
@@ -467,12 +483,12 @@ export class World {
     this.fought = new Int32Array(n);
     this.inside = new Int32Array(n).fill(-1);
     this.corroded = new Int32Array(n);
-    this.gas = new Int32Array(mode === 'match' ? 2 * cells : 0);
+    this.gas = new Int32Array(mode === 'match' ? this.sideOf.length * cells : 0);
     this.onMap = new Uint8Array(n);
     this.rolling = new Int32Array(n);
     if (mode === 'match') this.fogOn = (setup.fog ?? (setup.kind === 'base' ? 1 : 0)) ? 1 : 0;
     this.views = this.fogOn
-      ? [0, 1].map(() => new TileMap(ground, start))
+      ? Array.from({ length: this.sides }, () => new TileMap(ground, start))
       : [this.map];
     this.routes = this.views.map((v) => new FlowFieldCache(v, config.pathfinding.cacheSize));
     this.parked = this.views.map(() => NONE_PARKED);
@@ -530,7 +546,7 @@ export class World {
       }
       this.base = new Base(this, MAPS[this.setup.map] ?? MAPS[0]!, factions, this.setup);
       this.updateFog();
-      for (let team = 0; team < 2; team++) this.viewChanged(team);
+      for (let side = 0; side < this.sides; side++) this.viewChanged(side);
       return;
     }
     if (mode === 'play') {
@@ -826,9 +842,14 @@ export class World {
     return armor === ARMOR_AIR ? Math.trunc((p * w.airPercent) / 100) : p;
   }
 
+  /** Whether two players are enemies: on different sides. */
+  foes(a: number, b: number): boolean {
+    return this.sideOf[a] !== this.sideOf[b];
+  }
+
   /** Whether unit j is a living enemy that `team` can see and weapon w can hurt. */
   private canHitUnit(j: number, team: number, w: Weapon): boolean {
-    return !!this.alive[j] && this.team[j] !== team && this.inside[j]! < 0 && this.sees(team, this.x[j]!, this.y[j]!) && !w.buildingsOnly && World.hitPercent(w, UNITS[this.utype[j]!]!.armor) > 0;
+    return !!this.alive[j] && this.foes(this.team[j]!, team) && this.inside[j]! < 0 && this.sees(team, this.x[j]!, this.y[j]!) && !w.buildingsOnly && World.hitPercent(w, UNITS[this.utype[j]!]!.armor) > 0;
   }
 
   private validTarget(i: number, t: number, w: Weapon): boolean {
@@ -859,7 +880,8 @@ export class World {
     const r2 = radius * radius;
     const reach = Math.ceil(radius / (this.grid.bucketTiles * F.ONE));
     const { start, items, side } = this.grid;
-    const { x: xs, y: ys, team: teams } = this;
+    const { x: xs, y: ys, team: teams, sideOf } = this;
+    const own = sideOf[team];
     const bx = this.grid.bucketCoord(x);
     const by = this.grid.bucketCoord(y);
     let best = r2 + 1;
@@ -869,7 +891,7 @@ export class World {
         const b = gy * side + gx;
         for (let k = start[b]!; k < start[b + 1]!; k++) {
           const j = items[k]!;
-          if (teams[j] === team) continue;
+          if (sideOf[teams[j]!] === own) continue;
           const dx = xs[j]! - x;
           const dy = ys[j]! - y;
           const d2 = dx * dx + dy * dy;
@@ -1002,12 +1024,12 @@ export class World {
   /** The key in `need` for the fight around t, filled in when first asked for. */
   private needKey(team: number, t: number): number {
     const [x, y] = this.targetSpot(t);
-    const key = ((x >> NEED_SHIFT) * 1024 + (y >> NEED_SHIFT)) * 2 + team;
+    const key = ((x >> NEED_SHIFT) * 1024 + (y >> NEED_SHIFT)) * 4 + this.sideOf[team]!;
     if (!this.need.has(key)) {
       let n = t < this.count ? 0 : COMBAT.callCrowdBuilding;
       for (let j = 0; j < this.count; j++) {
         if (!this.alive[j]) continue;
-        if (this.team[j] !== team) {
+        if (this.foes(this.team[j]!, team)) {
           if (!this.sees(team, this.x[j]!, this.y[j]!)) continue;
           if (F.distance(x, y, this.x[j]!, this.y[j]!) <= COMBAT.callRadius) n += COMBAT.callCrowd;
         } else if (this.target[j]! >= 0) {
@@ -1065,7 +1087,7 @@ export class World {
       tgt = -1;
       if (this.validTarget(i, t, w)) {
         tgt = t;
-      } else if (t >= 0 && t < this.count && this.alive[t] && this.team[t] !== this.team[i] && !this.sees(this.team[i]!, this.x[t]!, this.y[t]!)) {
+      } else if (t >= 0 && t < this.count && this.alive[t] && this.foes(this.team[t]!, this.team[i]!) && !this.sees(this.team[i]!, this.x[t]!, this.y[t]!)) {
         // It slipped into the fog: look for it where it was last seen.
         this.attackMove([i], this.x[t]!, this.y[t]!);
       } else {
@@ -1218,7 +1240,12 @@ export class World {
 
   /** Whether `team` sees the spot (x, y) now. Always, without fog. */
   sees(team: number, x: Fixed, y: Fixed): boolean {
-    return !this.fogOn || ((this.fogNow[this.map.cellAt(x, y)]! >> team) & 1) === 1;
+    return this.sideSees(this.sideOf[team]!, x, y);
+  }
+
+  /** Whether anyone on `side` sees the spot (x, y) now. */
+  private sideSees(side: number, x: Fixed, y: Fixed): boolean {
+    return !this.fogOn || ((this.fogNow[this.map.cellAt(x, y)]! >> side) & 1) === 1;
   }
 
   /** Works out what each side sees: a circle round each of its units and buildings. */
@@ -1228,13 +1255,14 @@ export class World {
     this.fogNow.fill(0);
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i] || this.inside[i]! >= 0) continue;
-      reveal(this.fogNow, size, this.map.height, this.x[i]! >> F.FRACTION_BITS, this.y[i]! >> F.FRACTION_BITS, UNITS[this.utype[i]!]!.sight, 1 << this.team[i]!);
+      reveal(this.fogNow, size, this.map.height, this.x[i]! >> F.FRACTION_BITS, this.y[i]! >> F.FRACTION_BITS, UNITS[this.utype[i]!]!.sight, 1 << this.sideOf[this.team[i]!]!);
     }
     this.base!.revealFog(this.fogNow);
     let sum = 0;
+    const shift = 1 << this.sides;
     for (let c = 0; c < this.fogNow.length; c++) {
       this.fogEver[c]! |= this.fogNow[c]!;
-      sum = (Math.imul(sum, 31) + this.fogNow[c]! + 4 * this.fogEver[c]!) | 0;
+      sum = (Math.imul(sum, 31) + this.fogNow[c]! + shift * this.fogEver[c]!) | 0;
     }
     this.fogSum = sum;
     this.base!.remember();
@@ -1243,8 +1271,9 @@ export class World {
   /** What `team` knows of each tile, as FOG_ values for the screen. */
   writeFog(team: number): Uint8Array {
     const out = new Uint8Array(this.fogNow.length);
+    const side = this.sideOf[team]!;
     for (let c = 0; c < out.length; c++) {
-      out[c] = (this.fogNow[c]! >> team) & 1 ? FOG_CLEAR : (this.fogEver[c]! >> team) & 1 ? FOG_SEEN : FOG_UNSEEN;
+      out[c] = (this.fogNow[c]! >> side) & 1 ? FOG_CLEAR : (this.fogEver[c]! >> side) & 1 ? FOG_SEEN : FOG_UNSEEN;
     }
     return out;
   }
@@ -1274,7 +1303,7 @@ export class World {
 
   // ---- gas and Corrode ----------------------------------------------------------
 
-  /** A cloud of side `team`'s gas round (x, y). Gas already there stays as long as the new. */
+  /** A cloud of player `team`'s gas round (x, y). Gas already there stays as long as the new. */
   layGas(team: number, x: Fixed, y: Fixed, radius: number): void {
     const until = this.tick + COMBAT.gas.ticks;
     const { stops } = this.map.ground;
@@ -1283,12 +1312,15 @@ export class World {
     });
   }
 
-  /** Takes side `team`'s gas away round (x, y). */
-  clearGas(team: number, x: Fixed, y: Fixed, radius: number): void {
+  /** Takes the gas of player `team`'s enemies away round (x, y). */
+  clearEnemyGas(team: number, x: Fixed, y: Fixed, radius: number): void {
     if (this.gasTiles.length === 0) return;
-    this.eachTileNear(x, y, radius, (c) => {
-      if (this.gas[team * this.cells + c]) this.setGas(team * this.cells + c, 0);
-    });
+    for (let p = 0; p < this.sideOf.length; p++) {
+      if (!this.foes(p, team)) continue;
+      this.eachTileNear(x, y, radius, (c) => {
+        if (this.gas[p * this.cells + c]) this.setGas(p * this.cells + c, 0);
+      });
+    }
     this.gasTiles = this.gasTiles.filter((k) => this.gas[k]! > 0);
   }
 
@@ -1317,7 +1349,7 @@ export class World {
     }
   }
 
-  /** Whether side `team`'s gas lies on the spot (x, y). */
+  /** Whether player `team`'s gas lies on the spot (x, y). */
   gasAt(team: number, x: Fixed, y: Fixed): boolean {
     return this.gas[team * this.cells + this.map.cellAt(x, y)]! > this.tick;
   }
@@ -1336,17 +1368,20 @@ export class World {
       if (!this.alive[i] || this.inside[i]! >= 0) continue;
       const type = UNITS[this.utype[i]!]!;
       if (type.look !== 'infantry' || type.faction < 0 || FACTIONS[type.faction]!.masked) continue;
-      const enemy = 1 - this.team[i]!;
-      if (this.gasAt(enemy, this.x[i]!, this.y[i]!)) this.wound(i, COMBAT.gas.damage, enemy, -1);
+      for (let p = 0; p < this.sideOf.length; p++) {
+        if (!this.foes(p, this.team[i]!) || !this.gasAt(p, this.x[i]!, this.y[i]!)) continue;
+        this.wound(i, COMBAT.gas.damage, p, -1);
+        break; // clouds of two enemies hurt no more than one
+      }
     }
   }
 
-  /** The gas side `viewer` sees (-1 for all of it), GAS_STRIDE values a tile. */
+  /** The gas player `viewer` sees (-1 for all of it), GAS_STRIDE values a tile. */
   writeGas(viewer = -1): Int32Array {
     const left = new Map<number, number>();
     for (const k of this.gasTiles) {
       const c = k % this.cells;
-      if (viewer >= 0 && this.fogOn && !((this.fogNow[c]! >> viewer) & 1)) continue;
+      if (viewer >= 0 && this.fogOn && !((this.fogNow[c]! >> this.sideOf[viewer]!) & 1)) continue;
       const n = this.gas[k]! - this.tick;
       if (n > (left.get(c) ?? 0)) left.set(c, n);
     }
@@ -1412,7 +1447,7 @@ export class World {
     return (
       UNITS[this.utype[i]!]!.crush === 1 &&
       !this.standing[i] &&
-      this.team[i] !== this.team[j] &&
+      this.foes(this.team[i]!, this.team[j]!) &&
       UNITS[this.utype[j]!]!.armor === ARMOR_INFANTRY
     );
   }
@@ -1518,7 +1553,7 @@ export class World {
         const b = gy * side + gx;
         for (let k = start[b]!; k < start[b + 1]!; k++) {
           const j = items[k]!;
-          if (j === i || !this.alive[j] || this.team[j] !== this.team[i]) continue;
+          if (j === i || !this.alive[j] || this.foes(this.team[j]!, this.team[i]!)) continue;
           const t = this.target[j]!;
           // Many friends fight the same enemy: look at each enemy once.
           if (t < 0 || t >= this.count || looked[t] === look) continue;
@@ -1650,7 +1685,7 @@ export class World {
         const b = gy * side + gx;
         for (let k = start[b]!; k < start[b + 1]!; k++) {
           const j = items[k]!;
-          if (j === source || !this.alive[j] || (this.team[j] === team && !force)) continue;
+          if (j === source || !this.alive[j] || (!force && !this.foes(this.team[j]!, team))) continue;
           const dx = this.x[j]! - x0;
           const dy = this.y[j]! - y0;
           const d2 = dx * dx + dy * dy;
@@ -1683,7 +1718,7 @@ export class World {
         const b = gy * side + gx;
         for (let k = start[b]!; k < start[b + 1]!; k++) {
           const j = items[k]!;
-          if (j === skip || !this.alive[j] || this.team[j] === team) continue;
+          if (j === skip || !this.alive[j] || !this.foes(this.team[j]!, team)) continue;
           const dx = this.x[j]! - x;
           const dy = this.y[j]! - y;
           if (dx * dx + dy * dy <= r2) hit.push(j);
@@ -1711,7 +1746,7 @@ export class World {
   /** Unit j takes `percent` of weapon w's damage, as its armor allows; `by` is the side that fired. */
   hurtUnit(j: number, w: Weapon, percent: number, by: number, source = -1): void {
     if (!this.alive[j]) return;
-    if (source >= 0 && this.team[source] !== this.team[j]) this.hitBy[j] = source;
+    if (source >= 0 && this.foes(this.team[source]!, this.team[j]!)) this.hitBy[j] = source;
     const type = UNITS[this.utype[j]!]!;
     const p = World.hitPercent(w, type.armor);
     if (p <= 0) return;
@@ -1735,14 +1770,14 @@ export class World {
   }
 
   /** Unit j is destroyed by side `by`, by its unit `source` (or -1). */
-  private kill(j: number, by: number, source: number): void {
+  kill(j: number, by: number, source: number): void {
     this.hp[j] = 0;
     this.alive[j] = 0;
     this.target[j] = -1;
     this.emit(EV_DESTROYED, j, this.x[j]!, this.y[j]!, this.utype[j]!, this.team[j]!, 0);
     this.base!.unitLost(j, by);
     if (UNITS[this.utype[j]!]!.carries > 0) this.base!.getOut(j, true);
-    if (this.team[j] !== by) this.credit(source, by, UNITS[this.utype[j]!]!.cost);
+    if (this.foes(this.team[j]!, by)) this.credit(source, by, UNITS[this.utype[j]!]!.cost);
   }
 
   /** Sends units on an attack move to a spot (the computer's side). Not a player command, so not logged. */
@@ -1962,6 +1997,7 @@ export class World {
 
   private applyOne(cmd: Command): void {
     this.commandLog.push({ tick: this.tick, command: cmd });
+    if (this.base?.players[PLAYER_TEAM]!.out) return; // watching an ally fight on
     const units: number[] = [];
     for (const u of cmd.units ?? []) {
       if (!Number.isInteger(u) || u < 0 || u >= this.count) continue;
@@ -2051,7 +2087,7 @@ export class World {
         for (const u of units) {
           if (u === t) continue;
           this.resetOrder(u);
-          if (this.team[t] === this.team[u]) {
+          if (!this.foes(this.team[t]!, this.team[u]!)) {
             // Escort: guard around a friendly unit.
             this.order[u] = ORDER_GUARD;
             this.anchorUnit[u] = t;
@@ -2219,24 +2255,24 @@ export class World {
     for (let i = 0; i < this.count; i++) if (this.alive[i] && this.inside[i]! < 0) this.stepOut(i);
   }
 
-  /** The map as side `team` knows it. */
+  /** The map as player `team`'s side knows it. */
   viewOf(team: number): TileMap {
-    return this.views[this.fogOn ? team : 0]!;
+    return this.views[this.fogOn ? this.sideOf[team]! : 0]!;
   }
 
   /**
-   * Side `team` learned of a change to the buildings (without fog: anything
+   * `side` learned of a change to the buildings (without fog: anything
    * changed). Its routes are planned again, and its groups whose way or
    * destination changed head for the nearest ground they know they can reach.
    */
-  viewChanged(team: number): void {
-    if (!this.base || (!this.fogOn && team > 0)) return; // still setting up, or one map for both
-    const k = this.fogOn ? team : 0;
-    if (this.fogOn) this.base.drawView(this.views[k]!, team);
+  viewChanged(side: number): void {
+    if (!this.base || (!this.fogOn && side > 0)) return; // still setting up, or one map for all
+    const k = this.fogOn ? side : 0;
+    if (this.fogOn) this.base.drawView(this.views[k]!, side);
     this.routes[k]!.reset();
     for (let g = 0, n = this.moveGroups.length; g < n; g++) {
       const lead = this.moveGroups[g]?.members[0];
-      if (lead !== undefined && (!this.fogOn || this.team[lead] === team)) this.replan(g);
+      if (lead !== undefined && (!this.fogOn || this.sideOf[this.team[lead]!] === side)) this.replan(g);
     }
   }
 
@@ -2327,7 +2363,7 @@ export class World {
     const seen = new Set<number>();
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i] || !this.standing[i] || this.inside[i]! >= 0) continue;
-      if (this.fogOn && this.team[i] !== k && !this.sees(k, this.x[i]!, this.y[i]!)) continue;
+      if (this.fogOn && this.sideOf[this.team[i]!] !== k && !this.sideSees(k, this.x[i]!, this.y[i]!)) continue;
       const half = this.radius[i]! >> 1;
       const c0 = this.map.cellAt(this.x[i]! - half, this.y[i]! - half);
       const c1 = this.map.cellAt(this.x[i]! + half, this.y[i]! + half);
@@ -2817,7 +2853,7 @@ export class World {
   }
 
   private fieldFor(team: number, cell: number, cls: number): FlowField | undefined {
-    const k = this.fogOn ? team : 0;
+    const k = this.fogOn ? this.sideOf[team]! : 0;
     const routes = this.routes[k]!;
     const parked = this.parked[k]!;
     let field = routes.get(cell, this.tick, cls);
@@ -3056,7 +3092,7 @@ export class World {
         const b = gy * side + gx;
         for (let k = start[b]!; k < start[b + 1]!; k++) {
           const j = items[k]!;
-          if (j === i || !this.alive[j] || !this.standing[j] || this.team[j] !== this.team[i]) continue;
+          if (j === i || !this.alive[j] || !this.standing[j] || this.foes(this.team[j]!, this.team[i]!)) continue;
           const dx = this.x[j]! - xi;
           const dy = this.y[j]! - yi;
           if (dx > near || dx < -near || dy > near || dy < -near) continue;
@@ -3191,7 +3227,7 @@ export class World {
     const r2 = r * r;
     const { width: size, height, blocked, ground, fence } = this.viewOf(team);
     const kind = cls === HAUL && ground.hasRough ? ground.kind : null;
-    const parkedMap = this.parkedMap[this.fogOn ? team : 0]!;
+    const parkedMap = this.parkedMap[this.fogOn ? this.sideOf[team]! : 0]!;
     const dx = x1 - x0;
     const dy = y1 - y0;
     const steps = Math.ceil((Math.abs(dx) + Math.abs(dy)) / F.HALF);
@@ -3253,7 +3289,7 @@ export class World {
       out[o + U_HULL] = this.hull[i]!;
       out[o + U_TURRET] = this.turret[i]!;
       out[o + U_FLAGS] =
-        (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0) | (this.utype[i]! << FLAG_TYPE_SHIFT);
+        (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0) | (this.team[i]! << FLAG_OWNER_SHIFT) | (this.utype[i]! << FLAG_TYPE_SHIFT);
       out[o + U_HP] = this.hp[i]!;
       out[o + U_ORDER] = this.order[i]!;
       const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE || this.order[i] === ORDER_ENTER;
@@ -3292,7 +3328,7 @@ export class World {
           ok = all[e + 5] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
           break;
         case EV_BUILDING_LOST:
-          ok = all[e + 3] === viewer || this.base!.inSight(a, viewer);
+          ok = all[e + 3] === viewer || this.base!.inSight(a, this.sideOf[viewer]!);
           break;
         case EV_BUILT:
         case EV_UNIT_READY:

@@ -27,6 +27,7 @@ import {
   EV_FIRED,
   EVENT_STRIDE,
   FLAG_ALIVE,
+  FLAG_OWNER_SHIFT,
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
   GAS_STRIDE,
@@ -70,6 +71,9 @@ const ANGLE_TO_RAD = (2 * Math.PI) / 4096;
 const TEAM_COLOURS = [new THREE.Color(0xe0a43a), new THREE.Color(0x4f8fd8)];
 const FACTION_COLOURS = FACTIONS.map((f) => new THREE.Color(f.colour));
 const FACTION_TRIMS = FACTIONS.map((f) => new THREE.Color(f.trim));
+/** Behind the health in a bar, and how far a player's colour shows round it (tiles). */
+const BAR_BACK = new THREE.Color(0x101010);
+const BAR_EDGE = 0.24;
 const FIRST_BUILDINGS = 256;
 /** Chimneys, masts and roof markers for soldiers inside. */
 const FIRST_STACKS = FIRST_BUILDINGS * 4;
@@ -328,7 +332,9 @@ export class BattleScene {
   private readonly bBarBacks: THREE.InstancedMesh;
   private readonly bBarFills: THREE.InstancedMesh;
   /** The factions playing (player first), for unit colours; null outside a match. */
-  private factions: [number, number] | null = null;
+  private factions: readonly number[] | null = null;
+  /** Each player's colour in a match of four, on trim and round health bars; empty with two. */
+  private playerColours: THREE.Color[] = [];
   /** The last building snapshot, for blasts where a building fell. */
   private lastBuildings: Int32Array = new Int32Array(0);
   private readonly carriers: THREE.InstancedMesh;
@@ -413,7 +419,7 @@ export class BattleScene {
     // Selection rings lie flat under selected tanks; health bars face the camera.
     const ringGeo = new THREE.RingGeometry(1.05, 1.25, 32).rotateX(-Math.PI / 2).translate(0, 0.05, 0);
     this.rings = this.instanced(ringGeo, overlay(0x7dff8a), MAX_UNITS, false);
-    this.barBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0x101010, 0.75), MAX_UNITS, false);
+    this.barBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0xffffff, 0.75), MAX_UNITS * 2, false, true);
     // Fill grows from its left edge, so scaling x shortens it toward the left.
     this.barFills = this.instanced(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), overlay(0xffffff), MAX_UNITS, false, true);
     this.barBacks.renderOrder = 2;
@@ -456,7 +462,7 @@ export class BattleScene {
       true,
     );
     // Health bars over damaged buildings.
-    this.bBarBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0x101010, 0.75), FIRST_BUILDINGS, false);
+    this.bBarBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0xffffff, 0.75), FIRST_BUILDINGS, false, true);
     this.bBarFills = this.instanced(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), overlay(0xffffff), FIRST_BUILDINGS, false, true);
     this.bBarBacks.renderOrder = 2;
     this.bBarFills.renderOrder = 3;
@@ -648,16 +654,20 @@ export class BattleScene {
     this.fogTexture.needsUpdate = true;
   }
 
-  /** The factions in the match (player first), so units take their faction's colours; null for the tank tests. */
-  setFactions(f: [number, number] | null): void {
+  /**
+   * The factions in the match (player first), so units take their faction's colours; null for the tank tests.
+   * With more than two players, `colours` tells whose is whose.
+   */
+  setFactions(f: readonly number[] | null, colours: readonly string[] = []): void {
     this.factions = f;
+    this.playerColours = f && f.length > 2 ? colours.map((c) => new THREE.Color(c)) : [];
   }
 
   /** A unit's body colour: its faction's in a match (darker for the other side when both play the same faction), else its team's. */
   private unitColour(faction: number, team: number, out: THREE.Color): THREE.Color {
-    if (!this.factions || faction < 0) return out.copy(TEAM_COLOURS[team]!);
+    if (!this.factions || faction < 0) return out.copy(TEAM_COLOURS[team ? 1 : 0]!);
     out.copy(FACTION_COLOURS[faction]!);
-    if (team === 1 && this.factions[0] === this.factions[1]) out.multiplyScalar(0.55);
+    if (this.factions.length === 2 && team === 1 && this.factions[0] === this.factions[1]) out.multiplyScalar(0.55);
     return out;
   }
 
@@ -670,7 +680,8 @@ export class BattleScene {
       standing++;
       stacks += buf[o + BS_INSIDE]! + (BUILDINGS[buf[o + BS_TYPE]!]!.role === 'wall' ? 0 : 2);
     }
-    for (const m of [this.bodies, this.roofs, this.guns, this.bBarBacks, this.bBarFills]) makeRoom(m, standing);
+    for (const m of [this.bodies, this.roofs, this.guns, this.bBarFills]) makeRoom(m, standing);
+    makeRoom(this.bBarBacks, standing * 2); // an edge in the player's colour, then the bar
     makeRoom(this.stacks, stacks);
   }
 
@@ -691,11 +702,13 @@ export class BattleScene {
     let ns = 0;
     let ng = 0;
     let nh = 0;
+    let ne = 0;
     let aims = 0;
     for (const m of this.targetOutlines) m.visible = false;
     const gun = this.guns.instanceMatrix.array as Float32Array;
     const gc = this.guns.instanceColor!.array as Float32Array;
     const hb = this.bBarBacks.instanceMatrix.array as Float32Array;
+    const hbc = this.bBarBacks.instanceColor!.array as Float32Array;
     const hf = this.bBarFills.instanceMatrix.array as Float32Array;
     const hfc = this.bBarFills.instanceColor!.array as Float32Array;
     this.lastBuildings = buf;
@@ -711,7 +724,7 @@ export class BattleScene {
       const cz = ty + t.h / 2;
       const base = this.heightAt(cx, cz);
       const colour = FACTION_COLOURS[t.faction]!;
-      const trim = FACTION_TRIMS[t.faction]!;
+      const trim = this.playerColours[buf[o + BS_OWNER]!] ?? FACTION_TRIMS[t.faction]!;
       const rising = state === B_RISING;
       if (t.role === 'repair' && !rising && buf[o + BS_OWNER] === 0) this.bays.push([cx, cz]);
       const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
@@ -775,8 +788,15 @@ export class BattleScene {
         const bw = Math.min(3, t.w * 0.8);
         const by = base + height + 0.9;
         this.pos.set(cx, by, cz);
+        const edge = this.playerColours[buf[o + BS_OWNER]!];
+        if (edge) {
+          this.scl.set(bw + BAR_EDGE, BAR_H + BAR_EDGE, 1);
+          this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, ne * 16);
+          writeColour(hbc, ne++, edge);
+        }
         this.scl.set(bw + 0.08, BAR_H + 0.08, 1);
-        this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, nh * 16);
+        this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, ne * 16);
+        writeColour(hbc, ne++, BAR_BACK);
         this.pos.set(-bw / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(cx, by, cz));
         this.scl.set(Math.max(0.001, bw * f), BAR_H, 1);
         this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hf, nh * 16);
@@ -806,12 +826,13 @@ export class BattleScene {
       [this.guns, ng],
     ];
     for (const [m, c] of [
-      [this.bBarBacks, nh],
+      [this.bBarBacks, ne],
       [this.bBarFills, nh],
     ] as const) {
       m.count = c;
       m.instanceMatrix.needsUpdate = true;
     }
+    this.bBarBacks.instanceColor!.needsUpdate = true;
     this.bBarFills.instanceColor!.needsUpdate = true;
     for (const [m, c] of done) {
       m.count = c;
@@ -1113,7 +1134,7 @@ export class BattleScene {
         continue;
       }
       const type = UNITS[flags >> FLAG_TYPE_SHIFT];
-      const team = flags & FLAG_TEAM ? 1 : 0;
+      const team = (flags >> FLAG_OWNER_SHIFT) & 3;
       // Don't slide a unit that just came back from its old spot.
       const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0 && !(prev[o + U_STATE]! & STATE_INSIDE);
       const nx = next[o + U_X]! / SUB;
@@ -1135,7 +1156,7 @@ export class BattleScene {
       this.unitColour(faction, team, body);
       if (state & STATE_CORRODED) body.lerp(CORRODED, 0.55);
       if (state & STATE_OVERDRIVE) body.lerp(type?.ability === 'stim' ? STIM_GLOW : type?.ability === 'gasTrail' ? GAS_TRAIL_GLOW : OVERDRIVE_GLOW, 0.55);
-      const trim = FACTION_TRIMS[faction] ?? TEAM_COLOURS[team]!;
+      const trim = this.playerColours[team] ?? FACTION_TRIMS[faction] ?? TEAM_COLOURS[team ? 1 : 0]!;
       if (type && type.look === 'carrier') {
         // A chassis like a harvester's, with two gas tanks on its back.
         if (nc < MAX_IN_MATCH) {
@@ -1247,9 +1268,11 @@ export class BattleScene {
     this.billboard.copy(this.camera.quaternion);
     const ring = this.rings.instanceMatrix.array as Float32Array;
     const back = this.barBacks.instanceMatrix.array as Float32Array;
+    const backCol = this.barBacks.instanceColor!.array as Float32Array;
     const fill = this.barFills.instanceMatrix.array as Float32Array;
     const fillCol = this.barFills.instanceColor!.array as Float32Array;
     let k = 0;
+    let backs = 0;
     let picked = 0;
     let ranks = 0;
     let aboard = 0;
@@ -1277,8 +1300,15 @@ export class BattleScene {
       if (this.selected[i]) this.layRing(ring, picked++, x, g, z);
       const bar = g + BAR_Y;
       this.pos.set(x, bar, z);
+      const edge = this.playerColours[(this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & 3];
+      if (edge) {
+        this.scl.set(BAR_W + BAR_EDGE, BAR_H + BAR_EDGE, 1);
+        this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, backs * 16);
+        writeColour(backCol, backs++, edge);
+      }
       this.scl.set(BAR_W + 0.08, BAR_H + 0.08, 1);
-      this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, k * 16);
+      this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, backs * 16);
+      writeColour(backCol, backs++, BAR_BACK);
       const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
       const maxHp = !type || type.index === 0 ? CONFIG.tank.hp : fullHp(type.index, rank);
       const f = Math.max(0, Math.min(1, next[i * UNIT_STRIDE + U_HP]! / maxHp));
@@ -1299,9 +1329,10 @@ export class BattleScene {
     this.chevrons.visible = ranks > 0;
     this.chevrons.instanceMatrix.needsUpdate = true;
     for (const m of [this.rings, this.barBacks, this.barFills]) {
-      m.count = m === this.rings ? picked : k;
+      m.count = m === this.rings ? picked : m === this.barBacks ? backs : k;
       m.instanceMatrix.needsUpdate = true;
     }
+    this.barBacks.instanceColor!.needsUpdate = true;
     this.barFills.instanceColor!.needsUpdate = true;
     this.ringUnits(this.targetRings, this.aimedUnits);
     this.ringUnits(this.enterRings, this.enteredUnits);

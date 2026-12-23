@@ -543,7 +543,9 @@ body[data-winner='1'] #over-title {
 #bpanel[hidden],
 #bp-train[hidden],
 #minimap[hidden],
-#place-bar[hidden] {
+#place-bar[hidden],
+#watch[hidden],
+#mm-four[hidden] {
   display: none;
 }
 
@@ -669,6 +671,37 @@ body[data-mode='match'] #hud {
 #place-bar button {
   flex: 0 0 150px;
   min-height: 56px;
+}
+
+/* Your HQ fell while your ally fights on. */
+#watch {
+  position: fixed;
+  z-index: 3;
+  top: calc(max(10px, env(safe-area-inset-top)) + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+#watch button {
+  flex: 0 0 100px;
+}
+
+#mm-four {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.over-table th small {
+  display: block;
+  font-weight: 400;
+  color: #b9c0ae;
 }
 
 #place-bar.bad #place-text {

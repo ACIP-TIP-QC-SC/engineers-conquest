@@ -217,6 +217,8 @@ export interface MapDef {
   starts: readonly [Rect, Rect, ...Rect[]];
   /** Top-left tile of each player's HQ: two, or four on a map for four (the second one is across from the first). */
   hq: readonly [readonly [number, number], readonly [number, number], ...(readonly [number, number])[]];
+  /** On a map for four: the player who is player 0's ally in two against two, or 0. */
+  ally: number;
   /** Where each side's army stands in the Battle lab, or null for either side of the middle. */
   lab: readonly [readonly [number, number], readonly [number, number]] | null;
   fields: readonly FieldDef[];
@@ -231,6 +233,8 @@ export interface MapShapes extends TerrainDef {
   name: string;
   look: string;
   hq: readonly [number, number];
+  /** Maps for four: which copy of the start is the ally's (see MapDef). */
+  ally?: number;
   /** For maps whose middle is water: the tiles the two armies of the Battle lab stand round. */
   lab?: readonly [readonly [number, number], readonly [number, number]];
   fields: readonly FieldDef[];
@@ -383,6 +387,8 @@ export interface Combat {
   /** Field Maintenance: the wait after firing or taking damage, and how much of full HP it gives back a second, in tenths of a percent. */
   maintenance: { delayTicks: number; tenthsPerSecond: number };
   opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number };
+  /** How fast what is left of a player who is out goes. */
+  fall: { buildingsPerTick: number; unitsPerTick: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };
 }
 checkWhole(combatRaw, 'combat');
@@ -617,6 +623,7 @@ export function makeMap(raw: MapShapes): MapDef {
     height,
     starts,
     hq: starts.map(([x, y]) => [x, y] as const) as unknown as MapDef['hq'],
+    ally: raw.ally ?? 0,
     lab: raw.lab ?? null,
     fields,
     ground: buildGround(raw),
@@ -627,6 +634,12 @@ export function makeMap(raw: MapShapes): MapDef {
 /** Whether a map is for four players. */
 export function isForFour(map: MapDef): boolean {
   return map.hq.length > 2;
+}
+
+/** The side of each player on a map (MatchSetup.sides), or undefined on a map for two. */
+export function sidesOn(map: MapDef, teams: boolean): number[] | undefined {
+  if (!isForFour(map)) return undefined;
+  return map.hq.map((_, p) => (teams ? (p === 0 || p === map.ally ? 0 : 1) : p));
 }
 
 /** The most units a match on a map holds. */

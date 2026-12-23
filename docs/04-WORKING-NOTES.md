@@ -23,6 +23,9 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 
 ## Rules code
 
+- **Players and sides:** never compare `team` or `owner` with `===` to tell friend from foe, and never write `1 - team`: ask `World.foes`. Anything one side knows (fog bits, `seenBy`, `ghostFor`, `linkSeen`, `viewOf`) is indexed by side, not player.
+- `e2e/fixtures/hq-falling.json` is a match of four saved seconds before the player's HQ falls. Make it again when `SAVE_FORMAT` goes up.
+
 - **Making the rules faster:** profile the 1,000-unit fight (bundle a small script with `npx rolldown`, run it with `node --cpu-prof`) and compare the checksum at the end before and after. Only changes that keep it are speed work; the rest is a rules change.
 - Judge fights with 200 against 200. A fix that looked right with 60 units was wrong with real armies.
 - The stress checksum 1962410547 (300 tanks) must never change by accident. Other recorded results are updated with `npx vitest run -u`, only when the rules changed on purpose.

@@ -43,6 +43,8 @@ export interface ControlsHost {
   /** The ground under a screen point, in sub-tiles, or null. */
   ground(sx: number, sy: number): Spot | null;
   isMine(unit: number): boolean;
+  /** Whether a unit is an ally's: it can be guarded, but not ordered or attacked. */
+  isAlly?(unit: number): boolean;
   isAlive(unit: number): boolean;
   /** Unit type, for Same type. Every test tank is type 0 for now. */
   typeOf(unit: number): number;
@@ -445,13 +447,14 @@ export class Controls {
     const unit = this.host.pick(sx, sy);
     const spot = this.host.ground(sx, sy);
     const mine = unit >= 0 && this.host.isMine(unit);
-    const enemy = unit >= 0 && !mine;
+    const ally = unit >= 0 && !mine && (this.host.isAlly?.(unit) ?? false);
+    const enemy = unit >= 0 && !mine && !ally;
     const have = this.sel.length > 0;
 
     switch (this.tapMode) {
       case 'forceFire':
         if (spot && have) {
-          const at = enemy || mine ? this.host.unitSpot(unit) : spot;
+          const at = unit >= 0 ? this.host.unitSpot(unit) : spot;
           this.send({ kind: CMD_FORCE_FIRE, units: this.sel, x: at.x, y: at.y }, at, 'force');
         }
         this.clearMode();
@@ -468,7 +471,7 @@ export class Controls {
         this.clearMode();
         return;
       case 'moveGuard':
-        if (mine && have && !this.sel.includes(unit)) {
+        if ((mine || ally) && have && !this.sel.includes(unit)) {
           // Escort a friendly unit: the rules treat "attack a friend" as guard it.
           this.send({ kind: CMD_ATTACK, units: this.sel, target: unit }, this.host.unitSpot(unit), 'guard');
         } else if (spot && have) {

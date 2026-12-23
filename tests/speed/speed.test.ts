@@ -9,22 +9,22 @@ import { PLAYER_TEAM, World, matchConfig } from '../../src/sim/world';
  * How long one rules update takes. `npm test` runs this file on its own after the other tests:
  * beside them it would measure how busy the computer is.
  *
- * Each battle is measured three times from the same start, so every round does the same work, and
- * the best round counts. Something else on the computer slows one round; slower rules slow all three.
+ * Each battle is measured three times from the same start, so update t does exactly the same work in
+ * every round, and its best time counts. Something else on the computer slows an update in one round;
+ * slower rules slow it in all three.
  */
 function slowest(start: () => World): number {
-  const rounds = [0, 1, 2].map(() => {
+  const best: number[] = new Array<number>(300).fill(Infinity);
+  for (let round = 0; round < 3; round++) {
     const w = start();
-    const times: number[] = [];
-    for (let t = 0; t < 300; t++) {
+    for (let t = 0; t < best.length; t++) {
       const s = performance.now();
       w.step();
-      times.push(performance.now() - s);
+      best[t] = Math.min(best[t]!, performance.now() - s);
     }
-    times.sort((a, b) => a - b);
-    return times[Math.floor(times.length * 0.99)]!;
-  });
-  return Math.min(...rounds);
+  }
+  best.sort((a, b) => a - b);
+  return best[Math.floor(best.length * 0.99)]!;
 }
 
 // Build machines are faster than the iPad, so hold them to a third of the 24 ms budget.

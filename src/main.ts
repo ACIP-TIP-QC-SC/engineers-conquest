@@ -1,9 +1,10 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, isForFour, labCapOf, type MapDef } from './sim/catalog';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, sidesOn, type MapDef } from './sim/catalog';
 import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
+import { playerLooks, shortName, slotsOf, type PlayerLook } from './ui/players';
 import {
   BS_HP,
   BS_INSIDE,
@@ -22,12 +23,14 @@ import {
   BUILDING_STRIDE,
   EV_BUILDING_HIT,
   EV_BUILDING_LOST,
+  EV_PLAYER_OUT,
   EV_BUILT,
   PS_BKILLED,
   PS_BLOST,
   PS_BUILT,
   PS_KILLED,
   PS_LOST,
+  PS_OUT,
   WINNER_DRAW,
   WINNER_NONE,
   EV_REFUSED,
@@ -59,6 +62,7 @@ import {
   EV_ATTACKED,
   EVENT_STRIDE,
   FLAG_ALIVE,
+  FLAG_OWNER_SHIFT,
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
   STATE_DUG,
@@ -140,6 +144,10 @@ interface Settings {
   enemy: number;
   /** The map of the next new match, an index in MAPS. */
   map: number;
+  /** On a map for four: two against two, or everyone for themselves. */
+  teams: boolean;
+  /** On a map for four: the other players' factions, in the order blue (the ally in two against two), red, yellow. */
+  others: number[];
 }
 
 const params = new URLSearchParams(location.search);
@@ -154,6 +162,8 @@ const settings: Settings = {
   faction: 0,
   enemy: -1,
   map: 0,
+  teams: true,
+  others: [1, 2, 3],
 };
 try {
   Object.assign(settings, JSON.parse(storage()?.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>);
@@ -167,6 +177,8 @@ if (!FACTIONS[settings.faction]) settings.faction = 0;
 // Before 0.12.0 the computer always played the other of the first two.
 if (!FACTIONS[settings.enemy]) settings.enemy = settings.faction === 1 ? 0 : 1;
 if (!matchMaps().includes(settings.map)) settings.map = 0;
+settings.teams = settings.teams !== false;
+settings.others = [0, 1, 2].map((k) => (FACTIONS[settings.others?.[k] ?? -1] ? settings.others[k]! : k + 1));
 
 /** Test length in minutes; ?testMinutes=0.2 gives a short run for checking the app. */
 const testMinutes = Math.max(0.05, Number(params.get('testMinutes')) || 15);
@@ -261,6 +273,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     refreshEconomy();
     controls.refreshPlacement();
     for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) matchEvent(msg.events, e, now);
+    if (amOut() && !watching && msg.winner === WINNER_NONE) startWatching(); // a loaded match
     refreshBuildingPanel();
     if (msg.winner !== undefined && msg.winner !== WINNER_NONE) matchOver(msg.winner, msg.tick);
     if (msg.tick % 4 === 0) drawMinimap();
@@ -313,15 +326,30 @@ function trains(id: number): boolean {
 
 /** The player's building at a tile, or -1. */
 function ownBuildingAt(tx: number, ty: number): number {
-  return buildingAtTile(tx, ty, 0);
+  return buildingAtTile(tx, ty, (owner) => owner === 0);
 }
 
-/** Side `owner`'s building (standing or a site) at a tile, or -1. */
-function buildingAtTile(tx: number, ty: number, owner: number): number {
+/** Whether a player is on the other side: not you, nor an ally. */
+function isFoe(owner: number): boolean {
+  return (looks[owner]?.side ?? 1) !== 0;
+}
+
+/** Whether your HQ fell while your ally fights on: you watch, and give no orders. */
+function amOut(): boolean {
+  return mode === 'match' && isOut(0);
+}
+
+/** Whether a player's HQ has fallen in a match of four. */
+function isOut(player: number): boolean {
+  return (playerBuf[player * PLAYER_STRIDE + PS_OUT] ?? 0) === 1;
+}
+
+/** The building (standing or a site) of a player that `whose` picks at a tile, or -1. */
+function buildingAtTile(tx: number, ty: number, whose: (owner: number) => boolean): number {
   for (let id = 0; id < placed.length; id++) {
     const b = placed[id]!;
     const t = BUILDINGS[b.type]!;
-    if (b.owner !== owner || b.state === B_GONE) continue;
+    if (!whose(b.owner) || b.state === B_GONE) continue;
     if (tx >= b.tx && tx < b.tx + t.w && ty >= b.ty && ty < b.ty + t.h) return id;
   }
   return -1;
@@ -345,7 +373,9 @@ let matchFaction = settings.faction;
 /** The running match's setup: a base match, or a Battle lab fight. */
 let setup: MatchSetup = defaultSetup();
 /** The factions in the running match, the player's first. */
-let matchFactions: [number, number] = [settings.faction, settings.enemy];
+let matchFactions: number[] = [settings.faction, settings.enemy];
+/** Each player's side, colour and name in the running match. */
+let looks: PlayerLook[] = playerLooks([0, 1]);
 /** True once the victory or defeat screen has been shown for this match. */
 let overShown = false;
 
@@ -391,7 +421,7 @@ function liveUnits(): number {
 }
 
 /** Starts a new game in `newMode`, or with `load`, carries on a saved match. */
-function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: MatchSetup, factions?: [number, number]): void {
+function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: MatchSetup, factions?: number[]): void {
   runNumber++;
   mode = load ? load.mode : newMode;
   prev = new Int32Array(0);
@@ -401,9 +431,12 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   controls.reset();
   recognizer.reset();
   hideGestureMarks();
-  matchFaction = load ? load.factions[0] : (factions?.[0] ?? settings.faction);
-  matchFactions = load ? [load.factions[0], load.factions[1]] : (factions ?? [matchFaction, 1 - matchFaction]);
+  matchFaction = load ? load.factions[0]! : (factions?.[0] ?? settings.faction);
+  matchFactions = load ? [...load.factions] : (factions ?? [matchFaction, 1 - matchFaction]);
   setup = load?.setup ?? newSetup ?? defaultSetup();
+  looks = playerLooks(setup.sides ?? [0, 1]);
+  watching = false;
+  watchEl.hidden = true;
   overShown = false;
   speedTestSent = false;
   fight.reset();
@@ -430,7 +463,7 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   map = MAPS[setup.map] ?? MAPS[0]!;
   placeWorld = placeOn(map);
   scene.setMap(mode === 'match' ? map : null);
-  scene.setFactions(mode === 'match' ? matchFactions : null);
+  scene.setFactions(mode === 'match' ? matchFactions : null, looks.map((l) => l.colour));
   buildEl.hidden = true;
   bpanelEl.hidden = true;
   econEl.hidden = mode !== 'match' || isLab();
@@ -533,7 +566,7 @@ function refreshContinue(): void {
   const s = readSave();
   const btn = $<HTMLButtonElement>('#mm-continue');
   btn.hidden = !s;
-  if (s) btn.textContent = `Continue: ${FACTIONS[s.save.factions[0]]?.name ?? 'match'}, ${playTime(s.save.tick)} played`;
+  if (s) btn.textContent = `Continue: ${FACTIONS[s.save.factions[0]!]?.name ?? 'match'}, ${playTime(s.save.tick)} played`;
 }
 
 function continueMatch(): void {
@@ -659,6 +692,7 @@ const host: ControlsHost = {
     };
   },
   isMine,
+  isAlly: (u) => mode === 'match' && !isMine(u) && !isFoe(((scene.drawFlags[u] ?? 0) >> FLAG_OWNER_SHIFT) & 3),
   // From the latest rules update rather than the drawing, which can skip frames.
   // Soldiers inside a building can't be given orders, so they leave the selection too.
   isAlive: (u) => ((next[u * UNIT_STRIDE + U_FLAGS] ?? 0) & FLAG_ALIVE) !== 0 && !(stateOf(u) & STATE_INSIDE),
@@ -683,11 +717,11 @@ const host: ControlsHost = {
   showGhost: (g) => scene.setGhost(g),
   buildingAt: (spot) => ownBuildingAt(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB)),
   enemyBuildingAt(spot) {
-    const id = buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), 1);
+    const id = buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), isFoe);
     return id >= 0 && BUILDINGS[placed[id]!.type]!.role === 'wall' ? -1 : id;
   },
   enemyWallAt(spot) {
-    const id = buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), 1);
+    const id = buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), isFoe);
     return id >= 0 && BUILDINGS[placed[id]!.type]!.role === 'wall';
   },
   trains,
@@ -728,7 +762,7 @@ function enemyBuildingNear(u: number): boolean {
   const y = (next[u * UNIT_STRIDE + U_Y] ?? 0) / SUB;
   return placed.some((b) => {
     const t = BUILDINGS[b.type]!;
-    if (b.owner === 0 || b.state === B_GONE || t.role === 'wall') return false;
+    if (!isFoe(b.owner) || b.state === B_GONE || t.role === 'wall') return false;
     const dx = Math.max(b.tx - x, 0, x - b.tx - t.w);
     const dy = Math.max(b.ty - y, 0, y - b.ty - t.h);
     return Math.hypot(dx, dy) <= COMBAT.charge.seekTiles;
@@ -1403,6 +1437,7 @@ $('#bp-close').addEventListener('click', () => controls.selectBuilding(-1));
 
 /** Whether the minimap works: a finished minimap tower and enough power. */
 function minimapDark(): string {
+  if (amOut()) return ''; // watching the ally
   const tower = placed.some((b) => b.owner === 0 && b.state === B_DONE && BUILDINGS[b.type]!.role === 'radar');
   if (!tower) {
     const name = BUILDINGS.find((t) => t.faction === matchFaction && t.role === 'radar')?.name ?? 'a minimap tower';
@@ -1417,22 +1452,22 @@ function drawMinimap(): void {
   const dark = minimapDark();
   document.body.dataset.minimap = dark ? 'dark' : 'on';
   if (dark) {
-    minimap.draw({ dark, buildings: [], mine: [], theirs: [], view: [] });
+    minimap.draw({ dark, buildings: [], units: [], view: [] });
     return;
   }
   const buildings = placed
     .filter((b) => b.state !== B_GONE)
     .map((b) => {
       const t = BUILDINGS[b.type]!;
-      const colour = b.state === B_DONE ? FACTIONS[t.faction]!.colour : '#d8d2c0';
+      // With four players, whose building it is matters more than its faction.
+      const colour = b.state !== B_DONE ? '#d8d2c0' : looks.length > 2 ? looks[b.owner]!.colour : FACTIONS[t.faction]!.colour;
       return { tx: b.tx, ty: b.ty, w: t.w, h: t.h, colour };
     });
-  const mine: number[] = [];
-  const theirs: number[] = [];
+  const spots: number[][] = looks.map(() => []);
   for (let o = 0; o < next.length; o += UNIT_STRIDE) {
     const f = next[o + U_FLAGS]!;
     if (!(f & FLAG_ALIVE)) continue;
-    (f & FLAG_TEAM ? theirs : mine).push(next[o + U_X]! / SUB, next[o + U_Y]! / SUB);
+    spots[(f >> FLAG_OWNER_SHIFT) & 3]?.push(next[o + U_X]! / SUB, next[o + U_Y]! / SUB);
   }
   const view: number[] = [];
   const w = scene.rig.viewWidth;
@@ -1446,7 +1481,7 @@ function drawMinimap(): void {
     const g = scene.rig.screenToGround(x, y);
     if (g) view.push(g.x, g.z);
   }
-  minimap.draw({ dark: '', buildings, mine, theirs, view });
+  minimap.draw({ dark: '', buildings, units: looks.map((l, p) => ({ colour: l.colour, spots: spots[p]! })), view });
 }
 
 let minimapPointer = -1;
@@ -1502,12 +1537,47 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
     toast(`${UNITS[ev[e + 2]!]!.name} ready`);
   } else if (type === EV_SOLD && ev[e + 3] === 0) {
     toast(`${BUILDINGS[ev[e + 2]!]!.name} sold: +${ev[e + 4]} Scrap`);
+  } else if (type === EV_PLAYER_OUT) {
+    playerOut(ev[e + 1]!);
+  } else if (type === EV_BUILDING_LOST && isOut(ev[e + 3]!)) {
+    // The rest of a fallen base: said once, when its HQ fell.
   } else if (type === EV_BUILDING_LOST && ev[e + 3] === 0) {
     toast(`${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
     sound.play('cancel');
-  } else if (type === EV_BUILDING_LOST && ev[e + 3] === 1) {
-    toast(`Enemy ${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
+  } else if (type === EV_BUILDING_LOST) {
+    toast(`${isFoe(ev[e + 3]!) ? 'Enemy' : "Your ally's"} ${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
   }
+}
+
+/** A player's HQ fell in a match of four: says so, and when it is yours and your ally stands, you watch the rest. */
+function playerOut(player: number): void {
+  if (player > 0) {
+    toast(`${playerName(player)} is out of the match`, 5000);
+    return;
+  }
+  const ally = looks.findIndex((l, p) => p > 0 && l.side === 0 && !isOut(p));
+  if (ally < 0) return; // the match is over
+  sound.play('alert');
+  startWatching();
+  const [hx, hy] = map.hq[ally]!;
+  look(hx + 2, hy + 2, scene.rig.options.distances.normal);
+}
+
+/** Your HQ is gone and your ally fights on: hides everything that gives orders and shows the Leave button. */
+function startWatching(): void {
+  watching = true;
+  watchEl.hidden = false;
+  controls.cancelPlacement(true);
+  controls.selectBuilding(-1);
+  buildEl.hidden = true;
+  econEl.hidden = true;
+  refreshPlayUi();
+}
+
+/** "Your ally", or "Red (Chemical)". */
+function playerName(player: number): string {
+  const l = looks[player]!;
+  return l.name === 'Ally' ? 'Your ally' : `${l.name} (${shortName(matchFactions[player]!)})`;
 }
 
 /** "Base under attack" is said at most this often (the minimap ping and Last alert still update). */
@@ -1517,6 +1587,18 @@ let lastHitToast = -1e9;
 // ---- the end of a match ------------------------------------------------------
 
 const overEl = $('#over');
+/** Shown while you watch your ally after your HQ fell. */
+const watchEl = $('#watch');
+let watching = false;
+$('#watch-leave').addEventListener('click', () => matchOver(WINNER_LEFT, Number(document.body.dataset.tick)));
+/** The end screen's word for a match you left while your ally fought on. */
+const WINNER_LEFT = 3;
+
+function overCell(tag: 'th' | 'td', text: string): HTMLElement {
+  const cell = document.createElement(tag);
+  cell.textContent = text;
+  return cell;
+}
 
 /** Shows victory, defeat or a draw once, with the match's numbers; a finished match's save is cleared. */
 function matchOver(winner: number, tick: number): void {
@@ -1530,7 +1612,8 @@ function matchOver(winner: number, tick: number): void {
     }
     refreshContinue();
   }
-  const title = winner === 0 ? 'Victory' : winner === WINNER_DRAW ? 'Draw' : 'Defeat';
+  watchEl.hidden = true;
+  const title = winner === 0 ? 'Victory' : winner === WINNER_DRAW ? 'Draw' : winner === WINNER_LEFT ? 'You left the match' : 'Defeat';
   document.body.dataset.winner = String(winner);
   $('#over-title').textContent = title;
   $('#over-time').textContent = `${isLab() ? 'Battle lab' : FACTIONS[matchFaction]!.name} · ${playTime(tick)}`;
@@ -1554,12 +1637,23 @@ function matchOver(winner: number, tick: number): void {
   table.replaceChildren(
     ...rows.map(([label, field]) => {
       const tr = document.createElement('tr');
-      for (const text of [label, p(0, field), p(1, field)]) {
-        const td = document.createElement(text === label ? 'th' : 'td');
-        td.textContent = text;
-        tr.append(td);
-      }
+      const th = document.createElement('th');
+      th.textContent = label;
+      tr.append(th, ...looks.map((_, player) => overCell('td', p(player, field))));
       return tr;
+    }),
+  );
+  $('#over-players').replaceChildren(
+    overCell('th', ''),
+    ...looks.map((l, player) => {
+      const th = overCell('th', l.name);
+      if (looks.length > 2) {
+        th.style.color = l.colour;
+        const small = document.createElement('small');
+        small.textContent = shortName(matchFactions[player]!);
+        th.append(small);
+      }
+      return th;
     }),
   );
   sound.play(winner === 0 ? 'group' : 'cancel');
@@ -1587,7 +1681,7 @@ $('#over-look').addEventListener('click', () => {
 });
 
 productionBtn.addEventListener('click', () => {
-  if (mode !== 'match' || isLab()) return;
+  if (mode !== 'match' || isLab() || amOut()) return;
   controls.cancelPlacement(true);
   if (controls.selectedBuilding >= 0) controls.selectBuilding(-1);
   buildEl.hidden = !buildEl.hidden;
@@ -1667,7 +1761,7 @@ function refreshPlayUi(): void {
     b.innerHTML = `${g + 1}${size ? `<small>${size}</small>` : ''}`;
   }
   const placing = controls.placement;
-  sideCommands.hidden = !settings.commands || placing !== null;
+  sideCommands.hidden = !settings.commands || placing !== null || watching;
   placeBar.hidden = placing === null;
   if (placing) {
     const t = BUILDINGS[placing.type]!;
@@ -1686,7 +1780,7 @@ function refreshPlayUi(): void {
       placeBar.classList.toggle('bad', why !== PLACE_OK);
     }
   }
-  productionBtn.disabled = mode !== 'match' || isLab();
+  productionBtn.disabled = mode !== 'match' || isLab() || watching;
   productionBtn.hidden = isLab();
   productionBtn.setAttribute('aria-pressed', String(!buildEl.hidden));
   groupsEl.hidden = !settings.groups;
@@ -1818,14 +1912,12 @@ $('#mm-new').addEventListener('click', () => {
 });
 $('#mm-start').addEventListener('click', () => {
   if (run.running) run.end('stopped');
-  startWorld('match', undefined, { ...defaultSetup(), map: settings.map }, [settings.faction, settings.enemy]);
+  const sides = sidesOn(MAPS[settings.map]!, settings.teams);
+  const factions = [settings.faction, settings.enemy];
+  if (sides) slotsOf(sides).forEach((p, k) => (factions[p] = settings.others[k]!));
+  startWorld('match', undefined, { ...defaultSetup(), map: settings.map, ...(sides ? { sides } : {}) }, factions);
   closeOverlays();
 });
-
-/** "Civil Engineering" is "Civil" on a button. */
-function shortName(f: number): string {
-  return FACTIONS[f]!.name.replace(' Engineering', '');
-}
 
 /** A row of buttons, one for each faction. */
 function factionButtons(row: HTMLElement, name: string, chosen: () => number, choose: (f: number) => void): () => void {
@@ -1856,12 +1948,12 @@ factionButtons($('#mm-enemy'), 'enemy', () => settings.enemy, (f) => {
 });
 /** The maps with salvage fields: those a base-building match can be played on. */
 function matchMaps(): number[] {
-  return MAPS.flatMap((m, k) => (m.fields.length > 0 && !isForFour(m) ? [k] : []));
+  return MAPS.flatMap((m, k) => (m.fields.length > 0 ? [k] : []));
 }
 
-/** Every map with terrain, those for four players too. */
+/** The open ground and every map with terrain. */
 function labMaps(): number[] {
-  return [MAP_OPEN, ...MAPS.flatMap((m, k) => (m.fields.length > 0 ? [k] : []))];
+  return [MAP_OPEN, ...matchMaps()];
 }
 
 /** A row of buttons, one for each of `list` (indexes in MAPS). */
@@ -1886,7 +1978,38 @@ function mapButtons(row: HTMLElement, list: readonly number[], chosen: () => num
 mapButtons($('#mm-maps'), matchMaps(), () => settings.map, (k) => {
   settings.map = k;
   saveSettings();
+  refreshOpponents();
 });
+for (let k = 0; k < 3; k++) {
+  factionButtons($(`#mm-other-${k}`), 'other', () => settings.others[k]!, (f) => {
+    settings.others[k] = f;
+    saveSettings();
+  });
+}
+const teamButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-teams]')];
+for (const b of teamButtons) {
+  b.addEventListener('click', () => {
+    settings.teams = b.dataset.teams === '1';
+    saveSettings();
+    refreshOpponents();
+  });
+}
+
+/** One opponent, or on a map for four, teams or not and a faction for each of the three others. */
+function refreshOpponents(): void {
+  const sides = sidesOn(MAPS[settings.map]!, settings.teams);
+  $('#mm-two').hidden = sides !== undefined;
+  $('#mm-four').hidden = sides === undefined;
+  for (const b of teamButtons) b.setAttribute('aria-pressed', String((b.dataset.teams === '1') === settings.teams));
+  if (!sides) return;
+  const four = playerLooks(sides);
+  slotsOf(sides).forEach((p, k) => {
+    const label = $(`#mm-other-label-${k}`);
+    label.textContent = four[p]!.side === 0 ? 'Your ally' : settings.teams ? `Enemy ${k}` : `Enemy ${k + 1}`;
+    label.style.color = four[p]!.colour;
+  });
+}
+refreshOpponents();
 
 // ---- Battle lab -----------------------------------------------------------------
 

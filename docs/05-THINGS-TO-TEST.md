@@ -3,9 +3,18 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.14.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.15.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.15.0: four-player matches (about 40 minutes)
+
+- [ ] **15-1 Menu:** Main menu, map Canyon Crossing. *You can choose 2 v 2 or Free for all, and a faction for each of the three computers.*
+- [ ] **15-2 2 v 2:** play a match. *Your ally's base, in blue, is in sight from the start. Your units never fire at the ally's. Note how long the match takes; the target is 15 to 30 minutes.*
+- [ ] **15-3 Colors:** look at a fight and at the minimap. *Can you tell at once whose units are whose? You are green, the ally blue, the enemies red and yellow.*
+- [ ] **15-4 Watching:** in a 2 v 2, build nothing and let your HQ fall (after about 7 minutes). *The view goes to your ally, the match goes on, and Leave ends it.*
+- [ ] **15-5 Free for all:** play one. *Three enemies, also fighting each other. Is it too hard?*
+- [ ] **15-6 Frame rate:** note it late in a match of four (Menu > Stress panel).
 
 ### v0.14.0: the 1,000-unit speed test (about 5 minutes)
 
@@ -41,7 +50,7 @@ Results go in as the owner reports them. Newest version first.
 
 ## Waiting for a decision
 
-- Four-player matches, 2 against 2: does the match go on when your HQ falls but your ally's stands? Proposed: yes, with the choice to leave.
+Nothing right now.
 
 ## Passed
 

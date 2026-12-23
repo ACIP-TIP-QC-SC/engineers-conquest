@@ -417,7 +417,7 @@ describe('the Chemical side', () => {
     expect(b.lowPower(1)).toBe(false);
     steps(w, 15 * 60 * 6);
     expect(b.players[1]!.built).toBeGreaterThan(20);
-    expect(b.aiWaves).toBeGreaterThan(0);
+    expect(b.aiWaves[1]).toBeGreaterThan(0);
   });
 
   it('a big fight with gas, acid and garrisons gives the same result twice, and reloads mid-battle', () => {

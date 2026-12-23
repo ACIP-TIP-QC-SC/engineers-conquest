@@ -8,8 +8,8 @@ export interface StartMessage {
   unitCount: number;
   /** 'stress' for the Phase 1 test (both teams computer-run), 'play' to command team 0, 'match' for a base-building match. */
   mode: WorldMode;
-  /** For 'match': the player's faction, then the opponent's. */
-  factions?: [number, number];
+  /** For 'match': the player's faction, then the computers'. */
+  factions?: number[];
   /** For 'match': a base match or a Battle lab fight, the map and the computer side (default: a base match on Map 1). */
   setup?: MatchSetup;
 }

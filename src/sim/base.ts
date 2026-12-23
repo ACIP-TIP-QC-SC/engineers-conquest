@@ -91,7 +91,7 @@ export interface Building {
   mAim: number;
   /** Fence pylons: how far the live fence runs to the next pylon east (low 3 bits) and south (next 3 bits), in tiles; 0 for none. */
   link: number;
-  /** The same as the other side last saw it. */
+  /** The same as the other side last saw it. With more sides, six bits for each of them (see seenLink). */
   linkSeen: number;
   /** The update until which it is corroded and takes more damage. */
   corroded: number;
@@ -109,6 +109,8 @@ export interface Player {
   killed: number;
   bLost: number;
   bKilled: number;
+  /** With more than two players: 1 once their HQ fell. What they had left then goes too. */
+  out: number;
 }
 
 export interface Field extends FieldDef {
@@ -194,12 +196,14 @@ export const BS_LINK = 30;
  * used, then the results: units trained, lost and destroyed, buildings lost
  * and destroyed.
  */
-export const PLAYER_STRIDE = 9;
+export const PLAYER_STRIDE = 10;
 export const PS_BUILT = 4;
 export const PS_LOST = 5;
 export const PS_KILLED = 6;
 export const PS_BLOST = 7;
 export const PS_BKILLED = 8;
+/** 1 once the player's HQ fell in a match of more than two. */
+export const PS_OUT = 9;
 /** Values per salvage field in a snapshot: x, y, radius (tiles), amount, max. */
 export const FIELD_STRIDE = 5;
 
@@ -214,6 +218,8 @@ export const EV_BUILDING_LOST = 8;
 export const EV_BUILDING_HIT = 9;
 /** The match is over: winner (0 or 1, or 2 when both sides fell together). */
 export const EV_MATCH_OVER = 10;
+/** A player's HQ fell in a match of more than two: player. */
+export const EV_PLAYER_OUT = 13;
 /** Lightning between two spots: a jump of chain lightning, or a shock from a fence: x, y, x, y (sub-tiles). (11 is the world's.) */
 export const EV_ARC = 12;
 
@@ -246,15 +252,15 @@ export class Base {
   readonly setup: MatchSetup;
   /** WINNER_NONE while the match goes on, then the winning side or WINNER_DRAW. */
   winner = WINNER_NONE;
-  /** The scripted opponent: waves sent, update of the next wave, and where its army gathers. */
-  aiWaves = 0;
-  aiNextWave = 0;
-  aiGatherX = 0;
-  aiGatherY = 0;
+  /** The scripted computer players, a value for each player: waves sent, update of the next wave, and where their army gathers. */
+  readonly aiWaves: Int32Array;
+  readonly aiNextWave: Int32Array;
+  readonly aiGatherX: Int32Array;
+  readonly aiGatherY: Int32Array;
   /** Which sides have a live fence on each tile, one bit a side (rebuilt from the pylons' links). */
   readonly fence: Uint8Array;
 
-  constructor(world: World, map: MapDef, factions: readonly [number, number], setup: MatchSetup) {
+  constructor(world: World, map: MapDef, factions: readonly number[], setup: MatchSetup) {
     this.world = world;
     this.map = map;
     this.setup = setup;
@@ -266,6 +272,10 @@ export class Base {
     this.idle = new Int32Array(n);
     this.fence = new Uint8Array(world.map.width * world.map.height);
     const lab = setup.kind === 'lab';
+    this.aiWaves = new Int32Array(factions.length);
+    this.aiNextWave = new Int32Array(factions.length);
+    this.aiGatherX = new Int32Array(factions.length);
+    this.aiGatherY = new Int32Array(factions.length);
     this.players = factions.map((faction) => ({
       faction,
       cScrap: lab ? 0 : ECONOMY.startScrap * 100,
@@ -276,6 +286,7 @@ export class Base {
       killed: 0,
       bLost: 0,
       bKilled: 0,
+      out: 0,
     }));
     this.fields = map.fields.map((f) => ({ ...f, max: f.amount }));
     this.place = { width: map.width, height: map.height, noBuild: map.ground.noBuild, buildings: this.buildings, fields: this.fields };
@@ -284,51 +295,57 @@ export class Base {
       return;
     }
 
-    // Each side starts with its HQ; the opponent also gets a few
-    // finished buildings (below).
-    for (let p = 0; p < 2; p++) {
+    // Each player starts with an HQ; the computers also get a few finished buildings.
+    for (let p = 0; p < factions.length; p++) {
       const fac = FACTIONS[factions[p]!]!;
       const [hx, hy] = map.hq[p]!;
       this.addBuilding(fac.hq, p, hx, hy, B_DONE);
     }
-    // The opponent starts built up: power, a refinery with its harvester, a barracks,
-    // a factory and one defense that fires at ground units.
-    const enemy = FACTIONS[factions[1]]!;
-    const [ex, ey] = map.hq[1];
+    for (let p = 1; p < factions.length; p++) this.startComputer(p);
+    this.mapChanged();
+    this.updatePower();
+    for (const b of this.buildings) {
+      if (b.owner >= 1 && BUILDINGS[b.type]!.trains.length > 0) {
+        b.rallyX = this.aiGatherX[b.owner]!;
+        b.rallyY = this.aiGatherY[b.owner]!;
+      }
+    }
+  }
+
+  /**
+   * Computer player p starts built up: power, a refinery with its harvester, a barracks,
+   * a factory and one defense that fires at ground units.
+   */
+  private startComputer(p: number): void {
+    const { map } = this;
+    const fac = FACTIONS[this.players[p]!.faction]!;
+    const [ex, ey] = map.hq[p]!;
     const roles: BuildingRole[] = ['power', 'refinery', 'barracks', 'power', 'factory', 'defense'];
     // A faction whose factory makes nothing that fights yet gets a second barracks.
-    const makesFighters = BUILDINGS.some((b) => b.faction === enemy.index && b.role === 'factory' && b.trains.some((u) => UNITS[u]!.weapon >= 0));
+    const makesFighters = BUILDINGS.some((b) => b.faction === fac.index && b.role === 'factory' && b.trains.some((u) => UNITS[u]!.weapon >= 0));
     if (!makesFighters) roles.push('barracks');
     for (const role of roles) {
       const t = BUILDINGS.find(
-        (b) => b.faction === enemy.index && b.role === role && (role !== 'defense' || (b.weapon >= 0 && WEAPONS[b.weapon]!.ground === 1)),
+        (b) => b.faction === fac.index && b.role === role && (role !== 'defense' || (b.weapon >= 0 && WEAPONS[b.weapon]!.ground === 1)),
       );
       if (!t) continue;
-      const spot = this.findSpot(1, t.index, ex, ey);
+      const spot = this.findSpot(p, t.index, ex, ey);
       if (!spot) continue;
-      const id = this.addBuilding(t.index, 1, spot[0], spot[1], B_DONE);
+      const id = this.addBuilding(t.index, p, spot[0], spot[1], B_DONE);
       if (role === 'refinery') this.mapChanged();
       if (role === 'refinery') this.spawnHarvester(id);
     }
-    this.mapChanged();
-    this.updatePower();
-    // Where the opponent's army gathers: from its HQ toward the middle of the map.
-    const hq = BUILDINGS[enemy.hq]!;
-    const hx2 = F.fromInt(ex) + ((hq.w * F.ONE) >> 1);
-    const hy2 = F.fromInt(ey) + ((hq.h * F.ONE) >> 1);
+    // Where its army gathers: from its HQ toward the middle of the map.
+    const hq = BUILDINGS[fac.hq]!;
+    const hx = F.fromInt(ex) + ((hq.w * F.ONE) >> 1);
+    const hy = F.fromInt(ey) + ((hq.h * F.ONE) >> 1);
     const midX = F.fromInt(map.width >> 1);
     const midY = F.fromInt(map.height >> 1);
-    const len = F.distance(hx2, hy2, midX, midY) || 1;
+    const len = F.distance(hx, hy, midX, midY) || 1;
     const g = COMBAT.opponent.gatherTiles * F.ONE;
-    this.aiGatherX = hx2 + Math.trunc(((midX - hx2) * g) / len);
-    this.aiGatherY = hy2 + Math.trunc(((midY - hy2) * g) / len);
-    this.aiNextWave = COMBAT.opponent.firstWaveTicks;
-    for (const b of this.buildings) {
-      if (b.owner === 1 && BUILDINGS[b.type]!.trains.length > 0) {
-        b.rallyX = this.aiGatherX;
-        b.rallyY = this.aiGatherY;
-      }
-    }
+    this.aiGatherX[p] = hx + Math.trunc(((midX - hx) * g) / len);
+    this.aiGatherY[p] = hy + Math.trunc(((midY - hy) * g) / len);
+    this.aiNextWave[p] = COMBAT.opponent.firstWaveTicks;
   }
 
   /** Battle lab: no bases; each side's army stands on its side of the middle, or where the map says. */
@@ -408,7 +425,13 @@ export class Base {
 
   /** Puts a saved base back. The lists are refilled in place: placement reads them by reference. */
   loadState(s: BaseSave): void {
-    unpack(this, s.arrays);
+    const arrays = { ...s.arrays };
+    // Saves from before 0.15.0 have one computer player, and a single number for each of these.
+    for (const k of ['aiWaves', 'aiNextWave', 'aiGatherX', 'aiGatherY']) {
+      const v = arrays[k];
+      if (typeof v === 'number') arrays[k] = [0, v];
+    }
+    unpack(this, arrays);
     s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
     this.buildings.length = 0;
     for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, corroded: b.corroded ?? 0, queue: [...b.queue] });
@@ -454,7 +477,7 @@ export class Base {
       aim: 0,
       aiNext: 0,
       fought: this.world.tick,
-      seenBy: 1 << owner,
+      seenBy: 1 << this.sideOf(owner),
       ghostFor: 0,
       mState: B_GONE,
       mProgress: 0,
@@ -499,13 +522,27 @@ export class Base {
     return true;
   }
 
-  /** Side `owner`'s buildings (left out: anyone's) went up or came down: routes and reachable ground change. */
+  private sideOf(player: number): number {
+    return this.world.sideOf[player]!;
+  }
+
+  /** What `side` last saw of the live fence from pylon b of another side. */
+  private seenLink(b: Building, side: number): number {
+    return (b.linkSeen >> this.linkShift(b, side)) & 63;
+  }
+
+  private linkShift(b: Building, side: number): number {
+    const { sides } = this.world;
+    return 6 * (((side - this.sideOf(b.owner) + sides) % sides) - 1);
+  }
+
+  /** Player `owner`'s buildings (left out: anyone's) went up or came down: routes and reachable ground change. */
   private mapChanged(owner = -1): void {
     const w = this.world;
     w.map.refresh();
     w.mapChanged();
     // The other side finds out when it sees it (see remember()).
-    for (let team = 0; team < this.players.length; team++) if (owner < 0 || owner === team || !w.fogOn) w.viewChanged(team);
+    for (let side = 0; side < w.sides; side++) if (owner < 0 || this.sideOf(owner) === side || !w.fogOn) w.viewChanged(side);
   }
 
   /** Puts the buildings of a loaded save on the map. */
@@ -520,21 +557,21 @@ export class Base {
     map.refresh();
   }
 
-  /** Draws the buildings side `team` knows of on its own map. */
-  drawView(view: TileMap, team: number): void {
+  /** Draws the buildings `side` knows of on its own map. */
+  drawView(view: TileMap, side: number): void {
     view.blocked.set(view.rock);
     view.building.fill(-1);
     // Buildings that are gone come first, so what stands there now covers them.
     for (const gone of [true, false]) {
       this.buildings.forEach((b, id) => {
-        if ((b.state === B_GONE) !== gone || !(((gone ? b.ghostFor : b.seenBy) >> team) & 1)) return;
+        if ((b.state === B_GONE) !== gone || !(((gone ? b.ghostFor : b.seenBy) >> side) & 1)) return;
         const t = BUILDINGS[b.type]!;
         view.setFootprint(b.tx, b.ty, t.w, t.h, id);
       });
     }
-    // The other side's live fences, as this side last saw them, keep its soldiers out.
+    // The other sides' live fences, as this side last saw them, keep its soldiers out.
     view.fence.fill(0);
-    for (const b of this.buildings) if (b.owner !== team && b.linkSeen) this.eachFenceTile(b, b.linkSeen, (c) => (view.fence[c] = 1));
+    for (const b of this.buildings) if (this.sideOf(b.owner) !== side && b.linkSeen) this.eachFenceTile(b, this.seenLink(b, side), (c) => (view.fence[c] = 1));
     view.refresh();
   }
 
@@ -549,7 +586,7 @@ export class Base {
 
   private layFences(): void {
     this.fence.fill(0);
-    for (const b of this.buildings) if (b.link) this.eachFenceTile(b, b.link, (c) => (this.fence[c]! |= 1 << b.owner));
+    for (const b of this.buildings) if (b.link) this.eachFenceTile(b, b.link, (c) => (this.fence[c]! |= 1 << this.sideOf(b.owner)));
   }
 
   /**
@@ -578,7 +615,10 @@ export class Base {
       if (link === b.link) continue;
       b.link = link;
       changed = true;
-      if (!this.world.fogOn) b.linkSeen = link;
+      if (!this.world.fogOn) {
+        b.linkSeen = 0;
+        for (let k = 1; k < this.world.sides; k++) b.linkSeen |= link << (6 * (k - 1));
+      }
     }
     if (!changed) return;
     this.layFences();
@@ -595,7 +635,7 @@ export class Base {
 
   /** The other sides' live fences on a tile keep soldiers of `team` out. */
   fencedOff(cell: number, team: number): boolean {
-    return (this.fence[cell]! & ~(1 << team)) !== 0;
+    return (this.fence[cell]! & ~(1 << this.sideOf(team))) !== 0;
   }
 
   /** Every few updates, vehicles standing in or crossing an enemy fence get a shock. */
@@ -604,11 +644,11 @@ export class Base {
     if (w.tick % COMBAT.fence.everyTicks !== 0) return;
     for (let i = 0; i < w.unitCount; i++) {
       if (!w.alive[i] || w.inside[i]! >= 0 || !isVehicle(w.utype[i]!)) continue;
-      const by = this.fence[w.map.cellAt(w.x[i]!, w.y[i]!)]! & ~(1 << w.team[i]!);
+      const by = this.fence[w.map.cellAt(w.x[i]!, w.y[i]!)]! & ~(1 << w.sideOf[w.team[i]!]!);
       if (!by) continue;
       const r = w.radius[i]!;
       w.emit(EV_ARC, w.x[i]! - r, w.y[i]!, w.x[i]! + r, w.y[i]!, 0, 0);
-      w.hurtUnit(i, FENCE_SHOCK, 100, by & 1 ? 0 : 1);
+      w.hurtUnit(i, FENCE_SHOCK, 100, w.sideOf.findIndex((side) => (by >> side) & 1));
     }
   }
 
@@ -647,8 +687,10 @@ export class Base {
     if (tick % 15 === 0) this.checkVictory();
     if (this.setup.opponent && this.winner === WINNER_NONE) {
       if (this.setup.kind === 'lab') this.updateLabOpponent();
-      else this.updateOpponent();
+      // Not all in the same update, to spread the work.
+      else for (let p = 1; p < this.players.length; p++) if (tick % 15 === (3 + 4 * p) % 15 && !this.players[p]!.out) this.updateComputer(p);
     }
+    this.clearFallen();
     this.updateConstruction();
     this.updateProduction();
     if (tick % 15 === 7) {
@@ -763,7 +805,7 @@ export class Base {
       const t = BUILDINGS[b.type]!;
       if (b.state !== B_DONE || t.role !== 'repair' || !FACTIONS[t.faction]!.decon || this.players[b.owner]!.powerMade === 0) return;
       const [cx, cy] = this.middleOf(id);
-      w.clearGas(1 - b.owner, cx, cy, ECONOMY.bayRadius);
+      w.clearEnemyGas(b.owner, cx, cy, ECONOMY.bayRadius);
       for (let i = 0; i < w.unitCount; i++) {
         if (w.corroded[i]! > 0 && w.alive[i] && w.team[i] === b.owner && w.inside[i]! < 0 && F.distance(w.x[i]!, w.y[i]!, cx, cy) <= ECONOMY.bayRadius) w.corroded[i] = 0;
       }
@@ -776,7 +818,7 @@ export class Base {
       const reach = BUILDINGS[b.type]!.scrubTiles;
       if (reach === 0 || b.state !== B_DONE || this.lowPower(b.owner)) return;
       const [cx, cy] = this.middleOf(id);
-      this.world.clearGas(1 - b.owner, cx, cy, reach * F.ONE);
+      this.world.clearEnemyGas(b.owner, cx, cy, reach * F.ONE);
     });
   }
 
@@ -800,25 +842,25 @@ export class Base {
       let r = b.state === B_DONE ? t.sight : COMBAT.fog.risingSight;
       // A minimap tower needs power to see far.
       if (t.role === 'radar' && this.lowPower(b.owner)) r = Math.min(r, COMBAT.fog.buildingSight);
-      reveal(map, this.world.map.width, this.world.map.height, b.tx + (t.w >> 1), b.ty + (t.h >> 1), r, 1 << b.owner);
+      reveal(map, this.world.map.width, this.world.map.height, b.tx + (t.w >> 1), b.ty + (t.h >> 1), r, 1 << this.sideOf(b.owner));
     }
   }
 
-  /** Whether `team` sees any tile of the ground building `id` stands (or stood) on. */
-  inSight(id: number, team: number): boolean {
+  /** Whether `side` sees any tile of the ground building `id` stands (or stood) on. */
+  inSight(id: number, side: number): boolean {
     const b = this.buildings[id]!;
-    if (b.owner === team || !this.world.fogOn) return true;
+    if (this.sideOf(b.owner) === side || !this.world.fogOn) return true;
     const t = BUILDINGS[b.type]!;
     const size = this.world.map.width;
     for (let y = b.ty; y < b.ty + t.h; y++) {
-      for (let x = b.tx; x < b.tx + t.w; x++) if ((this.world.fogNow[y * size + x]! >> team) & 1) return true;
+      for (let x = b.tx; x < b.tx + t.w; x++) if ((this.world.fogNow[y * size + x]! >> side) & 1) return true;
     }
     return false;
   }
 
-  /** Whether `team` has ever seen building `id`. */
+  /** Whether player `team`'s side has ever seen building `id`. */
   known(id: number, team: number): boolean {
-    return !this.world.fogOn || ((this.buildings[id]!.seenBy >> team) & 1) === 1;
+    return !this.world.fogOn || ((this.buildings[id]!.seenBy >> this.sideOf(team)) & 1) === 1;
   }
 
   /** Whether the player's screen still shows enemy building `id`, seen earlier. */
@@ -831,23 +873,25 @@ export class Base {
     let news = 0; // one bit for each side that learned of a change
     this.buildings.forEach((b, id) => {
       if (b.state === B_GONE && b.mState === B_GONE && !b.ghostFor && !b.linkSeen) return;
-      const enemy = 1 - b.owner;
-      if (!this.inSight(id, enemy)) return;
-      const bit = 1 << enemy;
-      if (b.state === B_GONE) {
-        news |= b.ghostFor & bit;
-        b.ghostFor &= ~bit;
-      } else if (!(b.seenBy & bit)) {
-        b.seenBy |= bit;
-        news |= bit;
+      for (let side = 0; side < this.world.sides; side++) {
+        if (side === this.sideOf(b.owner) || !this.inSight(id, side)) continue;
+        const bit = 1 << side;
+        if (b.state === B_GONE) {
+          news |= b.ghostFor & bit;
+          b.ghostFor &= ~bit;
+        } else if (!(b.seenBy & bit)) {
+          b.seenBy |= bit;
+          news |= bit;
+        }
+        if (this.seenLink(b, side) !== b.link) {
+          const shift = this.linkShift(b, side);
+          b.linkSeen = (b.linkSeen & ~(63 << shift)) | (b.link << shift);
+          news |= bit;
+        }
+        if (side === 0) this.note(b);
       }
-      if (b.linkSeen !== b.link) {
-        b.linkSeen = b.link;
-        news |= bit;
-      }
-      if (enemy === 0) this.note(b);
     });
-    for (let team = 0; team < this.players.length; team++) if ((news >> team) & 1) this.world.viewChanged(team);
+    for (let side = 0; side < this.world.sides; side++) if ((news >> side) & 1) this.world.viewChanged(side);
   }
 
   private note(b: Building): void {
@@ -1062,13 +1106,16 @@ export class Base {
     // Soldiers inside step out unhurt.
     if (t.garrison > 0) this.unload(id);
     // The player saw it go: nothing is left to remember.
-    if (b.owner === 1 && this.inSight(id, 0)) b.mState = B_GONE;
-    const enemy = 1 - b.owner;
-    const knew = this.world.fogOn && ((b.seenBy >> enemy) & 1) === 1;
-    const saw = this.inSight(id, enemy);
-    if (knew && !saw) b.ghostFor |= 1 << enemy;
+    if (this.sideOf(b.owner) !== 0 && this.inSight(id, 0)) b.mState = B_GONE;
+    const saw: number[] = [];
+    for (let side = 0; side < this.world.sides; side++) {
+      const knew = side !== this.sideOf(b.owner) && this.world.fogOn && ((b.seenBy >> side) & 1) === 1;
+      if (!knew) continue;
+      if (this.inSight(id, side)) saw.push(side);
+      else b.ghostFor |= 1 << side;
+    }
     this.mapChanged(b.owner);
-    if (knew && saw) this.world.viewChanged(enemy);
+    for (const side of saw) this.world.viewChanged(side);
     this.updatePower();
   }
 
@@ -1092,7 +1139,7 @@ export class Base {
   /** Whether building `id` stands and belongs to an enemy of `team`. */
   targetable(id: number, team: number): boolean {
     const b = this.buildings[id];
-    return !!b && b.owner !== team && (b.state === B_RISING || b.state === B_DONE);
+    return !!b && this.world.foes(b.owner, team) && (b.state === B_RISING || b.state === B_DONE);
   }
 
   /** The point of building `id` nearest (x, y): (x, y) clamped to its footprint. */
@@ -1149,7 +1196,7 @@ export class Base {
       const cy = F.fromInt(b.ty) + ((t.h * F.ONE) >> 1);
       let tgt = b.target;
       if (tgt >= 0) {
-        if (!w.alive[tgt] || w.team[tgt] === b.owner || !w.sees(b.owner, w.x[tgt]!, w.y[tgt]!) || w.inside[tgt]! >= 0 || !w.buildingReaches(id, weapon.range, w.x[tgt]!, w.y[tgt]!)) tgt = -1;
+        if (!w.alive[tgt] || !w.foes(w.team[tgt]!, b.owner) || !w.sees(b.owner, w.x[tgt]!, w.y[tgt]!) || w.inside[tgt]! >= 0 || !w.buildingReaches(id, weapon.range, w.x[tgt]!, w.y[tgt]!)) tgt = -1;
       }
       if (tgt < 0 && (id + w.tick) % COMBAT.targetScanTicks === 0) {
         tgt = w.nearestInSights(b.owner, cx, cy, weapon, defenseReach(t) - weapon.range);
@@ -1204,7 +1251,7 @@ export class Base {
       b.hp = 0;
       this.removeBuilding(id);
       this.players[b.owner]!.bLost++;
-      if (by !== b.owner) {
+      if (w.foes(by, b.owner)) {
         this.players[by]!.bKilled++;
         w.credit(source, by, t.cost);
       }
@@ -1218,18 +1265,18 @@ export class Base {
   unitLost(i: number, by: number): void {
     const owner = this.world.team[i]!;
     this.players[owner]!.lost++;
-    if (by !== owner) this.players[by]!.killed++;
+    if (this.world.foes(by, owner)) this.players[by]!.killed++;
   }
 
   /**
-   * A side whose HQ is gone has lost, whatever else it has left; in the Battle
-   * lab, a side with no units left. The last side standing wins. Checked once a
-   * second. (With allies, a team will be out when every HQ on it is gone.)
+   * A player whose HQ is gone is out, whatever else they have left; in the Battle
+   * lab, a player with no units left. The last side with a player standing wins, and
+   * the match is over for the player once their side is out. Checked once a second.
    */
   private checkVictory(): void {
     if (this.winner !== WINNER_NONE) return;
     const w = this.world;
-    const standing = [false, false];
+    const standing = this.players.map(() => false);
     if (this.setup.kind === 'lab') {
       for (let i = 0; i < w.unitCount; i++) if (w.alive[i]) standing[w.team[i]!] = true;
     } else {
@@ -1237,25 +1284,57 @@ export class Base {
         if (b.state === B_DONE && BUILDINGS[b.type]!.role === 'hq') standing[b.owner] = true;
       }
     }
-    if (standing[0] && standing[1]) return;
-    this.winner = standing[0] ? 0 : standing[1] ? 1 : WINNER_DRAW;
+    const left = new Set<number>();
+    standing.forEach((up, p) => {
+      if (up) left.add(this.sideOf(p));
+      else if (this.players.length > 2 && !this.players[p]!.out) {
+        this.players[p]!.out = 1;
+        w.emit(EV_PLAYER_OUT, p, 0, 0, 0, 0, 0);
+      }
+    });
+    if (left.has(0) && left.size > 1) return;
+    this.winner = left.has(0) ? 0 : left.size > 0 ? 1 : WINNER_DRAW;
     w.emit(EV_MATCH_OVER, this.winner, 0, 0, 0, 0, 0);
+  }
+
+  /** What a player who is out had left goes too, a few buildings and units each update. */
+  private clearFallen(): void {
+    const w = this.world;
+    this.players.forEach((p, owner) => {
+      if (!p.out) return;
+      let n = COMBAT.fall.buildingsPerTick;
+      for (let id = 0; id < this.buildings.length && n > 0; id++) {
+        const b = this.buildings[id]!;
+        if (b.owner !== owner || b.state === B_GONE) continue;
+        this.removeBuilding(id);
+        p.bLost++;
+        w.emit(EV_BUILDING_LOST, id, b.type, owner, 0, 0, 0);
+        n--;
+      }
+      n = COMBAT.fall.unitsPerTick;
+      for (let i = 0; i < w.unitCount && n > 0; i++) {
+        if (!w.alive[i] || w.team[i] !== owner) continue;
+        w.kill(i, owner, -1);
+        n--;
+      }
+    });
   }
 
   // ---- the scripted opponent (a stand-in until Phase 5) -------------------------
 
   /**
-   * Side 1 keeps its barracks and factory busy with a fixed mix of its
+   * Computer player `p` keeps its barracks and factory busy with a fixed mix of its
    * faction's fighting units, gathers them in front of its base, and sends them
-   * at the player's base in waves that grow each time. It repairs damaged buildings,
+   * at the nearest enemy base in waves that grow each time. It repairs damaged buildings,
    * but rebuilds nothing.
    */
-  private updateOpponent(): void {
+  private updateComputer(p: number): void {
     const w = this.world;
-    if (w.tick % 15 !== 7) return;
+    const gatherX = this.aiGatherX[p]!;
+    const gatherY = this.aiGatherY[p]!;
     for (const b of this.buildings) {
-      if (b.owner === 1 && b.state === B_DONE && b.hp < BUILDINGS[b.type]!.hp) b.repairing = 1;
-      if (b.owner !== 1 || b.state !== B_DONE || b.queue.length > 0) continue;
+      if (b.owner === p && b.state === B_DONE && b.hp < BUILDINGS[b.type]!.hp) b.repairing = 1;
+      if (b.owner !== p || b.state !== B_DONE || b.queue.length > 0) continue;
       const fighters = BUILDINGS[b.type]!.trains.filter((u) => UNITS[u]!.weapon >= 0);
       if (fighters.length === 0) continue;
       // The first unit listed three times as often as each of the others.
@@ -1263,12 +1342,12 @@ export class Base {
       b.queue.push(mix[b.aiNext % mix.length]!);
       b.aiNext++;
     }
-    const goal = this.opponentTarget(this.aiGatherX, this.aiGatherY);
+    const goal = this.computerTarget(p, gatherX, gatherY);
     const at = goal >= 0 ? this.middleOf(goal) : null;
     let breach = -1; // units near each other break the same wall
     const ready: number[] = [];
     for (let i = 0; i < w.unitCount; i++) {
-      if (!w.alive[i] || w.team[i] !== 1 || UNITS[w.utype[i]!]!.weapon < 0) continue;
+      if (!w.alive[i] || w.team[i] !== p || UNITS[w.utype[i]!]!.weapon < 0) continue;
       const o = w.order[i]!;
       if (o === ORDER_ATTACK) continue;
       if (o === ORDER_FORCE_FIRE) {
@@ -1276,11 +1355,11 @@ export class Base {
         if (at && w.enemyInRange(i)) w.attackMove([i], at[0], at[1]);
         continue;
       }
-      const home = F.distance(w.x[i]!, w.y[i]!, this.aiGatherX, this.aiGatherY) <= COMBAT.opponent.gatherTiles * 2 * F.ONE;
+      const home = F.distance(w.x[i]!, w.y[i]!, gatherX, gatherY) <= COMBAT.opponent.gatherTiles * 2 * F.ONE;
       if (!home && goal >= 0 && w.standing[i] && w.idleGun(i)) {
         // Standing about with nothing in range: walled off? Then force fire at the wall.
         const t = w.target[i]! - w.unitCount;
-        const aim = t >= 0 && this.targetable(t, 1) ? t : this.opponentTarget(w.x[i]!, w.y[i]!);
+        const aim = t >= 0 && this.targetable(t, p) ? t : this.computerTarget(p, w.x[i]!, w.y[i]!);
         const wall = this.wallInTheWay(i, aim);
         if (wall >= 0) {
           if (breach < 0 || !this.wallNear(i, breach)) breach = wall;
@@ -1297,22 +1376,22 @@ export class Base {
       if (o === ORDER_IDLE) w.guardSpot(i, w.x[i]!, w.y[i]!);
       ready.push(i);
     }
-    if (w.tick < this.aiNextWave || !at) return;
-    const size = COMBAT.opponent.waveBase + COMBAT.opponent.waveGrowth * this.aiWaves;
+    if (w.tick < this.aiNextWave[p]! || !at) return;
+    const size = COMBAT.opponent.waveBase + COMBAT.opponent.waveGrowth * this.aiWaves[p]!;
     const wave = ready.slice(0, size);
     if (wave.length === 0) return;
     w.attackMove(wave, at[0], at[1]);
-    this.aiWaves++;
-    this.aiNextWave = w.tick + COMBAT.opponent.waveTicks;
+    this.aiWaves[p]!++;
+    this.aiNextWave[p] = w.tick + COMBAT.opponent.waveTicks;
   }
 
-  /** The player's building nearest (x, y) that the computer has seen, walls left out, or -1. It always knows where the HQ is: the start spots are on the map. */
-  private opponentTarget(x: Fixed, y: Fixed): number {
+  /** The enemy building nearest (x, y) that computer player `p` has seen, walls left out, or -1. It always knows where the HQs are: the start spots are on the map. */
+  private computerTarget(p: number, x: Fixed, y: Fixed): number {
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
-      if (!this.targetable(id, 1) || this.isBarrier(id)) continue;
-      if (!this.known(id, 1) && BUILDINGS[this.buildings[id]!.type]!.role !== 'hq') continue;
+      if (!this.targetable(id, p) || this.isBarrier(id)) continue;
+      if (!this.known(id, p) && BUILDINGS[this.buildings[id]!.type]!.role !== 'hq') continue;
       const [cx, cy] = this.middleOf(id);
       const d = F.distance(x, y, cx, cy);
       if (best < 0 || d < bestD) {
@@ -1337,14 +1416,15 @@ export class Base {
    */
   private wallInTheWay(i: number, goal: number): number {
     const w = this.world;
+    const p = w.team[i]!;
     const u = UNITS[w.utype[i]!]!;
     const cls = w.classOf(i);
-    const [sx, sy] = this.besideCell(goal, w.x[i]!, w.y[i]!, cls, w.areaOf(i), 1);
+    const [sx, sy] = this.besideCell(goal, w.x[i]!, w.y[i]!, cls, w.areaOf(i), p);
     if (this.edgeDistance(sx, sy, goal) <= (WEAPONS[u.weapon]!.range * 7) >> 3) return -1;
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
-      if (!this.targetable(id, 1) || !this.isBarrier(id) || !this.known(id, 1)) continue;
+      if (!this.targetable(id, p) || !this.isBarrier(id) || !this.known(id, p)) continue;
       const [cx, cy] = this.middleOf(id);
       const d = F.distance(sx, sy, cx, cy) + this.edgeDistance(cx, cy, goal);
       if (best < 0 || d < bestD) {
@@ -1778,8 +1858,8 @@ export class Base {
       out[o + BS_OWNER] = b.owner;
       out[o + BS_TX] = b.tx;
       out[o + BS_TY] = b.ty;
-      out[o + BS_LINK] = viewer >= 0 && b.owner !== viewer ? b.linkSeen : b.link;
-      if (viewer === 0 && b.owner !== 0 && !this.inSight(id, 0)) {
+      out[o + BS_LINK] = viewer >= 0 && this.sideOf(b.owner) !== this.sideOf(viewer) ? this.seenLink(b, this.sideOf(viewer)) : b.link;
+      if (viewer === 0 && this.sideOf(b.owner) !== 0 && !this.inSight(id, 0)) {
         out[o + BS_STATE] = b.mState;
         out[o + BS_PROGRESS] = b.mProgress;
         out[o + BS_HP] = b.mHp;
@@ -1822,6 +1902,7 @@ export class Base {
       out[k * PLAYER_STRIDE + PS_KILLED] = p.killed;
       out[k * PLAYER_STRIDE + PS_BLOST] = p.bLost;
       out[k * PLAYER_STRIDE + PS_BKILLED] = p.bKilled;
+      out[k * PLAYER_STRIDE + PS_OUT] = p.out;
     });
     return out;
   }
@@ -1846,12 +1927,15 @@ export class Base {
       mix(p.killed);
       mix(p.bLost);
       mix(p.bKilled);
+      if (p.out) mix(1); // left out while 0, so saves from before 0.15.0 still check out
     }
     mix(this.winner);
-    mix(this.aiWaves);
-    mix(this.aiNextWave);
-    mix(this.aiGatherX);
-    mix(this.aiGatherY);
+    for (let p = 1; p < this.players.length; p++) {
+      mix(this.aiWaves[p]!);
+      mix(this.aiNextWave[p]!);
+      mix(this.aiGatherX[p]!);
+      mix(this.aiGatherY[p]!);
+    }
     mix(this.buildings.length);
     for (const b of this.buildings) {
       mix(b.type);

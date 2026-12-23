@@ -302,7 +302,7 @@ describe('the Electrical side', () => {
     expect(b.lowPower(1)).toBe(false);
     steps(w, 15 * 60 * 6);
     expect(b.players[1]!.built).toBeGreaterThan(8);
-    expect(b.aiWaves).toBeGreaterThan(0);
+    expect(b.aiWaves[1]).toBeGreaterThan(0);
   });
 
   it('as the computer: its enemy soldiers walled off by a fence break a pylon', () => {
