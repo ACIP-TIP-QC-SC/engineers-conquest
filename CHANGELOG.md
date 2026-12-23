@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.23.0: the computer opponent, part 2 (tactics)
+
+- **Attacks from two sides:** Hard and Expert send their quickest units round the flank while the rest come straight.
+- **Raids:** Expert sends a few quick units after your harvesters.
+- **Special units:** the computer now uses EMP Vans, Fume Carriers, Recovery Rigs, Sky Cranes that set down
+  Pillboxes, Tunnel Boring Machines that come up behind your HQ, and Demolition Crews.
+- **Garrisons:** its soldiers man its Pillboxes, from Moderate on.
+- **Danger:** on Hard and Expert, units run from a marked Capstone strike and out of gas.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.22.0: the computer opponent, with four levels
 
 - **Easy, Moderate, Hard and Expert**, chosen in the New match menu for every computer in the match.

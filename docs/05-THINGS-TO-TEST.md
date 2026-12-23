@@ -3,9 +3,18 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.22.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.23.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.23.0: the computer's tactics (look for these in the matches of v0.22.0; no extra matches needed)
+
+- [ ] **23-1 Two sides:** on Hard or Expert, watch a big attack. *Quick units come from the side while the rest come straight.*
+- [ ] **23-2 Raids:** on Expert, build a refinery far from your HQ. *From minute 6 on, a few quick units come for its harvesters.*
+- [ ] **23-3 EMP Van:** play against Electrical on Moderate or higher, with many tanks. *A van drives in among them and switches them off.*
+- [ ] **23-4 Behind you:** play against Civil on Hard or Expert, past minute 12. *A Tunnel Boring Machine may come up behind your HQ with soldiers.*
+- [ ] **23-5 Your Capstone:** strike the army of a Hard or Expert computer. *Its units run out of the marked square; the buildings can't.*
+- [ ] **23-6 Fun:** *Which level do you like best, and does any of these feel unfair?*
 
 ### v0.22.0: the computer opponent (four matches, about 20 minutes each; start with the level that suits you)
 

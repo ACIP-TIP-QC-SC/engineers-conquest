@@ -1114,12 +1114,14 @@ export class Base {
     return out;
   }
 
-  /** The nearest of `units` that can go in head for building `id`, as many as there is room for. */
   private commandGarrison(cmd: Command, units: number[]): void {
+    if (this.ownDone(cmd.target)) this.garrison(cmd.target!, units);
+  }
+
+  /** The nearest of `units` that can go in head for building `id`, as many as there is room for. */
+  garrison(id: number, units: readonly number[]): void {
     const w = this.world;
-    const id = cmd.target ?? -1;
-    const b = this.ownDone(cmd.target);
-    if (!b) return;
+    const b = this.buildings[id]!;
     const goal = w.unitCount + id;
     let room = BUILDINGS[b.type]!.garrison - this.garrisonOf(id).length;
     const can = units.filter((u) => canGarrison(w.utype[u]!));
@@ -1154,11 +1156,15 @@ export class Base {
     return this.aboard(c).reduce((n, u) => n + this.roomFor(u, c), 0);
   }
 
-  /** The nearest units among `units` that the player's carrier `cmd.target` can take head for it, as many as there is room for. */
   private commandBoard(cmd: Command, units: number[]): void {
     const w = this.world;
     const c = cmd.target ?? -1;
-    if (!Number.isInteger(c) || !w.alive[c] || w.team[c] !== 0 || w.inside[c]! >= 0) return;
+    if (Number.isInteger(c) && w.alive[c] && w.team[c] === 0 && w.inside[c]! < 0) this.board(c, units);
+  }
+
+  /** The nearest units among `units` that carrier c can take head for it, as many as there is room for. */
+  board(c: number, units: readonly number[]): void {
+    const w = this.world;
     let room = UNITS[w.utype[c]!]!.carries - this.taken(c);
     const can = units.filter((u) => this.roomFor(u, c) > 0);
     for (let i = 0; i < w.unitCount; i++) {
@@ -1785,9 +1791,9 @@ export class Base {
     let breach = -1; // units near each other break the same wall
     const ready: number[] = [];
     for (let i = 0; i < w.unitCount; i++) {
-      if (!w.alive[i] || w.team[i] !== p || UNITS[w.utype[i]!]!.weapon < 0) continue;
+      if (!w.alive[i] || w.team[i] !== p || w.inside[i]! >= 0 || UNITS[w.utype[i]!]!.weapon < 0) continue;
       const o = w.order[i]!;
-      if (o === ORDER_ATTACK) continue;
+      if (o === ORDER_ATTACK || o === ORDER_ENTER) continue;
       if (o === ORDER_FORCE_FIRE) {
         // Breaking a wall: enemies who come near go first.
         if (at && w.enemyInRange(i)) w.attackMove([i], at[0], at[1]);

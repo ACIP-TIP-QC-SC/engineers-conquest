@@ -1,5 +1,5 @@
 {
-  "_units": "How the computer plays at each level. Nobody gets free Scrap, faster building or sight through the fog: the levels differ only in what they do. Ticks are rules updates (15 per second); 0 for a time means never. armyBase and armyPerMinute (Scrap worth of army) are what it wants to have before it spends on anything beyond the first buildings. A wave goes once waveTicks have passed and the units at home are worth waveWorth plus waveGrowth for each wave before it, and sendPercent of them go; with waveCap 1 only so many as make up that worth. armyMax: it stops training once its army is worth so many percent of what it wants to have (0: never). jobScrap: for each so much Scrap in hand one more building trains at the same time. weights: how much of its army's worth it wants in each unit.",
+  "_units": "How the computer plays at each level. Nobody gets free Scrap, faster building or sight through the fog: the levels differ only in what they do. Ticks are rules updates (15 per second); 0 for a time means never. armyBase and armyPerMinute (Scrap worth of army) are what it wants to have before it spends on anything beyond the first buildings. A wave goes once waveTicks have passed and the units at home are worth waveWorth plus waveGrowth for each wave before it, and sendPercent of them go; with waveCap 1 only so many as make up that worth. armyMax: it stops training once its army is worth so many percent of what it wants to have (0: never). jobScrap: for each so much Scrap in hand one more building trains at the same time. weights: how much of its army's worth it wants in each unit. garrison: soldiers in each defense that takes them. dodge: 1 to leave gas and squares about to be struck. flank: 1 to send a third of a big wave round the side. raidTicks and raidSize: how often how many quick units go for harvesters. support: how many of these units it keeps, for each level. extras: how many Helipads and Capacitor Banks it builds.",
   "levels": [
     {
       "name": "Easy",
@@ -29,7 +29,13 @@
       "retreatPercent": 0,
       "expand": 0,
       "armyMax": 150,
-      "waveCap": 1
+      "waveCap": 1,
+      "garrison": 0,
+      "dodge": 0,
+      "flank": 0,
+      "raidTicks": 0,
+      "raidSize": 0,
+      "extras": 0
     },
     {
       "name": "Moderate",
@@ -59,7 +65,13 @@
       "retreatPercent": 0,
       "expand": 0,
       "armyMax": 220,
-      "waveCap": 1
+      "waveCap": 1,
+      "garrison": 4,
+      "dodge": 0,
+      "flank": 0,
+      "raidTicks": 0,
+      "raidSize": 0,
+      "extras": 0
     },
     {
       "name": "Hard",
@@ -89,7 +101,13 @@
       "retreatPercent": 0,
       "expand": 1,
       "armyMax": 0,
-      "waveCap": 0
+      "waveCap": 0,
+      "garrison": 4,
+      "dodge": 1,
+      "flank": 1,
+      "raidTicks": 0,
+      "raidSize": 0,
+      "extras": 1
     },
     {
       "name": "Expert",
@@ -119,7 +137,13 @@
       "retreatPercent": 30,
       "expand": 1,
       "armyMax": 0,
-      "waveCap": 0
+      "waveCap": 0,
+      "garrison": 6,
+      "dodge": 1,
+      "flank": 1,
+      "raidTicks": 2700,
+      "raidSize": 5,
+      "extras": 1
     }
   ],
   "weights": {
@@ -150,5 +174,37 @@
     "canisterMortarTruck": 15,
     "cropDuster": 8,
     "apexMutant": 45
+  },
+  "support": {
+    "empVan": [
+      0,
+      1,
+      1,
+      2
+    ],
+    "fumeCarrier": [
+      0,
+      0,
+      1,
+      2
+    ],
+    "recoveryRig": [
+      0,
+      1,
+      1,
+      2
+    ],
+    "skyCrane": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "tunnelBoringMachine": [
+      0,
+      0,
+      1,
+      1
+    ]
   }
 }

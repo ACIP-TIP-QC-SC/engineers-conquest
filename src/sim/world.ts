@@ -2095,6 +2095,26 @@ export class World {
     this.startGroup([...units].sort((a, b) => a - b), [this.clampX(x), this.clampY(y)], MOVE_ATTACK, 0, 0);
   }
 
+  /** As attackMove, by way of the spots in `spots` (x, y each). */
+  attackAlong(units: number[], spots: number[]): void {
+    if (units.length > 0) this.startGroup([...units].sort((a, b) => a - b), spots, MOVE_ATTACK, 0, 0);
+  }
+
+  /** The spot nearest (x, y), at most `tiles` off, that unit u can get to as its side knows the map; or null. */
+  reachable(u: number, x: Fixed, y: Fixed, tiles: number): [Fixed, Fixed] | null {
+    const area = this.areaOf(u);
+    if (area < 0) return null;
+    const c = this.viewOf(this.team[u]!).nearestIn(this.classOf(u), area, this.clampX(x), this.clampY(y), tiles);
+    return c < 0 ? null : this.centreOf(c);
+  }
+
+  /** Whether unit i stands in an enemy's gas. */
+  inFoeGas(i: number): boolean {
+    if (this.gasTiles.length === 0) return false;
+    for (let p = 0; p < this.sideOf.length; p++) if (this.foes(p, this.team[i]!) && this.gasAt(p, this.x[i]!, this.y[i]!)) return true;
+    return false;
+  }
+
   /** Whether unit i could fire at an enemy unit from where it stands. */
   enemyInRange(i: number): boolean {
     const w = WEAPONS[UNITS[this.utype[i]!]!.weapon]!;

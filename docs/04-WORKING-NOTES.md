@@ -62,7 +62,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - Battles of 250 against 250 take 5 to 8 ms at their slowest on the build computer, near the 8 ms limit of the speed check.
 - One rules update of 161 ms and a dip to 13 fps on the owner's iPad (v0.10.0, 124 units, over 250 buildings, screen being recorded). Not reproduced: the slowest here was 27 ms with walls going up and being sold, attack waves and 60 separate squads.
 - Fog is drawn as a flat sheet over the ground, so the top of a tall building at the edge of sight can look darker than its foot.
-- The computer doesn't use Fume Carriers, gas trails, EMP Vans, Tunnel Boring Machines, Sky Cranes or garrisons, and its soldiers don't walk out of gas (v0.23.0).
+- The computer carries no vehicles with its Sky Cranes and no soldiers in its Fume Carriers, and doesn't build walls or Fence Pylons.
 - The computer leaves a lone enemy alone that stays more than 13 tiles from its buildings, unless its units there are in range.
 - Only one save, and no export to the Files app yet.
 - Civil has no unit that can hit aircraft, only the Flak Nest (the design).

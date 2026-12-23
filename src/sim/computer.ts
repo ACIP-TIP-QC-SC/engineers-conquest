@@ -6,6 +6,7 @@ import * as F from './fixed';
 import type { Fixed } from './fixed';
 import { B_DONE, B_GONE, B_RISING, PLACE_OK, lockReason, unitNeeds } from './placement';
 import { FULL_CHARGE, bestStrike, launchStrike } from './strikes';
+import { attack, raid, supportWanted, tactics } from './tactics';
 
 /**
  * The computer player. It starts with what everybody starts with and sees what its side
@@ -45,6 +46,17 @@ export interface Level {
   scouts: number;
   /** Vehicles below this much of their HP go home for repair. */
   retreatPercent: number;
+  /** Helipads and Capacitor Banks. */
+  extras: number;
+  /** Soldiers in each defense that takes them. */
+  garrison: number;
+  /** 1: units leave gas, and squares a Capstone is about to hit. */
+  dodge: number;
+  /** 1: part of a big wave goes round and comes from the side. */
+  flank: number;
+  /** How often a few quick units go for harvesters (0: never), and how many. */
+  raidTicks: number;
+  raidSize: number;
   /** 1: it builds its way out to salvage fields beyond its base. */
   expand: number;
 }
@@ -95,7 +107,10 @@ export function think(base: Base, p: number, level: Level): void {
   if (level.capstoneTicks) strike(base, p);
   if (level.scouts) scout(base, p);
   fight(base, p, level, s);
-  if (level.abilities) abilities(base, p);
+  if (level.abilities) {
+    abilities(base, p);
+    tactics(base, p, level, s.threatWorth > 0);
+  }
 }
 
 function survey(base: Base, p: number, level: Level): Survey {
@@ -166,6 +181,8 @@ function wants(level: Level, tick: number, faction: number, sky: number): Want[]
   if (level.techTicks && tick >= level.techTicks) later('lab', 1, 2);
   later('repair', level.retreatPercent > 0 || level.counters ? 1 : 0);
   later('defense', level.defenses);
+  later('pad', level.extras);
+  later('bank', level.extras);
   later('barracks', faction === chemical ? level.barracks + 1 : level.barracks);
   later('factory', level.factories);
   if (level.topTicks && tick >= level.topTicks) later('lab', 1, 3);
@@ -352,6 +369,15 @@ function train(base: Base, p: number, level: Level, s: Survey): void {
   const allowed = 1 + Math.trunc(cScrap / 100 / level.jobScrap);
   if (base.unitsOf(p) >= COMBAT.playerUnitCap - 8) return;
   if (level.armyMax && s.army * 100 >= guardWorth(level, base.world.tick) * level.armyMax) return;
+  // One supporting unit at a time, once there is an army for it to support.
+  if (jobs < allowed && s.army >= guardWorth(level, base.world.tick)) {
+    const u = supportWanted((t) => Math.trunc(s.have[t]! / UNITS[t]!.cost), faction, LEVELS.indexOf(level) + 1);
+    const k = u < 0 || unitNeeds(base, p, u) >= 0 ? -1 : idle.findIndex((b) => BUILDINGS[b.type]!.trains.includes(u));
+    if (k >= 0) {
+      idle.splice(k, 1)[0]!.queue.push(u);
+      jobs++;
+    }
+  }
   while (jobs < allowed && idle.length > 0) {
     let best = -1;
     let bestAt = 0;
@@ -420,6 +446,7 @@ function fight(base: Base, p: number, level: Level, s: Survey): void {
     w.attackMove(ready, at[0], at[1]);
     return;
   }
+  if (level.raidTicks && w.tick >= level.raidTicks * 2 && w.tick % level.raidTicks < level.thinkTicks) raid(base, p, ready, level.raidSize);
   if (w.tick < base.aiNextWave[p]!) return;
   const worth = ready.reduce((n, i) => n + UNITS[w.utype[i]!]!.cost, 0);
   const wanted = level.waveWorth + level.waveGrowth * base.aiWaves[p]!;
@@ -434,7 +461,7 @@ function fight(base: Base, p: number, level: Level, s: Survey): void {
     wave.push(i);
     sent += UNITS[w.utype[i]!]!.cost;
   }
-  w.attackMove(wave, at[0], at[1]);
+  attack(base, p, wave, at, level.flank === 1, base.aiWaves[p]!);
   base.aiWaves[p]!++;
   base.aiNextWave[p] = w.tick + level.waveTicks;
 }

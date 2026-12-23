@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.22.0)
+# Engineer's Conquest: game rules as built (v0.23.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -73,6 +73,10 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - **Building:** a power plant, a refinery, a barracks and a factory first; then defenses, minimap tower, labs, repair building and more of each as its level allows. It keeps enough power, and enough army before it spends on more buildings. Whatever is destroyed is built again.
 - **Defending:** units at home go for enemies near its buildings, with twice the attackers' worth. It builds an anti-air defense for every two enemy aircraft in sight, up to its level's limit.
 - **Attacking:** the nearest enemy base it knows of. With four players, from minute 25 everything it has attacks, and new units as soon as they are trained. Matches of four computers end after 15 to 31 minutes on both maps.
+- **Special units:** from Moderate on it keeps an EMP Van or a Recovery Rig, and mans its Pillboxes with four soldiers each. Hard and Expert also keep a Fume Carrier, or a Sky Crane and a Tunnel Boring Machine. An EMP Van drives in among enemy vehicles and pulses once most of them are round it; a Fume Carrier lays its trail through soldiers without masks. A Sky Crane sets Pillboxes down at refineries with fewer than two defenses. A Tunnel Boring Machine takes six soldiers or more to the far side of the enemy HQ. Demolition Crews go for buildings near them.
+- **From the side:** Hard and Expert send the quickest third of a wave of twelve units or more round the flank, to the other side each time.
+- **Raids:** every 3 minutes from minute 6, Expert sends five quick units at the harvesters of the enemy refinery farthest from its HQ.
+- **Danger:** units of Hard and Expert leave a square that a Capstone is about to hit, and soldiers without masks leave gas.
 - The numbers are in `data/computer.json`. Matches saved before v0.22.0 keep the simple opponent they started with.
 
 ## Factions built so far
@@ -236,7 +240,7 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 - **Artillery** (Rockfall Launcher, Hammerfall Walker, Canister Mortar Truck) lobs its shells over rock; someone still has to see the target.
 - **Sky Crane (Civil):** made at the Helipad. Takes one vehicle, or five soldiers, of its own player; they have to get under it. It sets its load down on open ground within 3 tiles, and keeps it when there is none. When it is shot down its load gets out with half its HP, or is lost with it where there is no ground. Its ability sets a finished Pillbox down right below it, anywhere a building can stand, for 400 Scrap; the next one takes 15 seconds within 4 tiles of a Helipad.
 - **Crop Duster (Chemical):** never stops over its target: it flies past, turns and comes back, spraying what is within 1.5 tiles and leaving a line of gas that stays 6 seconds.
-- **Computers and aircraft:** a computer that sees enemy aircraft puts up an anti-air defense for every two of them, up to its level's limit. It doesn't use Sky Cranes yet.
+- **Computers and aircraft:** a computer that sees enemy aircraft puts up an anti-air defense for every two of them, up to its level's limit.
 - **Concrete Pumper (Civil):** its spray hits every enemy in a cone of about 75 degrees and halves their speed for 5 seconds, vehicles and soldiers. With nothing to fire at, it gives the nearest damaged building or wall of its side within 3.5 tiles 25 HP a second, for free.
 - **Thick Wall (Civil):** drawn over Concrete Walls, it thickens them at once for the difference in price (24 a segment), damage kept; elsewhere it goes up like any wall.
 - **Wrecks:** a destroyed vehicle, mech or harvester leaves a wreck for 60 seconds. It blocks nothing.
@@ -258,7 +262,7 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 - **Faster training (Chemical):** the Muster Hall trains soldiers 25% faster, for the same price.
 - **Fume Carrier (Chemical):** holds 5 soldiers of any kind. Inside they can't be hit, seen or selected, and don't fire. Unload lets them out beside it. When it is destroyed they get out with half the HP they had.
 - **Patrols** fight like an attack move: while any member has a target the group waits, and goes on once the enemies are gone (or after 10 seconds in which nobody fires). Enemies more than 26 tiles from the group are left alone.
-- The computer uses Overdrive, Stim and Surge in a fight, but no garrisons, carriers or gas trails yet (v0.23.0).
+- The computer uses these too; see "The computer opponent".
 
 ## Other modes
 
