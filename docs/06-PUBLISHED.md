@@ -7,6 +7,9 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.21.0 | 2026-12-23 10:38 | Capstones, one great weapon for each faction, with a countdown everybody sees; the New match menu can switch them off. This completes Phase 4 (combat). Also put v0.19.0 and v0.20.0 live |
+| 0.20.0 | 2026-12-23 10:38 (with 0.21.0) | Tier 3 units: Tunnel Boring Machine, Colossus Walker, Railgun Carriage and Apex Mutant; Catalyst Vats that heal |
+| 0.19.0 | 2026-12-23 10:38 (with 0.21.0) | Aircraft for all four factions, the Helipad and the Sky Crane; artillery fires over rock |
 | 0.18.0 | 2026-12-23 09:44 | Tier 2, part 2: the Concrete Pumper, Thick Walls, wrecks, the Recovery Rig, and Machine Shop research. Also put v0.17.0 live |
 | 0.17.0 | 2026-12-23 09:44 (with 0.18.0) | Tier 2, part 1: artillery, heavy defenses, the EMP Van, the Capacitor Bank, the Corroder and the Catalyzed Bruiser |
 | 0.16.0 | 2026-12-23 09:19 | Timber Valley, the second map for four players; from minute 25 of a four-player match the computers attack with all they have. Also put v0.15.0 live |
