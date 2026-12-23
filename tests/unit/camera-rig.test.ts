@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { Heights, PLATEAU_HEIGHT } from '../../src/render/landscape';
+import { BEYOND, Heights, PLATEAU_HEIGHT } from '../../src/render/landscape';
 import { buildGround } from '../../src/sim/terrain';
 import { makeRoom } from '../../src/render/scene';
 import { CameraRig } from '../../src/render/camera-rig';
@@ -121,7 +121,7 @@ describe('raised ground on screen', () => {
     expect(at(41, 20.5)).toBe(PLATEAU_HEIGHT);
   });
 
-  it('the drawn ground covers the whole map once, facing up, with far fewer triangles than two a tile', () => {
+  it('the drawn ground covers the whole map and what lies beyond its edge once, facing up, with far fewer triangles than two a tile', () => {
     for (const flat of [true, false]) {
       const g = heights.geometry(flat);
       const p = g.getAttribute('position');
@@ -133,7 +133,8 @@ describe('raised ground on screen', () => {
         expect(part).toBeGreaterThanOrEqual(0);
         area += part;
       }
-      expect(area).toBe(128 * 128);
+      // The fog lies on the map only.
+      expect(area).toBe((128 + (flat ? 0 : 2 * BEYOND)) ** 2);
       expect(index.count / 3).toBeLessThan(128 * 128);
     }
   });

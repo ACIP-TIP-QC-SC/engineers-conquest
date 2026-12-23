@@ -18,7 +18,7 @@ export const LAKE_DEPTH = 0.7;
 /** Dots per tile of the painted ground. */
 const PX = 5;
 /** How far the ground goes on past the edge of the map (tiles). */
-const BEYOND = 60;
+export const BEYOND = 60;
 
 /** Height of the ground at every tile corner, for units to stand on, and with mountains and lake beds for drawing. */
 export class Heights {
@@ -125,9 +125,13 @@ export class Heights {
     const { width, height } = this.ground;
     const rim: [number, number, number, number][] = [];
     for (let x = 0; x <= width; x++) rim.push([x, 0, 0, -1]);
+    rim.push([width, 0, 1, -1]);
     for (let z = 0; z <= height; z++) rim.push([width, z, 1, 0]);
+    rim.push([width, height, 1, 1]);
     for (let x = width; x >= 0; x--) rim.push([x, height, 0, 1]);
+    rim.push([0, height, -1, 1]);
     for (let z = height; z >= 0; z--) rim.push([0, z, -1, 0]);
+    rim.push([0, 0, -1, -1]);
     const first = pos.length / 3;
     rim.forEach(([x, z, ox, oz], k) => {
       const at = z * this.across + x;
