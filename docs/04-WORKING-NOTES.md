@@ -53,19 +53,16 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - New maps go at the end of `MAPS`: saves name a map by its number. A map whose middle is water needs `lab` in its file.
 - Building numbers are never used again, and every wall segment is one: a long match passes 256 easily. Never put a fixed limit on buildings; the meshes grow (`makeRoom` in `scene.ts`).
 
+- Judge a change to the computer opponent only by many matches, with both seats swapped: one setting changed 24 matches from 7-7 to 19-3, while faster decisions, more harvesters or more defenses alone changed nothing. Saving up for one big attack, repairs and an earlier lab made Expert better than Hard.
+
 ## Known gaps
 
 - Civil loses battles of equal Scrap in the open against Electrical, and Chemical beats Electrical by too much there (see "Balance to watch" in the hand-off).
-- The computer doesn't use Stim, gas trails or Fume Carriers, and its soldiers don't walk out of gas (Phase 5).
 - The computer knows at once when a building it had seen is sold or destroyed out of its sight (`targetable`).
 - Battles of 250 against 250 take 5 to 8 ms at their slowest on the build computer, near the 8 ms limit of the speed check.
 - One rules update of 161 ms and a dip to 13 fps on the owner's iPad (v0.10.0, 124 units, over 250 buildings, screen being recorded). Not reproduced: the slowest here was 27 ms with walls going up and being sold, attack waves and 60 separate squads.
-- The opponent doesn't use abilities or garrisons (Phase 5).
 - Fog is drawn as a flat sheet over the ground, so the top of a tall building at the edge of sight can look darker than its foot.
-- The opponent does not rebuild, replace harvesters or build a repair building (Phase 5).
-- The maps' match length has not been tuned: the computer still attacks after 4 minutes, then every 3 (4A3b).
-- The computer doesn't use Tunnel Boring Machines (Phase 5).
-- The computer runs out of Scrap at about minute 18, because it never opens a third salvage field, so its Capstone is seldom finished (Phase 5).
+- The computer doesn't use Fume Carriers, gas trails, EMP Vans, Tunnel Boring Machines, Sky Cranes or garrisons, and its soldiers don't walk out of gas (v0.23.0).
+- The computer leaves a lone enemy alone that stays more than 13 tiles from its buildings, unless its units there are in range.
 - Only one save, and no export to the Files app yet.
 - Civil has no unit that can hit aircraft, only the Flak Nest (the design).
-- The computer doesn't use Sky Cranes (Phase 5).

@@ -124,6 +124,11 @@ test('the main menu starts a match with the factions chosen for you and the comp
   await page.locator('#mm-you [data-faction="1"]').click();
   await page.locator('#mm-enemy [data-enemy="2"]').click();
   await expect(page.locator('#mm-you [data-faction="1"]')).toHaveAttribute('aria-pressed', 'true');
+  // Four levels, Moderate at first.
+  await expect(page.locator('#mm-levels button')).toHaveText(['Easy', 'Moderate', 'Hard', 'Expert']);
+  await expect(page.locator('[data-level="2"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-level="3"]').click();
+  await expect(page.locator('#mm-level-note')).toContainText('what beats your units');
   await page.locator('#mm-start').click();
   await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['assemblyHall', 3]]);
   await page.locator('#production-btn').click();
@@ -131,6 +136,7 @@ test('the main menu starts a match with the factions chosen for you and the comp
   // The choice is kept, also when both sides play the same.
   await page.locator('#main-menu-btn').click();
   await expect(page.locator('#mm-enemy [data-enemy="2"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-level="3"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#mm-you [data-faction="2"]').click();
   await page.locator('#mm-start').click();
   await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['mainSubstation', 3]]);

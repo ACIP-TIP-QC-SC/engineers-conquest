@@ -3,9 +3,19 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.21.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.22.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.22.0: the computer opponent (four matches, about 20 minutes each; start with the level that suits you)
+
+- [ ] **22-1 Menu:** Main menu. *All of it fits the screen, also with Canyon Crossing chosen, and you can pick Easy, Moderate, Hard or Expert.*
+- [ ] **22-2 Easy:** play a match. *It attacks for the first time after about 7 minutes, with few units. Is it easy enough for a beginner?*
+- [ ] **22-3 Moderate:** play a match. *It builds up from only an HQ, like you, and comes in waves from about minute 5. Is it a fair fight?*
+- [ ] **22-4 Hard:** play a match. *It takes more salvage fields and trains what beats your units.*
+- [ ] **22-5 Expert:** play a match. *Its first big attack comes at about minute 9. Can you stop it?*
+- [ ] **22-6 Rebuilding:** destroy a refinery or a barracks, then look again a few minutes later. *It has been built again.*
+- [ ] **22-7 Match length:** note how long each match takes. The target is 15 to 30 minutes.
 
 ### v0.21.0: Tier 3, part 2, Capstones (about 20 minutes, one long match)
 

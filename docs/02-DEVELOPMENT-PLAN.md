@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Updated 2026-12-23 at v0.21.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
+Updated 2026-12-23 at v0.22.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
 
 Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
@@ -728,10 +728,23 @@ Measured for v0.14.0 on the build computer, 500 against 500 on Canyon Crossing w
 - [x] Claude: step 4C, part 3: aircraft (v0.19.0)
 - [x] Claude: step 4D, part 1: the four Tier 3 units and Catalyst Vats (v0.20.0)
 - [x] Claude: step 4D, part 2: the four Capstones (v0.21.0)
-- [ ] Claude: Phase 5, the computer opponent with four levels
+- [x] Claude: Phase 5, part 1: the computer opponent with four levels (v0.22.0)
+- [ ] Claude: Phase 5, part 2: special units, flank attacks and raids on harvesters (v0.23.0)
 - [ ] You: the end-of-Phase-4 test
-- [ ] Claude: plan and build Phase 5 (the computer opponent)
 - [ ] Claude: plan and build Phase 6 (art, sound, polish)
+
+## Phase 5 plan: the computer opponent (2026-12-23, under the owner's approval in advance)
+
+**Goal:** an opponent that starts with what you start with and plays by the same rules, at four levels, for every faction and map.
+
+| Part | How it works |
+| --- | --- |
+| Fairness | Same HQ, same 5,000 Scrap, same prices, times and limits, and only what its side sees. Levels differ in how often it decides and how well |
+| Base | Each decision looks at what stands and builds the first thing missing, so it recovers from any loss |
+| Army | Trains by a weight for each unit; from Hard on, more of what beats the units it has seen |
+| Attacks | Waves of a set worth that grow with each wave; Expert waits for a big army. Everything defends when the base is attacked |
+| Part 2 (v0.23.0) | EMP Van, Fume Carrier, Tunnel Boring Machine, Sky Crane and Pillbox garrisons; attacks on the flank from Hard on; raids on harvesters by Expert; soldiers leave gas |
+| Checks | Computers play each other on all maps and factions: each level beats the one below it, matches end in 15 to 30 minutes, rules stay under 24 ms |
 
 ## Appendix A: faction design (approved)
 

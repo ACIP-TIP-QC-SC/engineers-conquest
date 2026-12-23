@@ -163,6 +163,8 @@ export interface MatchSetup {
    * see and don't hurt each other. Left out: two players, [0, 1].
    */
   sides?: number[];
+  /** Who plays each player: 0 for a person, or the computer's level from 1 (Easy) to 4 (Expert). Left out in matches from before 0.22.0, with the simple opponent they had. */
+  levels?: number[];
   /** 0 for a match without Capstones. Left out: with them. */
   capstones?: number;
   /** 1 for fog of war, 0 for none. Left out: on in a base match, off in the Battle lab. */
@@ -1598,7 +1600,7 @@ export class World {
   }
 
   /** The units use their ability (CMD_ABILITY); each kind does its own. */
-  private useAbility(units: readonly number[], x?: number, y?: number): void {
+  useAbility(units: readonly number[], x?: number, y?: number): void {
     const of = (name: string): number[] => units.filter((u) => UNITS[this.utype[u]!]!.ability === name);
     const soldiers = of('digIn');
     // Some still standing: those dig in. All dug in: they get up.
@@ -2099,6 +2101,20 @@ export class World {
     return this.nearestInSights(this.team[i]!, this.x[i]!, this.y[i]!, w) >= 0;
   }
 
+  /** Whether player p sees an armed enemy within `radius` of (x, y). */
+  foeNear(p: number, x: Fixed, y: Fixed, radius: number): boolean {
+    for (let i = 0; i < this.unitCount; i++) {
+      if (!this.alive[i] || this.inside[i]! >= 0 || !this.foes(this.team[i]!, p) || UNITS[this.utype[i]!]!.weapon < 0) continue;
+      if (Math.abs(this.x[i]! - x) <= radius && Math.abs(this.y[i]! - y) <= radius && this.sees(p, this.x[i]!, this.y[i]!)) return true;
+    }
+    return false;
+  }
+
+  /** Whether unit i is on a plain move: the computer moves units so only to bring them home, or a scout. */
+  onTheMove(i: number): boolean {
+    return this.order[i] === ORDER_MOVE;
+  }
+
   /** Whether unit i has no target in range. */
   idleGun(i: number): boolean {
     const t = this.target[i]!;
@@ -2329,7 +2345,7 @@ export class World {
     if (cmd.kind === CMD_ABILITY && cmd.target !== undefined) {
       // A Capstone's strike needs a spot, a Capacitor Bank's Surge has none.
       if (cmd.x !== undefined && cmd.y !== undefined) this.base?.commandStrike(cmd.target, this.clampX(cmd.x), this.clampY(cmd.y));
-      else this.base?.startSurge(cmd.target);
+      else if (this.base?.buildings[cmd.target]?.owner === PLAYER_TEAM) this.base.startSurge(cmd.target);
       return;
     }
     if (units.length === 0) return;

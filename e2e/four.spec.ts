@@ -41,10 +41,14 @@ test('Canyon Crossing asks for teams and three factions, and two against two sta
   await page.locator('#mm-other-0').getByText('Electrical').click();
   await page.locator('#mm-other-1').getByText('Chemical').click();
   await page.locator('#mm-other-2').getByText('Mechanical').click();
+  await expect(page.locator('#mm-level-label')).toHaveText('Level of all three computers');
+  await page.locator('[data-level="4"]').click();
+  // All of the menu is on the screen without scrolling.
+  await expect(page.locator('#mm-new')).toBeInViewport({ ratio: 1 });
   await page.locator('#mm-start').click();
   await expect(page.locator('#main-menu')).toBeHidden();
   // The ally's base is in sight from the start; the enemies' are not.
-  await expect.poll(() => ec(page, (e) => e.buildingsOf(3).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(6);
+  await expect.poll(() => ec(page, (e) => e.buildingsOf(3).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   await expect.poll(() => ec(page, (e) => e.fogAt(28, 134))).toBe(2);
   expect(await ec(page, (e) => [e.buildingsOf(1).length, e.buildingsOf(2).length])).toEqual([0, 0]);
   expect(errors).toEqual([]);

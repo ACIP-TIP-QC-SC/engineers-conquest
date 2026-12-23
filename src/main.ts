@@ -68,6 +68,7 @@ import {
 import { GestureRecognizer, type GestureEvent } from './ui/gestures/recognizer';
 import { Sound } from './ui/sound';
 import { CONFIG } from './sim/config';
+import { LEVELS } from './sim/computer';
 import {
   EV_ATTACKED,
   EVENT_STRIDE,
@@ -162,6 +163,8 @@ interface Settings {
   teams: boolean;
   /** Whether players may build Capstones. */
   capstones: boolean;
+  /** How well the computers play: 1 (Easy) to 4 (Expert). */
+  level: number;
   /** On a map for four: the other players' factions, in the order blue (the ally in two against two), red, yellow. */
   others: number[];
 }
@@ -180,6 +183,7 @@ const settings: Settings = {
   map: 0,
   teams: true,
   capstones: true,
+  level: 2,
   others: [1, 2, 3],
 };
 try {
@@ -196,6 +200,7 @@ if (!FACTIONS[settings.enemy]) settings.enemy = settings.faction === 1 ? 0 : 1;
 if (!matchMaps().includes(settings.map)) settings.map = 0;
 settings.teams = settings.teams !== false;
 settings.capstones = settings.capstones !== false;
+if (!LEVELS[settings.level - 1]) settings.level = 2;
 settings.others = [0, 1, 2].map((k) => (FACTIONS[settings.others?.[k] ?? -1] ? settings.others[k]! : k + 1));
 
 /** Test length in minutes; ?testMinutes=0.2 gives a short run for checking the app. */
@@ -396,6 +401,13 @@ function readBuildings(): void {
 let matchFaction = settings.faction;
 /** The running match's setup: a base match, or a Battle lab fight. */
 let setup: MatchSetup = defaultSetup();
+
+/** The set-up of a new match for `players`, with computers of the chosen level for all but the first. */
+function newMatchSetup(players: number): MatchSetup {
+  const levels = Array.from({ length: players }, (_, p) => (p === 0 ? 0 : settings.level));
+  return { ...defaultSetup(), ...(players > 0 ? { levels } : {}) };
+}
+
 /** The factions in the running match, the player's first. */
 let matchFactions: number[] = [settings.faction, settings.enemy];
 /** Each player's side, colour and name in the running match. */
@@ -457,7 +469,7 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   hideGestureMarks();
   matchFaction = load ? load.factions[0]! : (factions?.[0] ?? settings.faction);
   matchFactions = load ? [...load.factions] : (factions ?? [matchFaction, 1 - matchFaction]);
-  setup = load?.setup ?? newSetup ?? defaultSetup();
+  setup = load?.setup ?? newSetup ?? newMatchSetup(mode === 'match' ? 2 : 0);
   looks = playerLooks(setup.sides ?? [0, 1]);
   watching = false;
   watchEl.hidden = true;
@@ -1795,7 +1807,8 @@ function matchOver(winner: number, tick: number): void {
   const title = winner === 0 ? 'Victory' : winner === WINNER_DRAW ? 'Draw' : winner === WINNER_LEFT ? 'You left the match' : 'Defeat';
   document.body.dataset.winner = String(winner);
   $('#over-title').textContent = title;
-  $('#over-time').textContent = `${isLab() ? 'Battle lab' : FACTIONS[matchFaction]!.name} · ${playTime(tick)}`;
+  const level = LEVELS[(setup.levels?.[1] ?? 0) - 1];
+  $('#over-time').textContent = `${isLab() ? 'Battle lab' : FACTIONS[matchFaction]!.name} · ${playTime(tick)}${level ? ` · ${level.name}` : ''}`;
   const speed = $('#over-speed');
   speed.hidden = !isLab() || !fight.measured;
   if (!speed.hidden) speed.textContent = `${setup === SPEED_TEST ? 'Speed test, 1,000 units: ' : ''}${fight.report()}`;
@@ -2103,7 +2116,7 @@ $('#mm-start').addEventListener('click', () => {
   const sides = sidesOn(MAPS[settings.map]!, settings.teams);
   const factions = [settings.faction, settings.enemy];
   if (sides) slotsOf(sides).forEach((p, k) => (factions[p] = settings.others[k]!));
-  startWorld('match', undefined, { ...defaultSetup(), map: settings.map, capstones: settings.capstones ? 1 : 0, ...(sides ? { sides } : {}) }, factions);
+  startWorld('match', undefined, { ...newMatchSetup(sides?.length ?? 2), map: settings.map, capstones: settings.capstones ? 1 : 0, ...(sides ? { sides } : {}) }, factions);
   closeOverlays();
 });
 
@@ -2196,11 +2209,39 @@ for (const b of capstoneButtons) {
 }
 refreshCapstoneButtons();
 
+/** What each level does, in the order of LEVELS. */
+const LEVEL_NOTES = [
+  'Builds slowly and attacks late, with few units.',
+  'Builds a full base, scouts and attacks in waves.',
+  'Takes more salvage fields and trains what beats your units.',
+  'Decides faster, saves its army for big attacks and repairs damaged vehicles.',
+];
+const levelButtons = LEVELS.map((level, k) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.level = String(k + 1);
+  b.textContent = level.name;
+  b.addEventListener('click', () => {
+    settings.level = k + 1;
+    saveSettings();
+    refreshLevels();
+  });
+  return b;
+});
+function refreshLevels(): void {
+  levelButtons.forEach((b, k) => b.setAttribute('aria-pressed', String(k + 1 === settings.level)));
+  $('#mm-level-note').textContent = LEVEL_NOTES[settings.level - 1]!;
+}
+$('#mm-levels').replaceChildren(...levelButtons);
+refreshLevels();
+
 /** One opponent, or on a map for four, teams or not and a faction for each of the three others. */
 function refreshOpponents(): void {
   const sides = sidesOn(MAPS[settings.map]!, settings.teams);
   $('#mm-two').hidden = sides !== undefined;
+  $('#mm-teams').hidden = sides === undefined;
   $('#mm-four').hidden = sides === undefined;
+  $('#mm-level-label').textContent = sides ? 'Level of all three computers' : 'Computer level';
   for (const b of teamButtons) b.setAttribute('aria-pressed', String((b.dataset.teams === '1') === settings.teams));
   if (!sides) return;
   const four = playerLooks(sides);

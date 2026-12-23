@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.22.0: the computer opponent, with four levels
+
+- **Easy, Moderate, Hard and Expert**, chosen in the New match menu for every computer in the match.
+- **A fair opponent:** it starts with an HQ and 5,000 Scrap like you, pays the same prices and sees only what
+  its side sees. The levels differ only in how well they play.
+- **It builds a real base:** economy first, then an army, defenses, labs and its Capstone, and it builds again
+  what you destroy.
+- **Hard and Expert** take more salvage fields and train what beats the units they have seen. Expert saves its
+  army for big attacks and sends damaged vehicles home for repair.
+- It uses Overdrive, Stim and Surge, scouts, and goes after whoever attacks its base.
+- **The main menu** is wider, so that everything fits without scrolling on maps for four too.
+- Matches saved by 0.10.0 and later still load, with the simple opponent they started with.
+
 ## 0.21.0: Tier 3, part 2 (Capstones)
 
 - **Capstones:** each faction's great weapon, for 5,000 Scrap after the Tier 3 lab. It charges for

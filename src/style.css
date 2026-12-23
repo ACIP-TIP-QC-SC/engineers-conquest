@@ -343,6 +343,30 @@ button:active:not(:disabled) {
   width: min(420px, calc(100vw - 48px));
 }
 
+/* The main menu: its choices side by side, so that all of it fits the screen. */
+.sheet.menu {
+  width: min(880px, calc(100vw - 48px));
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+}
+
+.choices .whole {
+  grid-column: 1 / -1;
+}
+
+#mm-four:not([hidden]) {
+  display: contents;
+}
+
+#mm-level-note {
+  align-self: center;
+  text-align: left;
+}
+
 .sheet h2 {
   margin: 0;
   font-size: 20px;
@@ -729,12 +753,6 @@ body[data-mode='match'] #hud {
 
 #watch button {
   flex: 0 0 100px;
-}
-
-#mm-four {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
 .over-table th small {

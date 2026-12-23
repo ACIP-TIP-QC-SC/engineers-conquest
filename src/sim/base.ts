@@ -44,6 +44,7 @@ import {
   unitNeeds,
 } from './placement';
 import { FULL_CHARGE, EV_STRIKE, MAX_STRIKES, STRIKE_CHARGING, STRIKE_STRIDE, bestStrike, launchStrike, strikeWait, updateStrikes } from './strikes';
+import { AI_STRIDE, LEVELS, think } from './computer';
 import { ABOARD, EV_PATCH, World, type MatchSetup } from './world';
 import { SMALL, type TileMap } from './map';
 import { reveal } from './fog';
@@ -285,7 +286,7 @@ export class Base {
   readonly hField: Int32Array;
   readonly hRefinery: Int32Array;
   readonly idle: Int32Array;
-  private readonly place: PlaceWorld;
+  readonly place: PlaceWorld;
   readonly setup: MatchSetup;
   /** WINNER_NONE while the match goes on, then the winning side or WINNER_DRAW. */
   winner = WINNER_NONE;
@@ -294,6 +295,8 @@ export class Base {
   readonly aiNextWave: Int32Array;
   readonly aiGatherX: Int32Array;
   readonly aiGatherY: Int32Array;
+  /** What the computer players remember (computer.ts). */
+  readonly ai: Int32Array;
   /** Which sides have a live fence on each tile, one bit a side (rebuilt from the pylons' links). */
   readonly fence: Uint8Array;
   /** Capstone strikes under way (strikes.ts). */
@@ -315,6 +318,7 @@ export class Base {
     this.aiNextWave = new Int32Array(factions.length);
     this.aiGatherX = new Int32Array(factions.length);
     this.aiGatherY = new Int32Array(factions.length);
+    this.ai = new Int32Array(factions.length * AI_STRIDE);
     this.players = factions.map((faction) => ({
       faction,
       cScrap: lab ? 0 : ECONOMY.startScrap * 100,
@@ -338,13 +342,19 @@ export class Base {
       return;
     }
 
-    // Each player starts with an HQ; the computers also get a few finished buildings.
+    // Each player starts with an HQ. Before 0.22.0 the computers also got a few finished buildings.
     for (let p = 0; p < factions.length; p++) {
       const fac = FACTIONS[factions[p]!]!;
       const [hx, hy] = map.hq[p]!;
       this.addBuilding(fac.hq, p, hx, hy, B_DONE);
     }
-    for (let p = 1; p < factions.length; p++) this.startComputer(p);
+    const { levels } = setup;
+    for (let p = 0; p < factions.length; p++) {
+      if (levels?.[p]) {
+        this.setGather(p);
+        this.aiNextWave[p] = LEVELS[levels[p]! - 1]!.firstWaveTicks;
+      } else if (!levels && p > 0) this.startComputer(p);
+    }
     this.mapChanged();
     this.updatePower();
     for (const b of this.buildings) {
@@ -378,8 +388,15 @@ export class Base {
       if (role === 'refinery') this.mapChanged();
       if (role === 'refinery') this.spawnHarvester(id);
     }
-    // Where its army gathers: from its HQ toward the middle of the map.
-    const hq = BUILDINGS[fac.hq]!;
+    this.setGather(p);
+    this.aiNextWave[p] = COMBAT.opponent.firstWaveTicks;
+  }
+
+  /** Where computer player p's army gathers: from its HQ toward the middle of the map. */
+  private setGather(p: number): void {
+    const { map } = this;
+    const [ex, ey] = map.hq[p]!;
+    const hq = BUILDINGS[FACTIONS[this.players[p]!.faction]!.hq]!;
     const hx = F.fromInt(ex) + ((hq.w * F.ONE) >> 1);
     const hy = F.fromInt(ey) + ((hq.h * F.ONE) >> 1);
     const midX = F.fromInt(map.width >> 1);
@@ -388,7 +405,6 @@ export class Base {
     const g = COMBAT.opponent.gatherTiles * F.ONE;
     this.aiGatherX[p] = hx + Math.trunc(((midX - hx) * g) / len);
     this.aiGatherY[p] = hy + Math.trunc(((midY - hy) * g) / len);
-    this.aiNextWave[p] = COMBAT.opponent.firstWaveTicks;
   }
 
   /** Battle lab: no bases; each side's army stands on its side of the middle, or where the map says. */
@@ -496,7 +512,7 @@ export class Base {
 
   // ---- buildings ----------------------------------------------------------
 
-  private addBuilding(type: number, owner: number, tx: number, ty: number, state: number): number {
+  addBuilding(type: number, owner: number, tx: number, ty: number, state: number): number {
     const t = BUILDINGS[type]!;
     const id = this.buildings.length;
     this.buildings.push({
@@ -557,6 +573,66 @@ export class Base {
     return null;
   }
 
+  /** The top-left tile of player p's HQ at the start. */
+  homeTile(p: number): readonly [number, number] {
+    return this.map.hq[p]!;
+  }
+
+  /** The middle of player p's HQ. */
+  homeOf(p: number): [Fixed, Fixed] {
+    const [x, y] = this.map.hq[p]!;
+    return [F.fromInt(x + 2), F.fromInt(y + 2)];
+  }
+
+  /** The middles of the enemy HQs that still stand. */
+  enemyHomes(p: number): [Fixed, Fixed][] {
+    return this.players.flatMap((q, k) => (this.world.foes(k, p) && !q.out ? [this.homeOf(k)] : []));
+  }
+
+  /** Computer player p starts a building of type `type` near tile (x, y). Returns whether there was room. */
+  computerBuilds(p: number, type: number, x: number, y: number): boolean {
+    const spot = this.findSpot(p, type, x, y);
+    return !!spot && this.computerBuildsAt(p, type, spot);
+  }
+
+  computerBuildsAt(p: number, type: number, spot: readonly [number, number]): boolean {
+    const id = this.addBuilding(type, p, spot[0], spot[1], B_RISING);
+    if (BUILDINGS[type]!.trains.length > 0) {
+      this.buildings[id]!.rallyX = this.aiGatherX[p]!;
+      this.buildings[id]!.rallyY = this.aiGatherY[p]!;
+    }
+    this.mapChanged(p);
+    return true;
+  }
+
+  /** The spot nearest tile (x, y), at most `far` tiles off, where player p may put a building of type `type` with a lane round it, or null. */
+  spotToward(p: number, type: number, x: number, y: number, far: number): [number, number] | null {
+    const t = BUILDINGS[type]!;
+    const { faction } = this.players[p]!;
+    const [x0, y0] = [x - (t.w >> 1), y - (t.h >> 1)];
+    let best: [number, number] | null = null;
+    let bestD = 0;
+    // Only round what it has: nowhere else may it build.
+    const reach = ECONOMY.formworkRadius + 4;
+    const tried = new Set<number>();
+    for (const b of this.buildings) {
+      if (b.owner !== p || b.state === B_GONE) continue;
+      for (let ty = b.ty - reach; ty <= b.ty + reach; ty++) {
+        for (let tx = b.tx - reach; tx <= b.tx + reach; tx++) {
+          const d = (tx - x0) * (tx - x0) + (ty - y0) * (ty - y0);
+          if (d > far * far || (best && d >= bestD)) continue;
+          const c = ty * this.map.width + tx;
+          if (tried.has(c)) continue;
+          tried.add(c);
+          if (canPlace(this.place, p, faction, type, tx, ty) !== PLACE_OK || !this.lanesClear(type, tx, ty)) continue;
+          best = [tx, ty];
+          bestD = d;
+        }
+      }
+    }
+    return best;
+  }
+
   private lanesClear(type: number, tx: number, ty: number): boolean {
     const t = BUILDINGS[type]!;
     const size = this.world.map.width;
@@ -584,7 +660,7 @@ export class Base {
   }
 
   /** Player `owner`'s buildings (left out: anyone's) went up or came down: routes and reachable ground change. */
-  private mapChanged(owner = -1): void {
+  mapChanged(owner = -1): void {
     const w = this.world;
     w.map.refresh();
     w.mapChanged();
@@ -741,8 +817,8 @@ export class Base {
 
   /** Capacitor Bank `id` lets go of its charge: its owner's defenses fire faster for a while. */
   startSurge(id: number): void {
-    const b = this.ownDone(id);
-    if (!b || BUILDINGS[b.type]!.role !== 'bank') return;
+    const b = this.buildings[id];
+    if (!b || b.state !== B_DONE || BUILDINGS[b.type]!.role !== 'bank') return;
     const p = this.players[b.owner]!;
     if (p.surgeCool > 0) return;
     p.surge = COMBAT.bank.surgeTicks;
@@ -770,7 +846,12 @@ export class Base {
     if (this.setup.opponent && this.winner === WINNER_NONE) {
       if (this.setup.kind === 'lab') this.updateLabOpponent();
       // Not all in the same update, to spread the work.
-      else for (let p = 1; p < this.players.length; p++) if (tick % 15 === (3 + 4 * p) % 15 && !this.players[p]!.out) this.updateComputer(p);
+      else if (this.setup.levels) {
+        this.setup.levels.forEach((l, p) => {
+          const level = LEVELS[l - 1];
+          if (level && !this.players[p]!.out && (tick + 4 * p) % level.thinkTicks === 3) think(this, p, level);
+        });
+      } else for (let p = 1; p < this.players.length; p++) if (tick % 15 === (3 + 4 * p) % 15 && !this.players[p]!.out) this.updateComputer(p);
     }
     this.clearFallen();
     updateStrikes(this);
@@ -1245,7 +1326,7 @@ export class Base {
   }
 
   /** Building `b` of player `owner` may research upgrade `k`: nobody is at it, and it isn't done. */
-  private mayResearch(b: Building, k: number): boolean {
+  mayResearch(b: Building, k: number): boolean {
     const up = COMBAT.upgrades[k];
     if (!up || b.state !== B_DONE || BUILDINGS[b.type]!.id !== up.at || (this.players[b.owner]!.upgrades >> k) & 1) return false;
     return !this.buildings.some((o) => o !== b && o.owner === b.owner && o.state === B_DONE && o.research === k + 1);
@@ -1371,7 +1452,7 @@ export class Base {
   }
 
   /** Walls and fence pylons: in the way rather than worth attacking for themselves. */
-  private isBarrier(id: number): boolean {
+  isBarrier(id: number): boolean {
     return this.isWall(id) || BUILDINGS[this.buildings[id]!.type]!.role === 'fence';
   }
 
@@ -1674,6 +1755,33 @@ export class Base {
     });
     const goal = this.computerTarget(p, gatherX, gatherY);
     const at = goal >= 0 ? this.middleOf(goal) : null;
+    const ready = this.march(p, gatherX, gatherY, goal, false);
+    if (!at) return;
+    if (this.players.length > 2 && w.tick >= COMBAT.opponent.allOutTicks) {
+      // Late in a match of four: everyone goes, as soon as they are trained, so that matches end.
+      if (ready.length > 0) w.attackMove(ready, at[0], at[1]);
+      return;
+    }
+    if (w.tick < this.aiNextWave[p]!) return;
+    const size = COMBAT.opponent.waveBase + COMBAT.opponent.waveGrowth * this.aiWaves[p]!;
+    const wave = ready.slice(0, size);
+    if (wave.length === 0) return;
+    w.attackMove(wave, at[0], at[1]);
+    this.aiWaves[p]!++;
+    this.aiNextWave[p] = w.tick + COMBAT.opponent.waveTicks;
+  }
+
+  /**
+   * Looks after computer player p's fighting units, wherever they are: some break a wall in
+   * their way, those done with a fight go on to building `goal`, and those at home round
+   * (gatherX, gatherY) stand guard. Returns the ones at home, ready to be sent. With
+   * `homeFirst`, units that stand about nearer to home than to the goal come back.
+   */
+  march(p: number, gatherX: Fixed, gatherY: Fixed, goal: number, homeFirst: boolean): number[] {
+    const w = this.world;
+    const at = goal >= 0 ? this.middleOf(goal) : null;
+    const back: number[] = [];
+    const on: number[] = [];
     let breach = -1; // units near each other break the same wall
     const ready: number[] = [];
     for (let i = 0; i < w.unitCount; i++) {
@@ -1699,30 +1807,22 @@ export class Base {
       }
       if (o === ORDER_ATTACK_MOVE) continue;
       if (!home) {
+        if (o !== ORDER_IDLE && o !== ORDER_GUARD) continue;
+        if (homeFirst && (!at || F.distance(w.x[i]!, w.y[i]!, gatherX, gatherY) < F.distance(w.x[i]!, w.y[i]!, at[0], at[1]))) back.push(i);
         // Back from a wave with nothing left to fight: on to the next building.
-        if ((o === ORDER_IDLE || o === ORDER_GUARD) && at) w.attackMove([i], at[0], at[1]);
+        else if (at) on.push(i);
         continue;
       }
       if (o === ORDER_IDLE) w.guardSpot(i, w.x[i]!, w.y[i]!);
       ready.push(i);
     }
-    if (!at) return;
-    if (this.players.length > 2 && w.tick >= COMBAT.opponent.allOutTicks) {
-      // Late in a match of four: everyone goes, as soon as they are trained, so that matches end.
-      if (ready.length > 0) w.attackMove(ready, at[0], at[1]);
-      return;
-    }
-    if (w.tick < this.aiNextWave[p]!) return;
-    const size = COMBAT.opponent.waveBase + COMBAT.opponent.waveGrowth * this.aiWaves[p]!;
-    const wave = ready.slice(0, size);
-    if (wave.length === 0) return;
-    w.attackMove(wave, at[0], at[1]);
-    this.aiWaves[p]!++;
-    this.aiNextWave[p] = w.tick + COMBAT.opponent.waveTicks;
+    if (at) w.attackMove(on, at[0], at[1]);
+    w.attackMove(back, gatherX, gatherY);
+    return ready;
   }
 
   /** The enemy building nearest (x, y) that computer player `p` has seen, walls left out, or -1. It always knows where the HQs are: the start spots are on the map. */
-  private computerTarget(p: number, x: Fixed, y: Fixed): number {
+  computerTarget(p: number, x: Fixed, y: Fixed): number {
     let best = -1;
     let bestD = 0;
     for (let id = 0; id < this.buildings.length; id++) {
@@ -1738,7 +1838,7 @@ export class Base {
     return best;
   }
 
-  private middleOf(id: number): [Fixed, Fixed] {
+  middleOf(id: number): [Fixed, Fixed] {
     const b = this.buildings[id]!;
     const t = BUILDINGS[b.type]!;
     return [F.fromInt(b.tx) + ((t.w * F.ONE) >> 1), F.fromInt(b.ty) + ((t.h * F.ONE) >> 1)];
@@ -2050,7 +2150,7 @@ export class Base {
     return PLACE_OK;
   }
 
-  private startHarvest(u: number, field: number): void {
+  startHarvest(u: number, field: number): void {
     const w = this.world;
     w.resetOrder(u);
     w.order[u] = ORDER_HARVEST;
@@ -2340,6 +2440,7 @@ export class Base {
       mix(this.aiNextWave[p]!);
       mix(this.aiGatherX[p]!);
       mix(this.aiGatherY[p]!);
+      for (let k = p * AI_STRIDE; k < (p + 1) * AI_STRIDE; k++) if (this.ai[k]) mix(this.ai[k]!);
     }
     mix(this.buildings.length);
     for (const b of this.buildings) {

@@ -65,7 +65,7 @@ test('a base match: the enemy base starts hidden in the fog of war, your own is 
   expect(await page.evaluate('window.__ec.isLab()')).toBe(false);
   await expect(page.locator('#main-menu-title')).toBeHidden();
   await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#main-menu .note')).toContainText('destroy the enemy HQ');
+  await expect(page.locator('#main-menu .note').first()).toContainText('destroy the enemy HQ');
   await expect(page.locator('#mm-lab')).toBeVisible();
 });
 
@@ -124,7 +124,7 @@ test('Chemical: soldiers tapped onto a Fume Carrier climb in and Unload lets the
   await expect.poll(() => page.evaluate('window.__ec.aboard(5)'), { timeout: 20_000 }).toBe(3);
   // Those inside leave the selection and the screen.
   await expect.poll(() => page.evaluate('window.__ec.selection()')).toEqual([]);
-  expect(await page.evaluate('window.__ec.onScreen()')).toEqual([3, 4, 5]);
+  await expect.poll(() => page.evaluate('window.__ec.onScreen()')).toEqual([3, 4, 5]);
   await tapUnit(5);
   await expect(ability).toHaveText('Gas trail');
   await expect(unload).toHaveText('Unload 3 soldiers');
