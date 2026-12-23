@@ -30,8 +30,8 @@ test('tank count, resolution and shadow buttons work', async ({ page }) => {
 
   await page.getByRole('button', { name: '1.5', exact: true }).click();
   await expect(page.getByRole('button', { name: '1.5', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Off', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-shadows="off"]').click();
+  await expect(page.locator('[data-shadows="off"]')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.locator('#hud')).toContainText('500 tanks', { timeout: 5_000 });
   await expect(page.locator('#hud')).toContainText('draws');
