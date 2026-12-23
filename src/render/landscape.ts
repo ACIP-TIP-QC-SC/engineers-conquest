@@ -728,6 +728,8 @@ const ROAD_HALF = 2.2;
 const ROAD_COVERS = 8;
 /** Over how many points (about a tile each) a road's end fades into the ground. */
 const ROAD_FADES = 4;
+/** Ends of roads this close (tiles) are one road. */
+const ROAD_JOINS = 2.5;
 
 /** A strip of asphalt along each road, lying on the ground. It stops where the ground can't be driven on. */
 function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
@@ -738,10 +740,14 @@ function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
   const uv: number[] = [];
   const shade: number[] = [];
   const index: number[] = [];
+  // Where the end of one road meets another, such as its mirrored half, they carry on into each other.
+  const joined = (road: Path, end: Path[number]): boolean =>
+    roads.some((other) => other !== road && [other[0]!, other.at(-1)!].some(([x, z]) => Math.hypot(x - end[0], z - end[1]) < ROAD_JOINS));
   for (const road of roads) {
     let along = 0;
     let last = -1;
     const points = rounded(road);
+    const [startsOn, endsOn] = [joined(road, road[0]!), joined(road, road.at(-1)!)];
     const open = points.map(([x, z]) => {
       const on = x >= 0 && z >= 0 && x < width && z < height ? kind[Math.floor(z) * width + Math.floor(x)]! : 0;
       return on !== WATER && on !== CLIFF && on !== MOUNTAIN && on !== CITY;
@@ -750,7 +756,8 @@ function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
     const goesOn = (k: number, step: number): number => {
       let n = 0;
       while (n < ROAD_FADES && open[k + (n + 1) * step]) n++;
-      return n;
+      const next = k + (n + 1) * step;
+      return (next < 0 && startsOn) || (next >= points.length && endsOn) ? ROAD_FADES : n;
     };
     points.forEach(([x, z], k) => {
       const [px, pz] = points[Math.max(0, k - 1)]!;

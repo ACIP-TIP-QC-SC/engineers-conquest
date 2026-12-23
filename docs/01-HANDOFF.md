@@ -1,6 +1,6 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.29.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.29.1. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 

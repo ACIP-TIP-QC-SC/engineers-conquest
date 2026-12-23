@@ -3,7 +3,7 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.29.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.29.1** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
 

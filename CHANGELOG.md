@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.1: roads that meet carry on
+
+- Where two roads meet end to end, as on the bridges of Timber Valley and Canyon Crossing, they no longer fade out in
+  the middle. No rules changed, and saved matches still load.
+
 ## 0.29.0: interface polish (art and sound, part 6; completes Phase 6)
 
 - **Pictures** of every building and unit on the build cards, in the building panel and in the Battle lab, taken from
