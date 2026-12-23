@@ -64,8 +64,10 @@ import {
 import { TICK_MS } from '../sim/protocol';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CameraRig, type GroundPoint } from './camera-rig';
-import { Heights, PLATEAU_HEIGHT, buildLandscape } from './landscape';
+import { Heights, PLATEAU_HEIGHT, buildLandscape, placeOf, type Landscape } from './landscape';
 import { Kit, ModelMesh, kitMaterial, kitTime } from './kit';
+import { setPlain } from './ground';
+import { HEAPS } from './models/nature';
 import { UNIT_MODELS, slungPillbox, wreckModel } from './models/units';
 
 /**
@@ -413,6 +415,8 @@ export class BattleScene {
   private readonly tmp = new THREE.Matrix4();
   private readonly quat = new THREE.Quaternion();
   private mapGroup = new THREE.Group();
+  private land: Landscape | null = null;
+  private readonly sky = new THREE.HemisphereLight(0xdfe8d8, 0x4a4438, 1.5);
   private readonly guns: THREE.InstancedMesh;
   private readonly bBarBacks: THREE.InstancedMesh;
   private readonly bBarFills: THREE.InstancedMesh;
@@ -425,7 +429,7 @@ export class BattleScene {
   private readonly bodies: THREE.InstancedMesh;
   private readonly roofs: THREE.InstancedMesh;
   private readonly stacks: THREE.InstancedMesh;
-  private readonly piles: THREE.InstancedMesh;
+  private readonly heaps: ModelMesh[];
   private readonly ghostMesh: THREE.InstancedMesh;
   /** How far a defense being placed will fire: a faint disc with a bright edge, laid on the ground. */
   private readonly rangeMark: THREE.Group;
@@ -457,8 +461,8 @@ export class BattleScene {
     this.camera = new THREE.PerspectiveCamera(40, 1, 1, 600);
     this.rig = new CameraRig(this.camera, { width: tiles, height: tiles });
 
-    this.scene.add(new THREE.HemisphereLight(0xdfe8d8, 0x2a2f24, 1.5));
-    this.sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
+    this.scene.add(this.sky);
+    this.sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
     this.sun.shadow.mapSize.set(2048, 2048);
     const cam = this.sun.shadow.camera;
     cam.near = 1;
@@ -548,7 +552,7 @@ export class BattleScene {
     this.bodies = this.instanced(box, lambert(0xffffff), FIRST_BUILDINGS, true);
     this.roofs = this.instanced(box.clone(), lambert(0xffffff), FIRST_BUILDINGS, true);
     this.stacks = this.instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 10).translate(0, 0.5, 0), lambert(0xffffff), FIRST_STACKS, true);
-    this.piles = this.instanced(new THREE.BoxGeometry(0.7, 0.45, 0.7).translate(0, 0.22, 0), lambert(0x6f6a62), MAX_FIELDS * PILES_PER_FIELD, true, false);
+    this.heaps = HEAPS.map((make) => this.model(make, MAX_FIELDS * PILES_PER_FIELD));
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
     this.ghostMesh = new THREE.InstancedMesh(box.clone(), ghostMat, GHOST_MAX);
     for (let k = 0; k < GHOST_MAX; k++) this.ghostMesh.setColorAt(k, GHOST_OK);
@@ -604,7 +608,11 @@ export class BattleScene {
     this.mapGroup.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
-      (m.material as THREE.MeshLambertMaterial | undefined)?.map?.dispose();
+      const picture = (m.material as THREE.MeshLambertMaterial | undefined)?.map;
+      if (picture) {
+        picture.dispose();
+        (m.material as THREE.Material).dispose();
+      }
       const idx = this.casters.indexOf(o);
       if (idx >= 0) this.casters.splice(idx, 1);
     });
@@ -614,10 +622,16 @@ export class BattleScene {
     this.mapHeight = map ? map.height : CONFIG.map.tiles;
     if (map) {
       this.heights = new Heights(map.ground);
-      this.mapGroup = buildLandscape(map, this.heights, this.casters);
+      this.land = buildLandscape(map, this.heights, this.casters);
+      this.mapGroup = this.land.group;
+      setPlain(this.land.ground, this.simpleModels);
+      const { sun, sky } = placeOf(map);
+      this.sun.color.set(sun);
+      this.sky.color.set(sky);
       for (const f of map.fields) this.fieldDiscs.push({ x: f.x + 0.5, z: f.y + 0.5, r: f.radius });
     } else {
       this.heights = null;
+      this.land = null;
       this.mapGroup = new THREE.Group();
       this.addTestGround();
     }
@@ -627,7 +641,10 @@ export class BattleScene {
     this.bodies.count = 0;
     this.roofs.count = 0;
     this.stacks.count = 0;
-    this.piles.count = 0;
+    for (const h of this.heaps) {
+      h.begin(false);
+      h.end();
+    }
     this.guns.count = 0;
     this.bBarBacks.count = 0;
     this.bBarFills.count = 0;
@@ -922,8 +939,7 @@ export class BattleScene {
 
   /** Scrap piles on each salvage field, fewer as it runs low (FIELD_STRIDE values each). */
   updateFields(buf: Int32Array): void {
-    const arr = this.piles.instanceMatrix.array as Float32Array;
-    let k = 0;
+    for (const h of this.heaps) h.begin(this.drawSimple);
     const n = Math.min(this.fieldDiscs.length, buf.length / FIELD_STRIDE);
     for (let f = 0; f < n; f++) {
       const amount = buf[f * FIELD_STRIDE + 3]!;
@@ -935,15 +951,14 @@ export class BattleScene {
         // Fixed scatter: golden-angle spiral inside the field.
         const a = p * 2.39996;
         const r = d.r * Math.sqrt((p + 0.5) / PILES_PER_FIELD);
-        const s = 0.8 + ((p * 37) % 5) * 0.12;
+        const s = 0.95 + ((p * 37) % 5) * 0.12;
+        const [arr, k] = this.heaps[(p * 7 + f) % this.heaps.length]!.next(WHITE, WHITE);
         this.quat.setFromAxisAngle(UP, a);
         this.tmp.compose(this.pos.set(d.x + Math.cos(a) * r, base, d.z + Math.sin(a) * r), this.quat, this.scl.set(s, s, s));
         this.tmp.toArray(arr, k * 16);
-        k++;
       }
     }
-    this.piles.count = k;
-    this.piles.instanceMatrix.needsUpdate = true;
+    for (const h of this.heaps) h.end();
   }
 
   /** The range circle shown now while placing a defense: centre and radius in tiles, or null. */
@@ -1427,9 +1442,10 @@ export class BattleScene {
     this.updateEffects(now);
   }
 
-  /** Draws all units in their simple version, for slower devices. */
+  /** Draws units in their simple version and the ground without close-ups, for slower devices. */
   setSimple(on: boolean): void {
     this.simpleModels = on;
+    if (this.land) setPlain(this.land.ground, on);
   }
 
   /** From far away the small parts can't be seen, so they aren't drawn. */
@@ -1588,6 +1604,11 @@ export class BattleScene {
 
   render(): void {
     this.aimSun();
+    if (this.land) {
+      const simple = this.drawSimple;
+      this.land.small.visible = !simple;
+      for (const p of this.land.plants) p.setSimple(simple);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 

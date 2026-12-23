@@ -56,6 +56,8 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - Judge a change to the computer opponent only by many matches, with both seats swapped: one setting changed 24 matches from 7-7 to 19-3, while faster decisions, more harvesters or more defenses alone changed nothing. Saving up for one big attack, repairs and an earlier lab made Expert better than Hard.
 
 - **Models** (`src/render/kit.ts`): face +x, stand on y = 0, sizes in tiles. Mark parts nobody misses from afar `fine: true`. A new unit needs an entry in `UNIT_MODELS` under its catalog id (`models.test.ts` checks it, and its triangles). Moving parts take a `rig`; anything that turns with the gun goes in `top`. `ModelMesh.next` may move its arrays to larger ones, so use the array it returns, never one kept from before.
+- **A new map** needs its look in `PLACES` (`landscape.ts`): colours, plants, sun and sky. `landscape.test.ts` checks every map for holes, folded ground and weight.
+- **Scenery** stands only where nobody can drive, and is drawn in squares of 40 tiles, so what is out of view costs nothing. `buildLandscape` takes up to a second on the build computer; keep it there.
 - To look at models, bundle a small page with `npx rolldown` that draws them in rows, and take a picture with Playwright.
 
 ## Known gaps

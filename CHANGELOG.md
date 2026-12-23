@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.25.0: detailed landscapes (art, part 2)
+
+- **Every map has its own country:** snow and pines, desert and dry brush, green river land, red canyon rock, an island
+  city in the sea, and a timber valley. Each has its own light and sky.
+- **Ground you can look at closely:** grass, gravel, rock and paving blend into each other, and cliffs have rounded rims.
+- **Water** moves, shines, and gets lighter toward the shore.
+- **Roads, streets and a city** with buildings of several kinds, landmarks, and bridges with railings.
+- **Trees, bushes, rocks, reeds and grass** beside the paths, and heaps of scrap on the salvage fields.
+- The ground goes on past the edge of the map, so there is no more empty border.
+- The setting **Unit detail** is now called **Detail**, and Simple makes the landscape lighter too.
+- No rules changed, and saved matches still load.
+
 ## 0.24.0: detailed units (art, part 1)
 
 - **All 36 units have their own detailed model** instead of plain boxes: road rollers with a steel drum, a dump truck

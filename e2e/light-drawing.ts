@@ -1,5 +1,5 @@
 /**
- * Starts the app with its own "Shadows: Off", "Unit detail: Simple" and battery saver (30 fps) settings. The build
+ * Starts the app with its own "Shadows: Off", "Detail: Simple" and battery saver (30 fps) settings. The build
  * computers draw without a graphics chip, and drawing takes most of the time there. app.spec.ts and
  * stress.spec.ts keep shadows and 60 fps.
  */

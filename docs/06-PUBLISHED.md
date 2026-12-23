@@ -7,6 +7,8 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.23.0 | 2026-12-23 11:18 | A smarter computer opponent: uses its special units, attacks from the side, raids harvesters, puts soldiers into pillboxes and pulls out of danger. This completes Phase 5 (computer opponent) |
+| 0.22.0 | 2026-12-23 11:04 | The computer opponent: starts with only an HQ like you, in four levels from Easy to Expert, on every map and with every faction |
 | 0.21.0 | 2026-12-23 10:38 | Capstones, one great weapon for each faction, with a countdown everybody sees; the New match menu can switch them off. This completes Phase 4 (combat). Also put v0.19.0 and v0.20.0 live |
 | 0.20.0 | 2026-12-23 10:38 (with 0.21.0) | Tier 3 units: Tunnel Boring Machine, Colossus Walker, Railgun Carriage and Apex Mutant; Catalyst Vats that heal |
 | 0.19.0 | 2026-12-23 10:38 (with 0.21.0) | Aircraft for all four factions, the Helipad and the Sky Crane; artillery fires over rock |

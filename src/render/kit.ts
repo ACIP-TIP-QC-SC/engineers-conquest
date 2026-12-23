@@ -34,6 +34,8 @@ export interface Look {
   glow?: boolean;
   /** Left out of the simple version, drawn from far away. */
   fine?: boolean;
+  /** Lit as if it lay flat: for blades of grass, too thin to have sides. */
+  flat?: boolean;
   /** Turned about x, y and z (radians) round its own middle. */
   turn?: readonly [number, number, number];
   /** Pictures per tile, or 'fit' for one over the whole face. */
@@ -277,7 +279,8 @@ export class Kit {
       const [ua, va] = main === 1 ? [0, 2] : main === 0 ? [2, 1] : [0, 1];
       for (let k = t; k < t + 9; k += 3) {
         v.set(p[k]!, p[k + 1]!, p[k + 2]!).applyMatrix4(spin);
-        m.set(n[k]!, n[k + 1]!, n[k + 2]!).transformDirection(spin);
+        if (look.flat) m.set(0, 1, 0);
+        else m.set(n[k]!, n[k + 1]!, n[k + 2]!).transformDirection(spin);
         const fit = look.scale === 'fit';
         const uv = [ua, va].map((a) => (fit ? (p[k + a]! - size[a]![0]) / size[a]![1] : (p[k + a]! - size[a]![0]) * ((look.scale as number | undefined) ?? 1)));
         this.push(v.x + x, v.y + y, v.z + z, m.x, m.y, m.z, uv[0]!, uv[1]!, skin, look);
@@ -449,6 +452,11 @@ export class ModelMesh {
 
   begin(simple: boolean): void {
     this.count = 0;
+    this.mesh.geometry = simple ? this.simple : this.full;
+  }
+
+  /** Switches between the full and the simple version, keeping what it shows. */
+  setSimple(simple: boolean): void {
     this.mesh.geometry = simple ? this.simple : this.full;
   }
 

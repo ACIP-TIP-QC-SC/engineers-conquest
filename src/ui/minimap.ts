@@ -63,7 +63,7 @@ export class Minimap {
   setMap(map: MapDef): void {
     this.width = map.width;
     this.height = map.height;
-    paintGround(map, 1, this.ground);
+    paintGround(map, this.ground);
   }
 
   /** The longer side of the map. */
