@@ -1,0 +1,51 @@
+{
+  "_note": "See map1.json for how to read this. mirrored: a map for four players. The file has the top-left quarter; every shape is there four times, mirrored left to right, top to bottom, and both. The land in the middle of the river is what the water shape leaves free. bridges are [x, y, width, height], crossed along the longer side. lab is where the two armies of the Battle lab start.",
+  "name": "Canyon Crossing",
+  "look": "canyon",
+  "width": 240,
+  "height": 160,
+  "mirrored": 1,
+  "hq": [26, 24],
+  "lab": [[86, 22], [86, 137]],
+  "plateaus": [
+    [[0, 0], [60, 0], [66, 18], [62, 40], [44, 50], [0, 48]],
+    [[8, 68], [54, 66], [61, 74], [61, 80], [8, 80]],
+    [[108, 68], [120, 66], [120, 80], [106, 80]]
+  ],
+  "ramps": [
+    [65, 18, 8, 14, "W"],
+    [14, 49, 12, 7, "N"],
+    [36, 59, 12, 7, "S"],
+    [61, 73, 7, 14, "W"],
+    [99, 74, 7, 12, "E"]
+  ],
+  "mountains": [
+    [[78, 38], [88, 34], [94, 44], [84, 52], [76, 48]]
+  ],
+  "water": [
+    [[108, 0], [120, 0], [120, 64], [98, 64], [98, 80], [86, 80], [90, 66], [102, 54], [108, 40]]
+  ],
+  "bridges": [
+    [100, 13, 40, 14],
+    [82, 73, 16, 14]
+  ],
+  "rough": [
+    [[88, 4], [100, 4], [100, 11], [88, 11]]
+  ],
+  "blocks": [
+    [74, 56, 5, 5],
+    [74, 66, 5, 5]
+  ],
+  "roads": [
+    [[38, 25], [120, 20]],
+    [[72, 30], [72, 80], [120, 80]]
+  ],
+  "fields": [
+    {"x": 12, "y": 12, "radius": 3, "amount": 12000},
+    {"x": 46, "y": 10, "radius": 3, "amount": 12000},
+    {"x": 80, "y": 10, "radius": 3, "amount": 12000},
+    {"x": 26, "y": 79, "radius": 3, "amount": 12000},
+    {"x": 84, "y": 60, "radius": 3, "amount": 12000},
+    {"x": 114, "y": 79, "radius": 3, "amount": 12000}
+  ]
+}

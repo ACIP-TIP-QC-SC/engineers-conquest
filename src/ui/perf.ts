@@ -121,3 +121,42 @@ export class PerfMonitor {
     this.steps = [];
   }
 }
+
+/** The first seconds after a start are for loading, not fighting. */
+const SETTLE_SAMPLES = 2;
+
+/** How smoothly one fight ran, from its samples. */
+export class FightSpeed {
+  private seen = 0;
+  private frames = 0;
+  private ms = 0;
+  private low = Infinity;
+  private steps = new StepHistogram();
+
+  reset(): void {
+    this.seen = 0;
+    this.frames = 0;
+    this.ms = 0;
+    this.low = Infinity;
+    this.steps = new StepHistogram();
+  }
+
+  add(s: Sample): void {
+    if (this.seen++ < SETTLE_SAMPLES) return;
+    this.frames += s.frames;
+    this.ms += s.ms;
+    this.low = Math.min(this.low, s.fps);
+    for (const step of s.steps) this.steps.add(step);
+  }
+
+  get measured(): boolean {
+    return this.ms > 0;
+  }
+
+  /** One line for the end of the fight. */
+  report(): string {
+    const average = (this.frames * 1000) / this.ms;
+    const rules = this.steps.total ? `; rules ${(this.steps.sum / this.steps.total).toFixed(1)} ms on average, ${this.steps.percentile(0.99).toFixed(1)} ms or less in 99 of 100` : '';
+    return `${average.toFixed(0)} frames a second on average, ${this.low.toFixed(0)} in the slowest second${rules}.`;
+  }
+}

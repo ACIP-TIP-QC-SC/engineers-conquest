@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
 import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
-import { BUILDINGS, ECONOMY, FACTIONS, COMBAT, MAPS, UNITS, WEAPONS, fullHp, type BuildingRole, type BuildingType, type MapDef } from '../sim/catalog';
+import { BUILDINGS, ECONOMY, FACTIONS, COMBAT, MAPS, UNITS, WEAPONS, fullHp, unitCapOf, type BuildingRole, type BuildingType, type MapDef } from '../sim/catalog';
 import {
   BS_AIM,
   BS_HP,
@@ -64,6 +64,8 @@ import { Heights, PLATEAU_HEIGHT, buildLandscape } from './landscape';
 const SUB = 1024; // sub-tiles per tile
 /** Most tanks the stress test can show (matches the ?units= limit). */
 export const MAX_UNITS = 2000;
+/** Most units a match can show. */
+const MAX_IN_MATCH = Math.max(...MAPS.map(unitCapOf));
 const ANGLE_TO_RAD = (2 * Math.PI) / 4096;
 const TEAM_COLOURS = [new THREE.Color(0xe0a43a), new THREE.Color(0x4f8fd8)];
 const FACTION_COLOURS = FACTIONS.map((f) => new THREE.Color(f.colour));
@@ -398,7 +400,7 @@ export class BattleScene {
     this.flashes = this.instanced(
       new THREE.OctahedronGeometry(0.32, 0),
       new THREE.MeshBasicMaterial({ color: 0xffd27a }),
-      512,
+      MAX_IN_MATCH,
       false,
     );
     this.blasts = this.instanced(
@@ -424,7 +426,7 @@ export class BattleScene {
       new THREE.PlaneGeometry(0.42, 0.13).rotateZ(-side * 0.6).translate(side * 0.16, 0, 0);
     this.chevrons = this.instanced(mergeBoxes([arm(-1), arm(1)]), overlay(0xffd24a), MAX_UNITS * 2, false);
     this.chevrons.renderOrder = 3;
-    this.banks = this.instanced(new THREE.TorusGeometry(0.42, 0.13, 5, 12).rotateX(-Math.PI / 2).translate(0, 0.08, 0), lambert(0x6b5a40), 512, false);
+    this.banks = this.instanced(new THREE.TorusGeometry(0.42, 0.13, 5, 12).rotateX(-Math.PI / 2).translate(0, 0.08, 0), lambert(0x6b5a40), MAX_IN_MATCH, false);
 
     // Fog of war: a dark sheet over the ground, one texture pixel per tile, drawn over everything standing in it.
     // Its size and shape come with the map (sizeFog).
@@ -435,17 +437,17 @@ export class BattleScene {
     this.scene.add(this.fogPlane);
 
     // Harvesters: a long chassis with a bin.
-    this.carriers = this.instanced(new THREE.BoxGeometry(2.0, 0.55, 1.3).translate(0, 0.42, 0), lambert(0xffffff), 512, true);
-    this.bins = this.instanced(new THREE.BoxGeometry(1.1, 0.55, 1.1).translate(-0.3, 0.95, 0), lambert(0xffffff), 512, true);
+    this.carriers = this.instanced(new THREE.BoxGeometry(2.0, 0.55, 1.3).translate(0, 0.42, 0), lambert(0xffffff), MAX_IN_MATCH, true);
+    this.bins = this.instanced(new THREE.BoxGeometry(1.1, 0.55, 1.1).translate(-0.3, 0.95, 0), lambert(0xffffff), MAX_IN_MATCH, true);
     // Soldiers: a slim figure, a helmet in the faction's trim and a rifle pointing where they aim.
-    this.soldiers = this.instanced(new THREE.BoxGeometry(0.32, 0.72, 0.36).translate(0, 0.36, 0), lambert(0xffffff), 512, true);
-    this.helmets = this.instanced(new THREE.SphereGeometry(0.17, 8, 6).translate(0, 0.82, 0), lambert(0xffffff), 512, false, true);
-    this.rifles = this.instanced(new THREE.BoxGeometry(0.55, 0.07, 0.07).translate(0.25, 0.5, 0.12), lambert(0x2a2a2a), 512, false, false);
+    this.soldiers = this.instanced(new THREE.BoxGeometry(0.32, 0.72, 0.36).translate(0, 0.36, 0), lambert(0xffffff), MAX_IN_MATCH, true);
+    this.helmets = this.instanced(new THREE.SphereGeometry(0.17, 8, 6).translate(0, 0.82, 0), lambert(0xffffff), MAX_IN_MATCH, false, true);
+    this.rifles = this.instanced(new THREE.BoxGeometry(0.55, 0.07, 0.07).translate(0.25, 0.5, 0.12), lambert(0x2a2a2a), MAX_IN_MATCH, false, false);
     // Mechs walk on two legs under the hull.
     const legGeo = new THREE.BoxGeometry(0.22, 0.62, 0.22);
     const leftLeg = legGeo.clone().translate(0, 0.31, -0.38);
     const rightLeg = legGeo.clone().translate(0, 0.31, 0.38);
-    this.legs = this.instanced(mergeBoxes([leftLeg, rightLeg]), lambert(0x4a4a4a), 512, true, false);
+    this.legs = this.instanced(mergeBoxes([leftLeg, rightLeg]), lambert(0x4a4a4a), MAX_IN_MATCH, true, false);
     // Defense guns turn on their building's roof.
     this.guns = this.instanced(
       mergeBoxes([new THREE.BoxGeometry(0.7, 0.4, 0.7).translate(0, 0.2, 0), new THREE.BoxGeometry(0.9, 0.12, 0.12).translate(0.75, 0.25, 0)]),
@@ -468,8 +470,8 @@ export class BattleScene {
     this.gas = this.instanced(new THREE.PlaneGeometry(1, 1), cloud(0.5), 512, false, true);
     this.puffs = this.instanced(new THREE.PlaneGeometry(1, 1), cloud(0.6), MAX_PUFFS, false, true);
     const canister = (side: number): THREE.BufferGeometry => new THREE.CylinderGeometry(0.27, 0.27, 1.25, 10).rotateZ(Math.PI / 2).translate(-0.3, 0.95, side * 0.31);
-    this.canisters = this.instanced(mergeBoxes([canister(-1), canister(1)]), lambert(0xffffff), 512, true);
-    this.pips = this.instanced(new THREE.PlaneGeometry(0.2, 0.2), overlay(0x7dff8a), 512, false);
+    this.canisters = this.instanced(mergeBoxes([canister(-1), canister(1)]), lambert(0xffffff), MAX_IN_MATCH, true);
+    this.pips = this.instanced(new THREE.PlaneGeometry(0.2, 0.2), overlay(0x7dff8a), MAX_IN_MATCH, false);
     this.pips.renderOrder = 3;
 
     // Buildings: a body, a roof in the faction's trim colour, and a chimney or mast for some.
@@ -1136,7 +1138,7 @@ export class BattleScene {
       const trim = FACTION_TRIMS[faction] ?? TEAM_COLOURS[team]!;
       if (type && type.look === 'carrier') {
         // A chassis like a harvester's, with two gas tanks on its back.
-        if (nc < 512) {
+        if (nc < MAX_IN_MATCH) {
           writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
           writeYaw(km, nk, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
           writeColour(cmc, nc++, body);
@@ -1145,7 +1147,7 @@ export class BattleScene {
         continue;
       }
       if (type && type.role === 'harvester') {
-        if (nc < 512) {
+        if (nc < MAX_IN_MATCH) {
           writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
           writeYaw(nm, nb, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
           writeColour(cmc, nc, body);
@@ -1156,7 +1158,7 @@ export class BattleScene {
       }
       if (type && type.look === 'infantry') {
         // Soldiers face where they aim.
-        if (ns < 512) {
+        if (ns < MAX_IN_MATCH) {
           const ta = turret * ANGLE_TO_RAD;
           const big = type.radius > 260 ? 1.25 : 1;
           writeYawScaled(sm, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
@@ -1170,7 +1172,7 @@ export class BattleScene {
         continue;
       }
       const lift = type && type.look === 'mech' ? 0.55 : 0;
-      if (lift && nl < 512) {
+      if (lift && nl < MAX_IN_MATCH) {
         writeYaw(lm, nl, Math.cos(ha), Math.sin(ha), x, g, y);
         nl++;
       }
@@ -1260,7 +1262,7 @@ export class BattleScene {
         this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(chev, ranks++ * 16);
       }
       const load = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! >> STATE_LOAD_SHIFT : 0;
-      for (let c = 0; c < load && aboard < 512; c++) {
+      for (let c = 0; c < load && aboard < MAX_IN_MATCH; c++) {
         // A row of pips under the health bar.
         this.pos.set((c - (load - 1) / 2) * 0.28, 0, 0).applyQuaternion(this.billboard);
         this.pos.x += this.drawX[i]!;

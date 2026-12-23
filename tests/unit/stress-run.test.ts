@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { StepHistogram } from '../../src/ui/perf';
-import type { Sample } from '../../src/ui/perf';
+import { FightSpeed, type Sample } from '../../src/ui/perf';
 import { StressRun, formatReport, judge } from '../../src/ui/stress-run';
 import type { RunRecord, RunSettings } from '../../src/ui/stress-run';
 
@@ -106,5 +106,20 @@ describe('rules time histogram', () => {
     expect(h.percentile(0.99)).toBe(1.25);
     expect(h.percentile(1)).toBe(30); // never above the slowest update
     expect(h.max).toBe(30);
+  });
+});
+
+describe('the speed of a fight in the Battle lab', () => {
+  it('leaves out the first two seconds, and gives the average and the slowest second', () => {
+    const fight = new FightSpeed();
+    fight.add(sample(1000, 5));
+    fight.add(sample(2000, 10));
+    expect(fight.measured).toBe(false);
+    fight.add(sample(3000, 60, 4));
+    fight.add(sample(4000, 40, 4));
+    expect(fight.measured).toBe(true);
+    expect(fight.report()).toBe('50 frames a second on average, 40 in the slowest second; rules 4.0 ms on average, 4.0 ms or less in 99 of 100.');
+    fight.reset();
+    expect(fight.measured).toBe(false);
   });
 });

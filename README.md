@@ -4,8 +4,9 @@ An original, free, fully offline real-time strategy game for **iPad (10th genera
 It is a web app: open the link once in Safari, add it to the Home Screen, and it
 plays in Airplane Mode from then on. No App Store, no Mac, no account, no payments.
 
-**Status (v0.13.0):** all four factions (Civil, Mechanical, Electrical, Chemical) play at Tier 1
-on three maps with plateaus, bridges and fog of war. Four-player matches come next; see `docs/01-HANDOFF.md`.
+**Status (v0.14.0):** all four factions (Civil, Mechanical, Electrical, Chemical) play at Tier 1
+on three maps with plateaus, bridges and fog of war. Canyon Crossing, the first map for four, is in the Battle lab;
+four-player matches come next; see `docs/01-HANDOFF.md`.
 
 **How it got here:** Phase 4 (combat) is being built in steps. Step 4A1 (v0.7.0, with fixes from the first iPad test in v0.8.0) is out: Civil
 and Mechanical infantry and vehicles fight, defenses fire, buildings are destroyed, an

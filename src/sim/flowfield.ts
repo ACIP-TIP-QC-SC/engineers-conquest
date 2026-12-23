@@ -14,7 +14,9 @@ export const DIR_GOAL = 8;
 export const DIR_NONE = 255;
 
 export { DIR_X, DIR_Y };
-const DIR_COST = [10, 10, 10, 10, 14, 14, 14, 14] as const;
+/** Cost of a step in directions 0 to 3, and in directions 4 to 7. */
+const STRAIGHT = 10;
+const DIAGONAL = 14;
 
 /** The one empty list of parked tiles, so lists can be told apart by identity. */
 export const NONE_PARKED: readonly number[] = [];
@@ -44,7 +46,7 @@ const PARKED_COST = 60;
 const BUCKETS = 128;
 
 /** Direction that points back the opposite way. */
-const OPPOSITE = [1, 0, 3, 2, 7, 6, 5, 4] as const;
+const OPPOSITE = Uint8Array.of(1, 0, 3, 2, 7, 6, 5, 4);
 const UNSEEN = 0x7fffffff;
 
 /**
@@ -87,19 +89,15 @@ export class FlowFieldBuilder {
     for (const c of parked) extra[c] = PARKED_COST;
     const offset = this.offset;
 
-    let used = 0;
-    let pending = 0;
-    const push = (cell: number, key: number): void => {
-      if (used === this.entryCell.length) this.growEntries();
-      this.entryCell[used] = cell;
-      this.entryNext[used] = head[key & (BUCKETS - 1)]!;
-      head[key & (BUCKETS - 1)] = used++;
-      pending++;
-    };
-
+    let entryCell = this.entryCell;
+    let entryNext = this.entryNext;
     dist[goal] = 0;
     dir[goal] = DIR_GOAL;
-    push(goal, 0);
+    entryCell[0] = goal;
+    entryNext[0] = -1;
+    head[0] = 0;
+    let used = 1;
+    let pending = 1;
     let cur = 0;
     while (pending > 0) {
       let e = head[cur & (BUCKETS - 1)]!;
@@ -107,20 +105,29 @@ export class FlowFieldBuilder {
         cur++;
         e = head[cur & (BUCKETS - 1)]!;
       }
-      head[cur & (BUCKETS - 1)] = this.entryNext[e]!;
+      head[cur & (BUCKETS - 1)] = entryNext[e]!;
       pending--;
-      const c = this.entryCell[e]!;
+      const c = entryCell[e]!;
       if (dist[c] !== cur) continue; // reached more cheaply already
-      const mask = stepMask[c]!;
-      for (let d = 0; d < 8; d++) {
-        if (!(mask & (1 << d))) continue;
+      const straight = cur + STRAIGHT + extra[c]!;
+      const diagonal = cur + DIAGONAL + extra[c]!;
+      for (let mask = stepMask[c]!, d = 0; mask; mask >>= 1, d++) {
+        if (!(mask & 1)) continue;
         const nc = c + offset[d]!;
-        const nd = cur + DIR_COST[d]! + extra[c]!;
+        const nd = d < 4 ? straight : diagonal;
         if (nd < dist[nc]!) {
           dist[nc] = nd;
           // Steps are symmetric, so the neighbour can step back the opposite way.
           dir[nc] = OPPOSITE[d]!;
-          push(nc, nd);
+          if (used === entryCell.length) {
+            this.growEntries();
+            entryCell = this.entryCell;
+            entryNext = this.entryNext;
+          }
+          entryCell[used] = nc;
+          entryNext[used] = head[nd & (BUCKETS - 1)]!;
+          head[nd & (BUCKETS - 1)] = used++;
+          pending++;
         }
       }
     }

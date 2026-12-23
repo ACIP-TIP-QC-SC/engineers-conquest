@@ -7,7 +7,8 @@ import combatRaw from '../../data/combat.json';
 import map1Raw from '../../data/maps/map1.json';
 import map2Raw from '../../data/maps/map2.json';
 import map3Raw from '../../data/maps/map3.json';
-import { buildGround, turnRect, type Ground, type Shape, type TerrainDef } from './terrain';
+import map4Raw from '../../data/maps/map4.json';
+import { buildGround, flipRect, flipsOf, type Ground, type Shape, type TerrainDef } from './terrain';
 import type { Rect } from './config';
 
 /**
@@ -213,9 +214,9 @@ export interface MapDef {
   width: number;
   height: number;
   /** Around each player's HQ. */
-  starts: readonly [Rect, Rect];
-  /** Top-left tile of each player's HQ. */
-  hq: readonly [readonly [number, number], readonly [number, number]];
+  starts: readonly [Rect, Rect, ...Rect[]];
+  /** Top-left tile of each player's HQ: two, or four on a map for four (the second one is across from the first). */
+  hq: readonly [readonly [number, number], readonly [number, number], ...(readonly [number, number])[]];
   /** Where each side's army stands in the Battle lab, or null for either side of the middle. */
   lab: readonly [readonly [number, number], readonly [number, number]] | null;
   fields: readonly FieldDef[];
@@ -592,20 +593,21 @@ export function canGarrison(type: number): boolean {
 
 /** Tiles along one side of an HQ. */
 const HQ_TILES = 4;
-/** A field this near its own turned copy (tiles) is the same field. */
+/** A field this near its own copy (tiles) is the same field. */
 const SAME_FIELD = 5;
 
 /** A map ready to play, from its data file. */
 export function makeMap(raw: MapShapes): MapDef {
   checkWhole(raw, raw.name);
   const { width, height } = raw;
-  const [hx, hy] = raw.hq;
-  const [ox, oy] = turnRect(raw, [hx, hy, HQ_TILES, HQ_TILES]);
+  const flips = flipsOf(raw);
+  // The other start is across from the first, even where the ground isn't the same turned.
+  const starts = flipsOf({ ...raw, turned: 1 }).map((flip) => flipRect(raw, [...raw.hq, HQ_TILES, HQ_TILES], flip)) as [Rect, Rect, ...Rect[]];
   const fields = [...raw.fields];
-  if (raw.turned) {
+  for (const [across, down] of flips.slice(1)) {
     for (const f of raw.fields) {
-      const x = width - 1 - f.x;
-      const y = height - 1 - f.y;
+      const x = across ? width - 1 - f.x : f.x;
+      const y = down ? height - 1 - f.y : f.y;
       if (fields.every((g) => (g.x - x) * (g.x - x) + (g.y - y) * (g.y - y) > SAME_FIELD * SAME_FIELD)) fields.push({ ...f, x, y });
     }
   }
@@ -613,19 +615,28 @@ export function makeMap(raw: MapShapes): MapDef {
     name: raw.name,
     width,
     height,
-    starts: [
-      [hx, hy, HQ_TILES, HQ_TILES],
-      [ox, oy, HQ_TILES, HQ_TILES],
-    ],
-    hq: [
-      [hx, hy],
-      [ox, oy],
-    ],
+    starts,
+    hq: starts.map(([x, y]) => [x, y] as const) as unknown as MapDef['hq'],
     lab: raw.lab ?? null,
     fields,
     ground: buildGround(raw),
     shapes: raw,
   };
+}
+
+/** Whether a map is for four players. */
+export function isForFour(map: MapDef): boolean {
+  return map.hq.length > 2;
+}
+
+/** The most units a match on a map holds. */
+export function unitCapOf(map: MapDef): number {
+  return (ECONOMY.unitCap * map.hq.length) >> 1;
+}
+
+/** The most units a side of the Battle lab can have on a map: with those of two players on a map for four, as many as four players have. */
+export function labCapOf(map: MapDef): number {
+  return (COMBAT.lab.maxPerSide * map.hq.length) >> 1;
 }
 
 export const MAP1 = makeMap(map1Raw as unknown as MapShapes);
@@ -644,6 +655,9 @@ export const MAPS: readonly MapDef[] = [
   OPEN_GROUND,
   makeMap(map2Raw as unknown as MapShapes),
   makeMap(map3Raw as unknown as MapShapes),
+  makeMap(map4Raw as unknown as MapShapes),
 ];
 export const MAP_MAP1 = 0;
 export const MAP_OPEN = 1;
+/** Canyon Crossing, the first map for four players. */
+export const MAP_CANYON = 4;

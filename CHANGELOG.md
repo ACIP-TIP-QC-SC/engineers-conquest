@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0: the 1,000-unit speed test
+
+- **Canyon Crossing**, the first map for four players, is in the Battle lab: four bases on plateaus, a
+  river with four bridges, and an island with two fields in the middle. The lab holds up to 500 units
+  a side on it. Four-player matches themselves come next.
+- **Speed test: 1,000 units**, a button in the Battle lab: 500 against 500 with gas, lightning and fog
+  of war. Both armies attack by themselves.
+- **After every Battle lab fight** the end screen shows the frame rate: the average and the slowest
+  second.
+- The rules take about a quarter less time in a battle that large, with exactly the same results.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.13.0: Chemical Engineering
 
 - **The fourth faction, Chemical Engineering** (Tier 1): 12 buildings and 6 units, among them the

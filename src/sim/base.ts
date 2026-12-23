@@ -1,7 +1,7 @@
 import * as A from './angle';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
-import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, type BuildingRole, type FieldDef, type MapDef, type Weapon } from './catalog';
+import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, labCapOf, type BuildingRole, type FieldDef, type MapDef, type Weapon } from './catalog';
 import {
   CMD_BOARD,
   CMD_BUILD,
@@ -350,7 +350,7 @@ export class Base {
       for (const [type, count] of this.setup.armies[p]!) {
         const u = UNITS[type];
         if (!u || u.faction !== this.players[p]!.faction) continue;
-        for (let k = 0; k < count && list.length < COMBAT.lab.maxPerSide; k++) list.push(type);
+        for (let k = 0; k < count && list.length < labCapOf(map); k++) list.push(type);
       }
       if (list.length === 0) continue;
       let cols = 1;

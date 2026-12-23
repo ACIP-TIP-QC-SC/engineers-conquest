@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as F from '../../src/sim/fixed';
 import { CMD_MOVE, MOVE_ATTACK } from '../../src/sim/commands';
-import { COMBAT, ECONOMY, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAP_OPEN, OPEN_GROUND, UNITS } from '../../src/sim/catalog';
+import { COMBAT, ECONOMY, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, OPEN_GROUND, UNITS, unitCapOf } from '../../src/sim/catalog';
 import { CONFIG } from '../../src/sim/config';
 import { PLAYER_TEAM, World, matchConfig } from '../../src/sim/world';
 
@@ -87,4 +87,32 @@ describe('99 of 100 rules updates take under 8 ms', () => {
     });
     expect(p99).toBeLessThan(8);
   }, 30_000);
+});
+
+// Twice as many units as two players have. The iPad has 66 ms for an update before the battle slows down.
+describe('99 of 100 rules updates of the 1,000-unit speed test', () => {
+  it('take under 24 ms', () => {
+    const map = MAPS[MAP_CANYON]!;
+    const army = (id: string, n: number): [number, number] => [UNITS.findIndex((u) => u.id === id), n];
+    const p99 = slowest(() => {
+      const w = new World(3, unitCapOf(map), 'match', matchConfig(CONFIG, map), [FACTION_CHEMICAL, FACTION_ELECTRICAL], {
+        kind: 'lab',
+        map: MAP_CANYON,
+        opponent: 1,
+        armies: [
+          [army('maskedTrooper', 200), army('sprayer', 150), army('acidGrenadier', 100), army('stimRunner', 50)],
+          [army('voltRifleman', 200), army('coilgunner', 50), army('arcRover', 125), army('stormcoilTank', 125)],
+        ],
+        fog: 1,
+      });
+      const mine = Array.from({ length: w.unitCount }, (_, i) => i).filter((i) => w.alive[i] && w.team[i] === PLAYER_TEAM);
+      expect(mine.length).toBe(500);
+      const [x, y] = map.lab![1];
+      w.applyCommand({ kind: CMD_MOVE, units: mine, x: F.fromInt(x), y: F.fromInt(y), mode: MOVE_ATTACK });
+      // Until the armies meet.
+      for (let t = 0; t < 420; t++) w.step();
+      return w;
+    });
+    expect(p99).toBeLessThan(24);
+  }, 60_000);
 });

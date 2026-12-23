@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ORDER_ATTACK_MOVE } from '../src/sim/commands';
 import { lightDrawing } from './light-drawing';
 
 test.use({ storageState: lightDrawing });
@@ -70,11 +71,27 @@ test('the main menu offers the maps, and the Battle lab offers them and open gro
   await expect(page.locator('#mm-maps button')).toHaveText(['Snowline City', 'Desert Lake', 'Island City']);
   await expect(page.locator('#mm-maps [data-map="0"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#mm-lab').click();
-  await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City', 'Desert Lake', 'Island City']);
+  await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City', 'Desert Lake', 'Island City', 'Canyon Crossing']);
+  // The map for four holds twice the units.
+  await page.locator('#lab-maps [data-map="4"]').click();
+  await expect(page.locator('#lab-total-0')).toContainText('/ 500');
   await page.locator('#lab-maps [data-map="0"]').click();
+  await expect(page.locator('#lab-total-0')).toContainText('/ 250');
   await expect(page.locator('#lab-maps [data-map="0"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#lab-start').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __ec: Ec }).__ec.mine().length)).toBeGreaterThan(0);
+});
+
+test('the speed test starts 500 against 500 on Canyon Crossing, and your army sets off by itself', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = await ready(page);
+  await page.locator('#main-menu-btn').click();
+  await page.locator('#mm-lab').click();
+  await page.locator('#lab-speed').click();
+  await expect(page.locator('#lab')).toBeHidden();
+  await expect.poll(() => page.evaluate('window.__ec.mine().length'), { timeout: 30_000 }).toBe(500);
+  await expect.poll(() => page.evaluate(`window.__ec.mine().filter((u) => window.__ec.order(u) === ${ORDER_ATTACK_MOVE}).length`), { timeout: 30_000 }).toBeGreaterThan(450);
+  expect(errors).toEqual([]);
 });
 
 test('a match saved by an older version is not offered, and the game says so', async ({ page }) => {

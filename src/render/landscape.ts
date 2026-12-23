@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { MapDef } from '../sim/catalog';
-import { BRIDGE, CITY, CLIFF, MOUNTAIN, RAMP, ROUGH, WATER, allRects, type Ground } from '../sim/terrain';
+import { BRIDGE, CITY, CLIFF, MOUNTAIN, RAMP, ROUGH, WATER, allRects, flipsOf, type Ground } from '../sim/terrain';
 
 /**
  * How a map's ground looks: its height at every spot, one mesh for the whole
@@ -205,6 +205,15 @@ const LOOKS: Record<string, Colours> = {
     [CLIFF]: ['#8a5f3e', '#8a5f3e'],
     [RAMP]: ['#b9935c', '#b9935c'],
   },
+  canyon: {
+    ...SNOW,
+    0: ['#c79a6b', '#9daa6c'],
+    [ROUGH]: ['#9c7250', '#9c7250'],
+    [MOUNTAIN]: ['#8f5b41', '#8f5b41'],
+    [WATER]: ['#3b6a70', '#3b6a70'],
+    [CLIFF]: ['#a0583a', '#a0583a'],
+    [RAMP]: ['#bb8f5f', '#bb8f5f'],
+  },
   city: {
     ...SNOW,
     0: ['#a3ab98', '#c3c9b2'],
@@ -260,9 +269,9 @@ export function paintGround(map: MapDef, px: number, canvas: HTMLCanvasElement):
     g.strokeStyle = colour;
     g.lineWidth = wide * px;
     for (const road of shapes.roads ?? []) {
-      for (const turned of shapes.turned ? [false, true] : [false]) {
+      for (const [across, down] of flipsOf(shapes)) {
         g.beginPath();
-        for (const [x, y] of road) g.lineTo((turned ? width - x : x) * px, (turned ? height - y : y) * px);
+        for (const [x, y] of road) g.lineTo((across ? width - x : x) * px, (down ? height - y : y) * px);
         g.stroke();
       }
     }
@@ -349,7 +358,7 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
     casters.push(rails);
     group.add(rails);
   }
-  const pines = map.shapes.look === 'desert' ? null : buildPines(map, heights);
+  const pines = map.shapes.look === 'desert' || map.shapes.look === 'canyon' ? null : buildPines(map, heights);
   if (pines) {
     casters.push(pines);
     group.add(pines);

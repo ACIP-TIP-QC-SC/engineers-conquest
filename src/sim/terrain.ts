@@ -31,11 +31,16 @@ export type Side = 'N' | 'S' | 'E' | 'W';
 export type RampDef = readonly [x: number, y: number, w: number, h: number, high: Side];
 export type Shape = readonly (readonly [number, number])[];
 
-/** The shapes of a map as its data file gives them. With `turned`, each one is there again, turned half a turn. */
+/**
+ * The shapes of a map as its data file gives them. With `turned`, each one is there again, turned half a
+ * turn. With `mirrored` (maps for four), the file has one quarter of the map, and each shape is there four
+ * times: as it is, turned half a turn, mirrored left to right and mirrored top to bottom.
+ */
 export interface TerrainDef {
   width: number;
   height: number;
   turned?: number;
+  mirrored?: number;
   plateaus?: readonly Shape[];
   ramps?: readonly RampDef[];
   mountains?: readonly Shape[];
@@ -106,19 +111,32 @@ export function inShape(shape: Shape, x: number, y: number): boolean {
   return inside;
 }
 
-const TURNED: Record<Side, Side> = { N: 'S', S: 'N', E: 'W', W: 'E' };
+/** Whether a copy of a shape is mirrored left to right, and top to bottom. Both together are half a turn. */
+export type Flip = readonly [across: boolean, down: boolean];
+const ONCE: readonly Flip[] = [[false, false]];
+const TWICE: readonly Flip[] = [...ONCE, [true, true]];
+const FOUR_TIMES: readonly Flip[] = [...TWICE, [true, false], [false, true]];
 
-/** A rectangle turned half a turn about the middle of the map. */
-export function turnRect(d: { width: number; height: number }, [x, y, w, h]: Rect): Rect {
-  return [d.width - x - w, d.height - y - h, w, h];
+/** The copies of each shape on a map, the shape itself first. */
+export function flipsOf(d: { turned?: number; mirrored?: number }): readonly Flip[] {
+  return d.mirrored ? FOUR_TIMES : d.turned ? TWICE : ONCE;
 }
 
-/** All rectangles of a list, the turned copies included (a rectangle that is its own copy is there once). */
+export function flipRect(d: { width: number; height: number }, [x, y, w, h]: Rect, [across, down]: Flip): Rect {
+  return [across ? d.width - x - w : x, down ? d.height - y - h : y, w, h];
+}
+
+function flipSide(side: Side, [across, down]: Flip): Side {
+  if (side === 'N' || side === 'S') return down ? (side === 'N' ? 'S' : 'N') : side;
+  return across ? (side === 'E' ? 'W' : 'E') : side;
+}
+
+/** All rectangles of a list, their copies included (a rectangle that is its own copy is there once). */
 export function allRects(d: TerrainDef, list: readonly Rect[] = []): Rect[] {
   const out = [...list];
-  if (d.turned) {
+  for (const flip of flipsOf(d).slice(1)) {
     for (const r of list) {
-      const t = turnRect(d, r);
+      const t = flipRect(d, r, flip);
       if (!out.some((o) => o.every((v, k) => v === t[k]))) out.push(t);
     }
   }
@@ -131,6 +149,7 @@ export function buildGround(d: TerrainDef): Ground {
   const kind = new Uint8Array(cells);
   const level = new Uint8Array(cells);
   const rampOf = new Uint8Array(cells);
+  const flips = flipsOf(d);
 
   const paint = (shapes: readonly Shape[] | undefined, set: (c: number) => void): void => {
     for (const s of shapes ?? []) {
@@ -141,8 +160,7 @@ export function buildGround(d: TerrainDef): Ground {
       for (let y = Math.max(0, Math.min(...ys)); y < y1; y++) {
         for (let x = Math.max(0, Math.min(...xs)); x < x1; x++) {
           if (!inShape(s, x, y)) continue;
-          set(y * width + x);
-          if (d.turned) set(cells - 1 - (y * width + x));
+          for (const [across, down] of flips) set((down ? height - 1 - y : y) * width + (across ? width - 1 - x : x));
         }
       }
     }
@@ -174,8 +192,7 @@ export function buildGround(d: TerrainDef): Ground {
 
   const ramps: RampDef[] = [];
   for (const [x, y, w, h, side] of d.ramps ?? []) {
-    ramps.push([x, y, w, h, side]);
-    if (d.turned) ramps.push([...turnRect(d, [x, y, w, h]), TURNED[side]] as unknown as RampDef);
+    for (const flip of flips) ramps.push([...flipRect(d, [x, y, w, h], flip), flipSide(side, flip)] as unknown as RampDef);
   }
   // The ground behind the high side is always plateau, so a ramp's whole top edge joins it.
   for (const [x, y, w, h, side] of ramps) {

@@ -1,6 +1,6 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.13.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.14.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
@@ -8,13 +8,14 @@ Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.13.0. Read this fil
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
 | Then | Step 4A2, battle systems (v0.9.0, with the owner's changes in v0.9.1 and v0.9.2): checked, all passed. Step 4A3a, terrain and the new Map 1 (v0.10.0): checked, passed; match length left as it is. v0.10.1: any number of buildings is drawn. Step 4A3b, bridges, Desert Lake and Island City (v0.11.0): published, not checked by the owner yet |
-| Now | v0.13.0, step 4B2: Chemical Engineering, after v0.12.0, step 4B1: Electrical Engineering. All four factions play at Tier 1. Live since 2026-12-22, 18:57 UTC. The owner has not tested either yet |
-| Next task | Four-player matches: plan first, for the owner's approval |
+| Now | v0.14.0, the 1,000-unit speed test on Canyon Crossing (Battle lab), first part of the four-player step. Before it v0.13.0 (Chemical) and v0.12.0 (Electrical): all four factions play at Tier 1. The owner has not tested these three yet |
+| Next task | v0.15.0, four-player matches on Canyon Crossing (plan approved; "Four-player matches" in the plan) |
+| Approval | The owner approved Phases 4, 5 and 6 in advance (2026-12-23): plan, build and publish without asking. Stop before Phase 7, which is done together. Nothing that costs money |
 | Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (`docs/06-PUBLISHED.md` lists every version that went live) |
 | Working branch | `claude/project-thread-226uvf` |
 | Repository | https://github.com/ACIP-TIP-QC-SC/engineers-conquest (public, branch `main`) |
 | Plan | `docs/02-DEVELOPMENT-PLAN.md`, including the faction design (Appendix A) |
-| Waiting on the owner | The iPad tests of v0.11.0, v0.12.0 and v0.13.0 |
+| Waiting on the owner | The speed test's numbers, and the iPad tests of v0.11.0, v0.12.0 and v0.13.0 |
 
 ### Phase 1 results (iPad 10th gen, iPadOS 27.2.1, usual apps open, resolution 2, shadows on)
 
@@ -109,7 +110,7 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 
 ## What is in the repository now
 
-Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2 (v0.13.0):
+Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2, and the speed test (v0.14.0):
 
 | Part | What it does |
 | --- | --- |
@@ -124,7 +125,7 @@ Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2 (v0.1
 | `src/sim/fog.ts` | Fog of war: sight circles on whole tiles, and the values the screen gets for each tile |
 | `src/sim/commands.ts` | Command and order numbers shared by the screen and the rules |
 | `src/sim/sim.worker.ts`, `verify.worker.ts`, `protocol.ts` | Rules thread at 15 updates a second (start with a mode, commands, pause); repeat check in its own thread |
-| `data/` | All rules values, whole numbers: `stress-test.json` (tanks, orders), `economy.json`, `combat.json` (damage table, splash, opponent waves, Battle lab), `factions/civil.json`, `mechanical.json`, `electrical.json` and `chemical.json` (Tier 1 buildings with defense weapons, the Tier 2 and 3 labs, harvester and Tier 1 fighting units), `maps/map1.json` (Snowline City: plateaus, ramps, mountains, lakes, city blocks, 12 salvage fields, the same turned half a turn), `map2.json` (Desert Lake) and `map3.json` (Island City: islands and bridges) |
+| `data/` | All rules values, whole numbers: `stress-test.json` (tanks, orders), `economy.json`, `combat.json` (damage table, splash, opponent waves, Battle lab), `factions/civil.json`, `mechanical.json`, `electrical.json` and `chemical.json` (Tier 1 buildings with defense weapons, the Tier 2 and 3 labs, harvester and Tier 1 fighting units), `maps/map1.json` (Snowline City: plateaus, ramps, mountains, lakes, city blocks, 12 salvage fields, the same turned half a turn), `map2.json` (Desert Lake), `map3.json` (Island City: islands and bridges) and `map4.json` (Canyon Crossing, for four: one quarter of the map, mirrored both ways) |
 | `src/render/landscape.ts` | The ground's height at any point, its painted picture (also the minimap's), cliffs, mountains, city blocks and water |
 | `src/render/scene.ts`, `camera-rig.ts` | Instanced tanks (hull, turret, barrel), infantry figures and mechs on legs in faction colours, defense guns, building health bars, shells, flashes, explosions, rocks, shadows, selection rings, health bars, order markers; camera with anchored scroll and pinch, three view sizes and map-edge stops |
 | `src/ui/gestures/recognizer.ts` | Every touch rule in one pure state machine (tap, double-tap, box, hold, hold-tap, scroll, pinch threshold, mouse) |
@@ -132,7 +133,7 @@ Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2 (v0.1
 | `src/ui/minimap.ts` | The minimap: ground painted once, buildings, units and the view outline drawn a few times a second; dark without a minimap tower or in a power shortage |
 | `src/ui/` (others) | Sound tones, panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
-| `tests/unit/`, `e2e/` | 372 unit tests (rules, Electrical (`electrical.test.ts`), Chemical (`chemical.test.ts`), terrain and real maps (`terrain-rules.test.ts`, `maps.test.ts`, `map-play.test.ts`), battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 45 browser tests in iPad WebKit and Chromium |
+| `tests/unit/`, `e2e/` | 388 unit tests (rules, Electrical (`electrical.test.ts`), Chemical (`chemical.test.ts`), terrain and real maps (`terrain-rules.test.ts`, `maps.test.ts`, `map-play.test.ts`), battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 46 browser tests in iPad WebKit and Chromium |
 | `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
 | `SPEC.md`, `docs/` | The rules as built; this hand-off, the development plan, the history and the working notes |
 
@@ -166,7 +167,7 @@ Never publish while the owner says a timed test is running. Keep versions small 
 
 ### 1. The owner's iPad results
 
-Not checked yet, all possible in v0.13.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
+Not checked yet, all possible in v0.14.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
 
 - **Main menu:** pick Electrical for yourself and any faction for the computer, then New match.
 - **Lightning:** Battle lab, Arc Rovers against a crowd of Rivetmen. Bolts jump from one to the next.

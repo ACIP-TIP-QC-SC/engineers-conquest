@@ -3,9 +3,15 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.13.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.14.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.14.0: the 1,000-unit speed test (about 5 minutes)
+
+- [ ] **14-1 Speed test:** Main menu > Battle lab > Speed test: 1,000 units. Leave the app open and don't touch the screen; the fight takes about a minute. *The end screen shows the frame rate. Please send the average, the slowest second and the rules time. The aim is 60.*
+- [ ] **14-2 Close up:** tap Play again, and this time move and zoom around the fight. *Does it feel smooth?*
+- [ ] **14-3 The new map:** Battle lab, Canyon Crossing, fog of war off, Start; look around. *Four bases on plateaus, a river, four bridges, an island in the middle.*
 
 ### v0.13.0: Chemical Engineering (about 15 minutes)
 

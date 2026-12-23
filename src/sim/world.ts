@@ -153,6 +153,8 @@ export function matchConfig(base: StressConfig = CONFIG, map: MapDef = MAPS[0]!)
 }
 
 const BUCKET_TILES_LOG2 = 2; // 4 x 4 tile buckets
+/** The largest radius of any unit. */
+const WIDEST = Math.max(CONFIG.tank.radius, ...UNITS.map((u) => u.radius));
 
 interface Squad {
   team: number;
@@ -857,6 +859,7 @@ export class World {
     const r2 = radius * radius;
     const reach = Math.ceil(radius / (this.grid.bucketTiles * F.ONE));
     const { start, items, side } = this.grid;
+    const { x: xs, y: ys, team: teams } = this;
     const bx = this.grid.bucketCoord(x);
     const by = this.grid.bucketCoord(y);
     let best = r2 + 1;
@@ -866,11 +869,11 @@ export class World {
         const b = gy * side + gx;
         for (let k = start[b]!; k < start[b + 1]!; k++) {
           const j = items[k]!;
-          if (!this.canHitUnit(j, team, w)) continue;
-          const dx = this.x[j]! - x;
-          const dy = this.y[j]! - y;
+          if (teams[j] === team) continue;
+          const dx = xs[j]! - x;
+          const dy = ys[j]! - y;
           const d2 = dx * dx + dy * dy;
-          if ((d2 < best || (d2 === best && j < found)) && (!fits || fits(j))) {
+          if ((d2 < best || (d2 === best && j < found)) && this.canHitUnit(j, team, w) && (!fits || fits(j))) {
             best = d2;
             found = j;
           }
@@ -1845,13 +1848,15 @@ export class World {
       const xi = this.x[i]!;
       const yi = this.y[i]!;
       const ri = rad[i]!;
-      const bx = this.grid.bucketCoord(xi);
-      const by = this.grid.bucketCoord(yi);
+      const near = ri + WIDEST;
+      const gx0 = this.grid.bucketCoord(xi - near);
+      const gx1 = this.grid.bucketCoord(xi + near);
+      const gy1 = this.grid.bucketCoord(yi + near);
       let px = 0;
       let py = 0;
       let touching = 0;
-      for (let gy = Math.max(0, by - 1); gy <= Math.min(side - 1, by + 1); gy++) {
-        for (let gx = Math.max(0, bx - 1); gx <= Math.min(side - 1, bx + 1); gx++) {
+      for (let gy = this.grid.bucketCoord(yi - near); gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
           const b = gy * side + gx;
           for (let k = start[b]!; k < start[b + 1]!; k++) {
             const j = items[k]!;
@@ -3038,19 +3043,23 @@ export class World {
     const xi = this.x[i]!;
     const yi = this.y[i]!;
     const { start, items, side } = this.grid;
-    const bx = this.grid.bucketCoord(xi);
-    const by = this.grid.bucketCoord(yi);
+    // Some units have moved since they were sorted into buckets: a tile more than the friends can be away.
+    const near = this.radius[i]! + WIDEST + F.HALF;
+    const gx0 = this.grid.bucketCoord(xi - near - F.ONE);
+    const gx1 = this.grid.bucketCoord(xi + near + F.ONE);
+    const gy1 = this.grid.bucketCoord(yi + near + F.ONE);
     let turn = 0;
     let bestD = 0;
     let ahead = -1;
-    for (let gy = Math.max(0, by - 1); gy <= Math.min(side - 1, by + 1); gy++) {
-      for (let gx = Math.max(0, bx - 1); gx <= Math.min(side - 1, bx + 1); gx++) {
+    for (let gy = this.grid.bucketCoord(yi - near - F.ONE); gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
         const b = gy * side + gx;
         for (let k = start[b]!; k < start[b + 1]!; k++) {
           const j = items[k]!;
           if (j === i || !this.alive[j] || !this.standing[j] || this.team[j] !== this.team[i]) continue;
           const dx = this.x[j]! - xi;
           const dy = this.y[j]! - yi;
+          if (dx > near || dx < -near || dy > near || dy < -near) continue;
           const d = F.distance(0, 0, dx, dy);
           if (d > this.radius[i]! + this.radius[j]! + F.HALF || (turn !== 0 && d >= bestD)) continue;
           const off = A.diff(want, A.atan2(dy, dx));

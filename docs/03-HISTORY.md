@@ -29,6 +29,7 @@ From the first commit to v0.12.0. What each version changed in detail is in `CHA
 | Bridges and maps | 0.11.0 | `9204096` to `7f6decc` | Step 4A3b: Desert Lake and Island City |
 | Electrical | 0.12.0 | `f99e1ef` | Step 4B1: chain lightning, Grid Surplus, Fence Pylons, any faction for both sides |
 | Chemical | 0.13.0 | the commit "v0.13.0: Chemical Engineering" | Step 4B2: gas and masks, sprays, Corrode, Stim, the Fume Carrier, Scrubber Tower and Decon Bay |
+| Speed test | 0.14.0 | the commit "v0.14.0: the 1,000-unit speed test" | Canyon Crossing in the Battle lab with 500 a side, frame rate on the end screen, faster rules |
 
 ## What the owner reported and what came of it
 
@@ -53,6 +54,7 @@ From the first commit to v0.12.0. What each version changed in detail is in `CHA
 | Before 4B | Decon shower on Chemical's repair building; no garrison for Electrical or Chemical | Electrical in 0.12.0, Chemical next |
 | At 0.12.0 | Build, push and publish automatically from now on, with a running list of what to test | New way of working, see the hand-off |
 | Hand-off 9 | Go on with Chemical and publish it once done; keep a record of everything published | 0.13.0, and `docs/06-PUBLISHED.md` |
+| After 0.13.0 | Approved the four-player plan; then: go through Phases 4, 5 and 6 without stopping for approval, and tune Phase 7 together | 0.14.0 onward |
 
 The lowest frame rate the owner has reported in any test is 60 fps, the screen's limit.
 

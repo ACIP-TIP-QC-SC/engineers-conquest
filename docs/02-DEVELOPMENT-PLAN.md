@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Updated 2026-12-23 at v0.13.0: Phases 0 to 3 are done, and Phase 4 up to step 4B2 (Chemical). Next is the plan for four-player matches; see "Next steps". From now on Claude builds, pushes and publishes the approved steps without asking each time.
+Updated 2026-12-23 at v0.14.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the first part of the four-player step (the 1,000-unit speed test). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
 
 Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
@@ -640,9 +640,25 @@ Maps 2 and 3 as built (v0.11.0), base to base: one soldier 101 s and 98 s, half 
 - 200 against 200 on every map. The stress test's flat map and its checksum stay as they are: the new rules apply to matches only.
 - **Saves:** matches saved before 4A3a stop loading, because Map 1 is replaced. Saves are stored more compactly.
 
-### Four-player matches (after 4B; its own plan and approval)
+### Four-player matches (approved 2026-12-23)
 
-Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in the menu. 250 units a player; a player whose HQ falls loses all units and buildings. Single-player only. It starts with a 1,000-unit test on the iPad; if that isn't 60 fps, the owner sees the numbers and chooses. 15 to 30 minutes is a target, with no clock. Still open: does a 2 against 2 go on when your HQ falls but your ally's stands? (Proposed: yes, with the choice to leave.)
+Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in the menu. 250 units a player, 1,000 in all. Single-player only. 15 to 30 minutes is a target, with no clock.
+
+1. **A player is out when their HQ falls,** and all their units and buildings go. The last team standing wins.
+2. **A 2 against 2 goes on when your HQ falls.** You watch through your ally's eyes, win if they win, and can leave at any time.
+3. **Allies** share what they see and never hurt each other. Each has their own Scrap, power and units.
+4. **Colours:** units and buildings keep their faction's body colour. The trim, the edge of the health bar and the dot on the minimap show the player: you green, the others blue, red and yellow.
+5. **From minute 25** the computers attack with everything they have, so matches end.
+
+| Release | Content | Test on the iPad |
+| --- | --- | --- |
+| v0.14.0, speed test | Canyon Crossing in the Battle lab, 500 against 500, frame rate on the end screen | One tap, about 5 minutes |
+| v0.15.0, four players | Teams, three computer players, both kinds of match, menu, colours, shared sight, end screen, saves; on Canyon Crossing | A match of each kind, your HQ falling, saving and continuing |
+| v0.16.0, second map | Timber Valley, the push from minute 25, length tuned to 15 to 30 minutes | A match on each map, with its length |
+
+If 1,000 units don't hold 60 fps on the iPad, the owner sees the numbers and chooses, for example fewer units a player in four-player matches. Until then the limit stays at 250.
+
+Measured for v0.14.0 on the build computer, 500 against 500 on Canyon Crossing with fog: 5 to 6 ms an update on average and 22 ms or less in 99 of 100, with 66 ms available. Rules work that gives the same results (`isqrt` from a better first guess, fewer buckets searched for neighbours, routes built with less overhead) took off about a quarter.
 
 ## Next steps
 
@@ -702,14 +718,16 @@ Maps 4 and 5: you and three computers, 2 against 2 or free-for-all, chosen in th
 - [x] Claude: step 4B1, Electrical Tier 1 (v0.12.0)
 - [x] You: say yes to publishing v0.12.0 (2026-12-22)
 - [x] Claude: step 4B2, Chemical Tier 1 (v0.13.0)
-- [ ] You: check v0.11.0, v0.12.0 and v0.13.0 on the iPad
-- [ ] Claude: plan the four-player step for your approval
-- [ ] Claude: build the four-player step, once approved
+- [x] Claude: plan the four-player step for your approval (approved 2026-12-23)
+- [x] Claude: the 1,000-unit speed test (v0.14.0)
+- [ ] You: run the speed test, and check v0.11.0, v0.12.0 and v0.13.0 on the iPad
+- [ ] Claude: four-player matches on Canyon Crossing (v0.15.0)
+- [ ] Claude: Timber Valley and match length (v0.16.0)
 - [ ] Claude: step 4C, Tier 2 and aircraft
 - [ ] Claude: step 4D, Tier 3 and Capstones
 - [ ] You: the end-of-Phase-4 test
-- [ ] Claude: plan Phase 5 (the computer opponent) for your approval
-- [ ] Claude: plan Phase 6 (art, sound, polish) for your approval
+- [ ] Claude: plan and build Phase 5 (the computer opponent)
+- [ ] Claude: plan and build Phase 6 (art, sound, polish)
 
 ## Appendix A: faction design (approved)
 

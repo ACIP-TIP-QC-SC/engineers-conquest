@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, FACTIONS, MAPS, type MapDef } from '../../src/sim/catalog';
+import { BUILDINGS, FACTIONS, MAPS, MAP_CANYON, isForFour, labCapOf, unitCapOf, type MapDef } from '../../src/sim/catalog';
 import { FlowFieldBuilder } from '../../src/sim/flowfield';
 import { DIR_X, DIR_Y, HAUL, SMALL, TileMap, WIDE } from '../../src/sim/map';
 import { B_DONE, canPlace, PLACE_BLOCKED, PLACE_BRIDGE, PLACE_OK, PLACE_SLOPE } from '../../src/sim/placement';
@@ -43,7 +43,7 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
   it('lets a harvester reach every field and both bases, never over rough ground', () => {
     const home = map.region[HAUL][middle(m, 0)];
     expect(home).toBeGreaterThanOrEqual(0);
-    expect(map.region[HAUL][middle(m, 1)]).toBe(home);
+    for (let p = 1; p < m.hq.length; p++) expect(map.region[HAUL][middle(m, p)]).toBe(home);
     for (const f of m.fields) expect([f.x, f.y, map.region[HAUL][cellOf(m, f.x, f.y)]]).toEqual([f.x, f.y, home]);
   });
 
@@ -105,7 +105,7 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
   });
 
   it('has room for a base at each start', () => {
-    for (const p of [0, 1]) {
+    for (let p = 0; p < m.hq.length; p++) {
       const c = middle(m, p);
       const cx = c % m.width;
       const cy = (c - cx) / m.width;
@@ -124,6 +124,49 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
     const back = wayLength(map, middle(m, 1), middle(m, 0), WIDE);
     expect(there).toBeGreaterThan(0);
     expect(Math.abs(there - back)).toBeLessThanOrEqual(there * 0.02);
+  });
+});
+
+describe('a map for four players', () => {
+  const m = MAPS[MAP_CANYON]!;
+  const g = m.ground;
+
+  it('is the same mirrored left to right and top to bottom, so all four starts are equal', () => {
+    expect(isForFour(m)).toBe(true);
+    for (let y = 0; y < m.height; y++) {
+      for (let x = 0; x < m.width; x++) {
+        const c = cellOf(m, x, y);
+        for (const o of [cellOf(m, m.width - 1 - x, y), cellOf(m, x, m.height - 1 - y)]) {
+          if (g.kind[c] !== g.kind[o] || g.level[c] !== g.level[o]) throw new Error(`tile ${x}, ${y} differs`);
+        }
+      }
+    }
+    expect(m.hq).toEqual([
+      [26, 24],
+      [210, 132],
+      [210, 24],
+      [26, 132],
+    ]);
+    expect(m.fields.length).toBe(20);
+  });
+
+  it('gives every start the same way to its neighbours', () => {
+    const map = mapOf(m);
+    const across = wayLength(map, middle(m, 0), middle(m, 2), WIDE);
+    const down = wayLength(map, middle(m, 0), middle(m, 3), WIDE);
+    expect(across).toBeGreaterThan(0);
+    expect(down).toBeGreaterThan(0);
+    for (const [from, to, way] of [
+      [3, 1, across],
+      [2, 1, down],
+    ] as const) {
+      expect(Math.abs(wayLength(map, middle(m, from), middle(m, to), WIDE) - way)).toBeLessThanOrEqual(way * 0.02);
+    }
+  });
+
+  it('holds twice the units of a map for two', () => {
+    expect([unitCapOf(MAPS[0]!), unitCapOf(m)]).toEqual([512, 1024]);
+    expect([labCapOf(MAPS[0]!), labCapOf(m)]).toEqual([250, 500]);
   });
 });
 

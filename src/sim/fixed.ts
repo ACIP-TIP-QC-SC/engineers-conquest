@@ -44,6 +44,14 @@ export function div(a: Fixed, b: Fixed): Fixed {
   return Math.floor((a * ONE) / b) | 0;
 }
 
+const TWO_32 = 0x100000000;
+/** For 0 to 255: the smallest whole number whose square is larger. */
+const ROOT_ABOVE = new Uint8Array(256);
+for (let n = 0, r = 1; n < 256; n++) {
+  if (r * r <= n) r++;
+  ROOT_ABOVE[n] = r;
+}
+
 /**
  * Whole-number square root: the largest r with r * r <= n, for 0 <= n < 2^53.
  * Integer Newton steps; each division is exact after Math.floor because every
@@ -52,14 +60,11 @@ export function div(a: Fixed, b: Fixed): Fixed {
 export function isqrt(n: number): number {
   if (n < 0) throw new RangeError('square root of a negative number');
   if (n < 2) return n;
-  // Start from a power of two at or above the root.
-  let x = 1;
-  let m = n;
-  while (m >= 4) {
-    m = Math.floor(m / 4);
-    x *= 2;
-  }
-  x *= 2;
+  // Start a little above the root: the root of the number's first bits, rounded up.
+  const bits = n < TWO_32 ? 32 - Math.clz32(n) : 64 - Math.clz32(Math.floor(n / TWO_32));
+  const half = bits > 8 ? (bits - 7) >> 1 : 0;
+  const scale = 1 << half;
+  let x = ROOT_ABOVE[Math.floor(n / scale / scale)]! * scale;
   for (;;) {
     const y = Math.floor((x + Math.floor(n / x)) / 2);
     if (y >= x) return x;

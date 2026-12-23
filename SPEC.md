@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.13.0)
+# Engineer's Conquest: game rules as built (v0.14.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -7,7 +7,7 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 - One player against one computer opponent, on a map chosen in the main menu. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks a faction for each side: Civil, Mechanical, Electrical or Chemical. Both may play the same one.
 - Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
 - **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. (In four-player matches, a later step: a player is out when their HQ falls, and the last team standing wins.)
-- The match holds 512 units, at most 250 a side, harvesters included. There is no selection limit.
+- The match holds 512 units, at most 250 a side, harvesters included; a map for four players holds 1,024. There is no selection limit.
 - The rules run 15 updates a second. Distances are sub-tiles, 1,024 to a tile.
 
 ## Economy
@@ -197,7 +197,7 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 ## Other modes
 
 - **Routes and fog:** each side plans its routes on the map as it knows it: all the rock, and only the buildings it has seen. When it sees a new building, or sees that one is gone, its units plan again. Both sides know from the start where the HQs are, because the start spots are on the map. Without fog, both sides know everything.
-- **Battle lab:** pick each side's faction and units, up to 250 a side, on flat open ground or any map; the enemy attacks or holds, with fog of war off or on. Never saved.
+- **Battle lab:** pick each side's faction and units, up to 250 a side (500 on a map for four), on flat open ground or any map, among them Canyon Crossing (240 × 160, 20 fields), which matches don't use yet; the enemy attacks or holds, with fog of war off or on. Never saved. Its speed test sends 500 against 500 on Canyon Crossing, and the end screen of every lab fight shows the frame rate.
 - **Tank battle** (Phase 2) and **stress test** (Phase 1) stay in the menus.
 
 ## Saving
@@ -206,4 +206,4 @@ A match saves itself every minute and when you leave the app. One save, on the i
 
 ## Not built yet
 
-Four-player matches on Maps 4 and 5; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+Four-player matches on Maps 4 and 5 (Map 4 is in the Battle lab); Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).

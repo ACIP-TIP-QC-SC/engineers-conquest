@@ -23,6 +23,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 
 ## Rules code
 
+- **Making the rules faster:** profile the 1,000-unit fight (bundle a small script with `npx rolldown`, run it with `node --cpu-prof`) and compare the checksum at the end before and after. Only changes that keep it are speed work; the rest is a rules change.
 - Judge fights with 200 against 200. A fix that looked right with 60 units was wrong with real armies.
 - The stress checksum 1962410547 (300 tanks) must never change by accident. Other recorded results are updated with `npx vitest run -u`, only when the rules changed on purpose.
 - Old saves: new typed arrays load as 0 from older saves. Don't add new state to the checksum unless you also raise `SAVE_FORMAT`, or the reload check fails.

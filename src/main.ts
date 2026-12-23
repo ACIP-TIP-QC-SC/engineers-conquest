@@ -1,8 +1,8 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, MAPS, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, type MapDef } from './sim/catalog';
-import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, ORDER_ENTER, type Command } from './sim/commands';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, isForFour, labCapOf, type MapDef } from './sim/catalog';
+import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import {
   BS_HP,
@@ -82,7 +82,7 @@ import {
 } from './sim/world';
 import { Hud } from './ui/hud';
 import { enableOffline } from './ui/offline';
-import { PerfMonitor } from './ui/perf';
+import { FightSpeed, PerfMonitor } from './ui/perf';
 import { StressRun, clock, formatReport, judge } from './ui/stress-run';
 import type { RunRecord } from './ui/stress-run';
 import { FOG_CLEAR } from './sim/fog';
@@ -267,6 +267,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   }
   // Every rules update, so a tank that dies (and later comes back) is never missed.
   controls.prune();
+  sendSpeedTest();
   refreshAbility();
   for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) {
     if (msg.events[e] === EV_ATTACKED) controls.attacked({ x: msg.events[e + 2]!, y: msg.events[e + 3]! }, now);
@@ -348,6 +349,37 @@ let matchFactions: [number, number] = [settings.faction, settings.enemy];
 /** True once the victory or defeat screen has been shown for this match. */
 let overShown = false;
 
+/** The speed test in the Battle lab: 500 against 500 on a map for four, with gas, lightning and fog. */
+const SPEED_TEST_FACTIONS: [number, number] = [FACTION_CHEMICAL, FACTION_ELECTRICAL];
+const SPEED_TEST: MatchSetup = {
+  kind: 'lab',
+  map: MAP_CANYON,
+  opponent: 1,
+  armies: [
+    armyOf({ maskedTrooper: 200, sprayer: 150, acidGrenadier: 100, stimRunner: 50 }),
+    armyOf({ voltRifleman: 200, coilgunner: 50, arcRover: 125, stormcoilTank: 125 }),
+  ],
+  fog: 1,
+};
+/** Whether the player's army in the speed test has been sent off. */
+let speedTestSent = false;
+/** How smoothly the fight in the Battle lab ran. */
+const fight = new FightSpeed();
+
+function armyOf(counts: Record<string, number>): [number, number][] {
+  return Object.entries(counts).map(([id, n]) => [UNITS.findIndex((u) => u.id === id), n]);
+}
+
+/** In the speed test both armies attack by themselves, so every test is the same fight. */
+function sendSpeedTest(): void {
+  if (setup !== SPEED_TEST || speedTestSent) return;
+  const units = host.allMine();
+  if (units.length === 0) return;
+  speedTestSent = true;
+  const [x, y] = map.lab![1];
+  sendCommand({ kind: CMD_MOVE, units, x: x * SUB, y: y * SUB, mode: MOVE_ATTACK });
+}
+
 function isLab(): boolean {
   return mode === 'match' && setup.kind === 'lab';
 }
@@ -373,6 +405,8 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   matchFactions = load ? [load.factions[0], load.factions[1]] : (factions ?? [matchFaction, 1 - matchFaction]);
   setup = load?.setup ?? newSetup ?? defaultSetup();
   overShown = false;
+  speedTestSent = false;
+  fight.reset();
   overEl.hidden = true;
   lastHitToast = -1e9;
   if (load) {
@@ -406,7 +440,10 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   paused = false;
   document.body.dataset.mode = mode;
   document.body.dataset.paused = 'false';
-  if (isLab()) {
+  if (setup === SPEED_TEST && isLab()) {
+    // Where the armies meet, from as far as the Wide view.
+    look((map.lab![0][0] + map.lab![1][0]) / 2, (map.lab![0][1] + map.lab![1][1]) / 2, scene.rig.options.distances.wide);
+  } else if (isLab()) {
     look(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
   } else if (mode === 'match') {
     // Close in, looking a little toward the middle of the map from the HQ.
@@ -708,6 +745,7 @@ controls.onChange = () => {
 perf.onSample((sample) => {
   hud.update(sample, perf.recent);
   run.addSample(sample);
+  if (isLab() && !paused && !overShown && !document.hidden) fight.add(sample);
 });
 
 let lastFrame = performance.now();
@@ -715,7 +753,7 @@ let skip = false;
 function loop(now: number): void {
   requestAnimationFrame(loop);
   // Battery saver: draw every other screen refresh (30 fps on a 60 Hz iPad).
-  skip = settings.fps30 && !run.running ? !skip : false;
+  skip = settings.fps30 && !run.running && setup !== SPEED_TEST ? !skip : false;
   if (skip) return;
   handleGestures(recognizer.update(now));
   controls.prune();
@@ -1496,6 +1534,9 @@ function matchOver(winner: number, tick: number): void {
   document.body.dataset.winner = String(winner);
   $('#over-title').textContent = title;
   $('#over-time').textContent = `${isLab() ? 'Battle lab' : FACTIONS[matchFaction]!.name} · ${playTime(tick)}`;
+  const speed = $('#over-speed');
+  speed.hidden = !isLab() || !fight.measured;
+  if (!speed.hidden) speed.textContent = `${setup === SPEED_TEST ? 'Speed test, 1,000 units: ' : ''}${fight.report()}`;
   const p = (side: number, field: number): string => String(playerBuf[side * PLAYER_STRIDE + field] ?? 0);
   const rows: [string, number][] = isLab()
     ? [
@@ -1815,7 +1856,12 @@ factionButtons($('#mm-enemy'), 'enemy', () => settings.enemy, (f) => {
 });
 /** The maps with salvage fields: those a base-building match can be played on. */
 function matchMaps(): number[] {
-  return MAPS.flatMap((m, k) => (m.fields.length > 0 ? [k] : []));
+  return MAPS.flatMap((m, k) => (m.fields.length > 0 && !isForFour(m) ? [k] : []));
+}
+
+/** Every map with terrain, those for four players too. */
+function labMaps(): number[] {
+  return [MAP_OPEN, ...MAPS.flatMap((m, k) => (m.fields.length > 0 ? [k] : []))];
 }
 
 /** A row of buttons, one for each of `list` (indexes in MAPS). */
@@ -1862,8 +1908,9 @@ try {
 }
 if (!MAPS[lab.map]) lab.map = MAP_OPEN;
 lab.factions = lab.factions.map((f, side) => (FACTIONS[f] ? f : side)) as [number, number];
-const refreshLabMaps = mapButtons($('#lab-maps'), [MAP_OPEN, ...matchMaps()], () => lab.map, (k) => {
+const refreshLabMaps = mapButtons($('#lab-maps'), labMaps(), () => lab.map, (k) => {
   lab.map = k;
+  for (let side = 0; side < 2; side++) fitArmy(side);
   refreshLab();
 });
 const refreshLabFactions = [0, 1].map((side) =>
@@ -1887,6 +1934,24 @@ function labUnits(faction: number): number[] {
 
 function labTotal(side: number): number {
   return labUnits(lab.factions[side]!).reduce((n, u) => n + (lab.counts[side]![UNITS[u]!.id] ?? 0), 0);
+}
+
+/** Takes units out of an army that is larger than the map holds, from the end of its list. */
+function fitArmy(side: number): void {
+  let over = labTotal(side) - labCap();
+  for (const u of labUnits(lab.factions[side]!).reverse()) {
+    if (over <= 0) return;
+    const counts = lab.counts[side]!;
+    const id = UNITS[u]!.id;
+    const out = Math.min(over, counts[id] ?? 0);
+    counts[id] = (counts[id] ?? 0) - out;
+    over -= out;
+  }
+}
+
+/** The most units a side can have on the chosen map. */
+function labCap(): number {
+  return labCapOf(MAPS[lab.map]!);
 }
 
 function refreshLab(): void {
@@ -1916,7 +1981,7 @@ function refreshLab(): void {
           b.textContent = d > 0 ? `+${d}` : `${d}`;
           b.addEventListener('click', () => {
             const now = lab.counts[side]![t.id] ?? 0;
-            const room = COMBAT.lab.maxPerSide - labTotal(side);
+            const room = labCap() - labTotal(side);
             lab.counts[side]![t.id] = Math.max(0, now + Math.min(d, room));
             refreshLab();
           });
@@ -1926,7 +1991,7 @@ function refreshLab(): void {
         return row;
       }),
     );
-    $(`#lab-total-${side}`).textContent = `${labTotal(side)} / ${COMBAT.lab.maxPerSide}`;
+    $(`#lab-total-${side}`).textContent = `${labTotal(side)} / ${labCap()}`;
   }
   ($('#lab-start') as HTMLButtonElement).disabled = labTotal(0) === 0 || labTotal(1) === 0;
   try {
@@ -1964,6 +2029,13 @@ $('#lab-start').addEventListener('click', () => {
   if (run.running) run.end('stopped');
   $('#mm-resume').hidden = false;
   startWorld('match', undefined, { kind: 'lab', map: lab.map, opponent: lab.attack ? 1 : 0, armies, fog: lab.fog ? 1 : 0 }, [lab.factions[0], lab.factions[1]]);
+  closeOverlays();
+});
+
+$('#lab-speed').addEventListener('click', () => {
+  if (run.running) run.end('stopped');
+  $('#mm-resume').hidden = false;
+  startWorld('match', undefined, SPEED_TEST, SPEED_TEST_FACTIONS);
   closeOverlays();
 });
 

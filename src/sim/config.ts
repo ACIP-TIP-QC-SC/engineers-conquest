@@ -7,7 +7,7 @@ import type { Ground } from './terrain';
 export type Rect = readonly [x: number, y: number, w: number, h: number];
 
 export interface StressConfig {
-  map: { tiles: number; spawns: readonly [Rect, Rect]; goalArea: Rect; rocks: readonly Rect[]; ground?: Ground };
+  map: { tiles: number; spawns: readonly [Rect, Rect, ...Rect[]]; goalArea: Rect; rocks: readonly Rect[]; ground?: Ground };
   tank: {
     radius: number;
     speed: number;
