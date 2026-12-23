@@ -606,6 +606,24 @@ describe('the Ability button', () => {
     expect(s.said).toEqual(['Not ready yet', 'No enemy building near enough']);
   });
 
+  it('waits for a tap on the ground when it needs a spot', () => {
+    const s = abilities();
+    s.host.abilityOf = (u) => (['burrow', 'leap', 'digIn', '', ''] as const)[u] ?? '';
+    s.c.select([1, 4]);
+    expect(s.c.ability()!.label).toBe('Leap');
+    s.c.button('ability', 0);
+    expect(s.c.mode).toBe('ability');
+    expect(s.sent).toEqual([]);
+    s.c.button('ability', 1000); // pressed again: never mind
+    expect(s.c.mode).toBeNull();
+    s.c.button('ability', 2000);
+    s.tap(300, 200);
+    expect(s.sent).toHaveLength(1);
+    expect(s.sent[0]).toMatchObject({ kind: CMD_ABILITY, units: [1] });
+    expect(s.sent[0]!.x).toBeGreaterThan(0);
+    expect(s.c.mode).toBeNull();
+  });
+
   it('soldiers tapped onto a Pillbox go in while there is room; Ability lets them out', () => {
     const s = abilities();
     s.c.select([0, 1, 3]);
@@ -627,7 +645,7 @@ describe('Fume Carriers', () => {
   /** Units 0 to 2 are soldiers, 3 a tank, 4 a carrier. */
   function carriers() {
     const s = setup();
-    const car = { inside: 0, room: 5 };
+    const car = { inside: 0, room: 5, vehicles: 0 };
     s.host.carrier = (u) => (u === 4 ? { ...car } : null);
     s.host.rider = (u) => u < 3;
     s.host.pick = () => 4;

@@ -21,6 +21,9 @@ export const PLACE_BRIDGE = 11;
 /** A Sky Crane's Pillbox, and its load. */
 export const PLACE_NO_SCRAP = 12;
 export const PLACE_NO_LANDING = 13;
+/** Where a Tunnel Boring Machine or an Apex Mutant may come out. */
+export const PLACE_UNEXPLORED = 14;
+export const PLACE_NO_GROUND = 15;
 /** Not a placement rule: the footprint is cut off from the rest of the map. */
 export const PLACE_UNREACHABLE = 9;
 
@@ -36,6 +39,8 @@ export const PLACE_MESSAGES: Record<number, string> = {
   [PLACE_BRIDGE]: 'Not on a bridge',
   [PLACE_NO_SCRAP]: 'Not enough Scrap',
   [PLACE_NO_LANDING]: 'No ground here to set the load down',
+  [PLACE_UNEXPLORED]: 'Only where you have explored',
+  [PLACE_NO_GROUND]: 'No ground there to come out on',
   [PLACE_UNREACHABLE]: 'That spot is walled off',
 };
 

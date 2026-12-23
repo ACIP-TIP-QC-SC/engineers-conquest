@@ -32,6 +32,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - Old saves: new typed arrays load as 0 from older saves. Don't add new state to the checksum unless you also raise `SAVE_FORMAT`, or the reload check fails.
 - **New building types go at the end of the list,** because saves store type numbers: give them the next `later` number in the faction file (1 was 0.8.6, 2 is 0.12.0, 3 is 0.13.0) and raise the loop in `catalog.ts`. Weapons are numbered as units and buildings are added, and shells in the air are saved by weapon number: a new faction must go in after all older units **and** buildings, `later` ones included. Check with a save that has shots in the air. Units added to an older faction (4C) will need the same care.
 - **Aircraft** are size class `AIR` in `map.ts`: one area that covers the whole map, so groups, stops and places work as for other units, and `clearLine` is always free. Ask `World.flies(i)` before anything that touches the ground (gas, crushing, pushing apart, wrecks). `Weapon.over` is for shots that rock doesn't stop.
+- **Under the ground:** `inside` is `BURIED`, and `x`, `y` are already where it comes up. **Leaping:** `drive` counts down, `landX`, `landY` say where to; such a unit isn't steered, pushed or firing (`World.leaping`). **A second weapon** (`UnitType.second`) has its own target and reload. **Aimed abilities** (`AIMED` in `catalog.ts`) send `CMD_ABILITY` with a spot.
 - **Live fences** (`Base.updateFences`): each pylon holds its links (`link`) and what the other side last saw (`linkSeen`). `Base.fence` is the real fence, for running into things; `TileMap.fence` on a side's own map is what it plans with.
 - **Balance of a new faction:** compare armies of equal Scrap, each unit against each and mixed armies, from both starting sides. The side that is attacked in its lab formation has an edge, so always average the two.
 - **Numbers from the design are not enough for area weapons.** Sprays and gas grow with the size of the battle: with the first numbers Chemical won every large battle easily and lost the small ones. Measure at 5,000, 10,000 and 15,000 Scrap a side.
@@ -62,7 +63,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - Fog is drawn as a flat sheet over the ground, so the top of a tall building at the edge of sight can look darker than its foot.
 - The opponent does not rebuild, replace harvesters or build a repair building (Phase 5).
 - The maps' match length has not been tuned: the computer still attacks after 4 minutes, then every 3 (4A3b).
-- Tier 3 labs can be built but unlock nothing until 4D.
+- The computer doesn't use Tunnel Boring Machines (Phase 5).
 - Only one save, and no export to the Files app yet.
 - Civil has no unit that can hit aircraft, only the Flak Nest (the design).
 - The computer doesn't use Sky Cranes (Phase 5).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ABOARD, EVENT_STRIDE, LOAD_VEHICLE, STATE_LOAD_SHIFT, UNIT_STRIDE, U_STATE, WRECK_STRIDE, World, matchConfig } from '../../src/sim/world';
+import { ABOARD, EVENT_STRIDE, STATE_VEHICLES_SHIFT, STATE_LOAD_SHIFT, UNIT_STRIDE, U_STATE, WRECK_STRIDE, World, matchConfig } from '../../src/sim/world';
 import { EV_REFUSED } from '../../src/sim/base';
 import {
   BUILDINGS,
@@ -81,6 +81,9 @@ function events(w: World, type: number): number[][] {
   for (let e = 0; e < w.eventCount * EVENT_STRIDE; e += EVENT_STRIDE) if (w.events[e] === type) out.push([...w.events.subarray(e + 1, e + EVENT_STRIDE)]);
   return out;
 }
+
+/** What load() says of a crane with a vehicle below it. */
+const LIFTED = 1 << (STATE_VEHICLES_SHIFT - STATE_LOAD_SHIFT);
 
 function load(w: World, u: number): number {
   const out = new Int32Array(w.unitCount * UNIT_STRIDE);
@@ -301,12 +304,12 @@ describe('Sky Crane', () => {
     const crane = put(w, 0, 'skyCrane', x - 4, y + 0.5);
     const tanks = [quiet(w, 0, 'compactor', x - 6, y + 0.5), quiet(w, 0, 'compactor', x - 9, y + 0.5)];
     w.applyCommand({ kind: CMD_BOARD, units: tanks, target: crane });
-    expect(until(w, 200, () => load(w, crane) === LOAD_VEHICLE)).toBeGreaterThan(0);
+    expect(until(w, 200, () => load(w, crane) === LIFTED)).toBeGreaterThan(0);
     expect(w.inside[tanks[1]!]).toBe(-1);
     const men = [0, 1].map((k) => put(w, 0, 'hardhat', x - 3, y + k));
     w.applyCommand({ kind: CMD_BOARD, units: men, target: crane });
     steps(w, 60);
-    expect(load(w, crane)).toBe(LOAD_VEHICLE);
+    expect(load(w, crane)).toBe(LIFTED);
     reloads(w, 30);
     w.applyCommand({ kind: CMD_MOVE, units: [crane], x: at(x + n + 1), y: at(y + 0.5) });
     steps(w, 150);

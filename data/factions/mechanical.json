@@ -176,6 +176,41 @@
         "speed": 1536,
         "over": 1
       }
+    },
+    {
+      "id": "colossusWalker",
+      "name": "Colossus Walker",
+      "later": 7,
+      "requires": ["provingGrounds"],
+      "ability": "overdrive",
+      "role": "tank",
+      "sight": 10,
+      "look": "colossus",
+      "armor": "heavy",
+      "cost": 2400,
+      "hp": 2800,
+      "speed": 120,
+      "radius": 980,
+      "turn": 96,
+      "crush": 2,
+      "weapon": {
+        "type": "explosive",
+        "damage": 145,
+        "range": 7680,
+        "reload": 22,
+        "speed": 1536,
+        "splash": 768
+      },
+      "second": {
+        "type": "flak",
+        "damage": 40,
+        "range": 8192,
+        "reload": 12,
+        "speed": 3072,
+        "splash": 1024,
+        "ground": 0,
+        "air": 1
+      }
     }
   ],
   "buildings": [
@@ -265,7 +300,8 @@
         "bulwark",
         "hammerfallWalker",
         "recoveryRig",
-        "gyrocopter"
+        "gyrocopter",
+        "colossusWalker"
       ]
     },
     {

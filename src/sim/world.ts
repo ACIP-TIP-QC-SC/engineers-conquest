@@ -7,9 +7,10 @@ import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache, NONE_PARKED } from '.
 import type { FlowField, SavedRoute } from './flowfield';
 import { AIR, HAUL, SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
-import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
+import { PLACE_NO_GROUND, PLACE_UNEXPLORED } from './placement';
+import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_REFUSED, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
-import { UPGRADE_ARMOR, UPGRADE_FIRE, UPGRADE_SPEED, ARMOR_AIR, ARMOR_INFANTRY, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
+import { UPGRADE_ARMOR, UPGRADE_FIRE, UPGRADE_SPEED, ARMOR_AIR, ARMOR_INFANTRY, ARMOR_LIGHT, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
 import { FOG_CLEAR, FOG_SEEN, FOG_UNSEEN, reveal } from './fog';
 import { ROUGH, flatGround } from './terrain';
 import { BucketGrid } from './spatial';
@@ -91,10 +92,12 @@ export const STATE_OFF = 128;
 export const STATE_PLATED = 256;
 /** Slowed by quick-set concrete. */
 export const STATE_SLOWED = 512;
-/** How many soldiers a carrier holds sits in the state bits from here up. */
+/** Under the ground, on its way to where the snapshot says it is. */
+export const STATE_BURIED = 1024;
+/** How many soldiers a carrier holds sits in four state bits from here up (STATE_LOAD), and how many vehicles in the bits above them. */
 export const STATE_LOAD_SHIFT = 12;
-/** That number when a Sky Crane has a vehicle below it. */
-export const LOAD_VEHICLE = 7;
+export const STATE_LOAD = 15;
+export const STATE_VEHICLES_SHIFT = 16;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
 /** Not one of the player's own units: an enemy's or an ally's. */
@@ -121,6 +124,13 @@ export const EV_PULSE = 14;
 /** [EV_PATCH, unit, x, y, building x, building y, 0]: a Concrete Pumper patches a building. */
 export const EV_PATCH = 15;
 
+/** [EV_BURROW, unit, x, y, 0 going down, 1 the ground shakes, 2 coming up, player, 0]: a Tunnel Boring Machine. */
+export const EV_BURROW = 18;
+/** [EV_LEAP, unit, x, y, landing x, landing y, ticks]: an Apex Mutant. */
+export const EV_LEAP = 19;
+
+/** In `inside`: under the ground (Tunnel Boring Machine). */
+export const BURIED = 1 << 21;
 /** In `inside`: aboard unit `inside - ABOARD` rather than in a building. */
 export const ABOARD = 1 << 20;
 
@@ -335,7 +345,7 @@ export class World {
   readonly cool: Int32Array;
   /** The update at which each unit last fired or took damage. */
   readonly fought: Int32Array;
-  /** The building each unit is inside, or ABOARD plus the carrier it is in, or -1. */
+  /** The building each unit is inside, or ABOARD plus the carrier it is in, BURIED, or -1. */
   readonly inside: Int32Array;
   /** The update until which each unit is corroded and takes more damage. */
   readonly corroded: Int32Array;
@@ -343,6 +353,12 @@ export class World {
   readonly off: Int32Array;
   /** Updates a Crop Duster still flies straight on after passing over its target. */
   readonly pass: Int16Array;
+  /** Where a leaping unit comes down. */
+  private readonly landX: Int32Array;
+  private readonly landY: Int32Array;
+  /** The target and reload of each unit's second weapon. */
+  private readonly target2: Int32Array;
+  private readonly reload2: Int32Array;
   /** The update until which each unit is slowed. */
   readonly slowed: Int32Array;
   /** WRECK_STRIDE values per wreck; one with no Scrap in it is gone. */
@@ -514,6 +530,10 @@ export class World {
     this.off = new Int32Array(n);
     this.slowed = new Int32Array(n);
     this.pass = new Int16Array(n);
+    this.landX = new Int32Array(n);
+    this.landY = new Int32Array(n);
+    this.target2 = new Int32Array(n).fill(-1);
+    this.reload2 = new Int32Array(n);
     this.gas = new Int32Array(mode === 'match' ? this.sideOf.length * cells : 0);
     this.onMap = new Uint8Array(n);
     this.rolling = new Int32Array(n);
@@ -1022,9 +1042,11 @@ export class World {
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
       const w = UNITS[this.utype[i]!]!.weapon;
-      if (w < 0 || this.inside[i]! >= ABOARD || this.off[i]! > this.tick) continue;
+      if (w < 0 || this.inside[i]! >= ABOARD || this.off[i]! > this.tick || this.leaping(i)) continue;
       if (this.inside[i]! >= 0) this.combatInside(i, WEAPONS[w]!);
       else this.combatUnit(i, WEAPONS[w]!);
+      const second = UNITS[this.utype[i]!]!.second;
+      if (second >= 0) this.combatSecond(i, WEAPONS[second]!);
     }
     this.base!.updateDefenses();
   }
@@ -1237,11 +1259,31 @@ export class World {
     }
   }
 
-  /** Unit i has fired weapon w: the time until its next shot. */
-  private reloadAfterShot(i: number, w: Weapon): void {
+  /** Unit i's second weapon, on a mount of its own, fires at the nearest thing it can hit, whatever the first one does. */
+  private combatSecond(i: number, w: Weapon): void {
+    if (this.reload2[i]! > 0) this.reload2[i]!--;
+    const [x, y] = [this.x[i]!, this.y[i]!];
+    let t = this.target2[i]!;
+    if (t >= 0 && !(this.canHitUnit(t, this.team[i]!, w) && F.distance(x, y, this.x[t]!, this.y[t]!) <= w.range)) t = -1;
+    if (t < 0 && (i + this.tick) % COMBAT.targetScanTicks === 0) t = this.nearestInSights(this.team[i]!, x, y, w);
+    this.target2[i] = t;
+    if (t < 0 || this.reload2[i]! > 0) return;
+    this.launch(x, y, this.x[t]!, this.y[t]!, t, w, this.team[i]!, 0, i);
+    this.reload2[i] = this.shotTicks(i, w);
+    this.fought[i] = this.tick;
+  }
+
+  /** Updates between two shots of unit i's weapon w. */
+  private shotTicks(i: number, w: Weapon): number {
     let ticks = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
     if (this.drive[i]! > 0 && UNITS[this.utype[i]!]!.ability === 'overdrive') ticks = Math.trunc((ticks * 100) / COMBAT.overdrive.ratePercent);
     if (this.upgraded(i, UPGRADE_FIRE)) ticks = Math.trunc((ticks * 100) / (100 + COMBAT.upgrades[UPGRADE_FIRE]!.percent));
+    return ticks;
+  }
+
+  /** Unit i has fired weapon w: the time until its next shot. */
+  private reloadAfterShot(i: number, w: Weapon): void {
+    const ticks = this.shotTicks(i, w);
     this.reload[i] = ticks;
     this.fought[i] = this.tick;
     // A Demolition Crew's ability is its charge, so both are ready together.
@@ -1341,7 +1383,18 @@ export class World {
       this.strain(i);
       return;
     }
+    if (!this.alive[i]) {
+      this.drive[i]!--;
+      return;
+    }
+    if (ability === 'leap') {
+      this.x[i]! += Math.trunc((this.landX[i]! - this.x[i]!) / this.drive[i]!);
+      this.y[i]! += Math.trunc((this.landY[i]! - this.y[i]!) / this.drive[i]!);
+    }
     this.drive[i]!--;
+    if (ability === 'leap' && this.drive[i] === 0) this.land(i);
+    if (ability === 'burrow' && this.drive[i] === COMBAT.burrow.shakeTicks) this.emit(EV_BURROW, i, this.x[i]!, this.y[i]!, 1, this.team[i]!, 0);
+    if (ability === 'burrow' && this.drive[i] === 0) this.surface(i);
     if (ability === 'gasTrail' && this.onMap[i] && this.drive[i]! % COMBAT.gasTrail.everyTicks === 0) this.layGas(this.team[i]!, this.x[i]!, this.y[i]!, COMBAT.gasTrail.radius);
   }
 
@@ -1500,13 +1553,13 @@ export class World {
     }
   }
 
-  /** Whether vehicle i, on the move, drives over soldier j instead of pushing it aside. */
+  /** Whether vehicle i, on the move, drives over soldier (or light vehicle) j instead of pushing it aside. */
   private crushes(i: number, j: number): boolean {
     return (
-      UNITS[this.utype[i]!]!.crush === 1 &&
+      UNITS[this.utype[i]!]!.crush > 0 &&
       !this.standing[i] &&
       this.foes(this.team[i]!, this.team[j]!) &&
-      UNITS[this.utype[j]!]!.armor === ARMOR_INFANTRY &&
+      UNITS[this.utype[j]!]!.armor <= (UNITS[this.utype[i]!]!.crush === 2 ? ARMOR_LIGHT : ARMOR_INFANTRY) &&
       !UNITS[this.utype[j]!]!.uncrushable
     );
   }
@@ -1516,7 +1569,7 @@ export class World {
     const { start, items, side } = this.grid;
     const r2 = COMBAT.crush.reach * COMBAT.crush.reach;
     for (let i = 0; i < this.count; i++) {
-      if (!this.onMap[i] || !this.alive[i] || UNITS[this.utype[i]!]!.crush !== 1 || this.rolling[i]! < COMBAT.crush.minSpeed) continue;
+      if (!this.onMap[i] || !this.alive[i] || UNITS[this.utype[i]!]!.crush === 0 || this.rolling[i]! < COMBAT.crush.minSpeed) continue;
       const bx = this.grid.bucketCoord(this.x[i]!);
       const by = this.grid.bucketCoord(this.y[i]!);
       const hit: number[] = [];
@@ -1543,7 +1596,7 @@ export class World {
   }
 
   /** The units use their ability (CMD_ABILITY); each kind does its own. */
-  private useAbility(units: readonly number[]): void {
+  private useAbility(units: readonly number[], x?: number, y?: number): void {
     const of = (name: string): number[] => units.filter((u) => UNITS[this.utype[u]!]!.ability === name);
     const soldiers = of('digIn');
     // Some still standing: those dig in. All dug in: they get up.
@@ -1575,6 +1628,14 @@ export class World {
     for (const u of of('dropPillbox')) {
       if (this.cool[u] === 0 && this.base!.dropPillbox(u)) this.cool[u] = COMBAT.dropPillbox.cooldownTicks;
     }
+    if (x !== undefined && y !== undefined) {
+      for (const u of of('burrow')) this.burrow(u, this.clampX(x), this.clampY(y));
+      for (const u of of('leap')) {
+        if (this.cool[u]! > 0) continue;
+        if (this.leapTo(u, this.clampX(x), this.clampY(y))) this.resetOrder(u);
+        else if (this.team[u] === PLAYER_TEAM) this.emit(EV_REFUSED, PLACE_NO_GROUND, 0, 0, 0, 0, 0);
+      }
+    }
     for (const name of ['stim', 'gasTrail'] as const) {
       for (const u of of(name)) {
         if (this.cool[u]! > 0) continue;
@@ -1584,14 +1645,98 @@ export class World {
     }
   }
 
+  /** Whether `team` has seen the spot (x, y) at any time. */
+  private explored(team: number, x: Fixed, y: Fixed): boolean {
+    return !this.fogOn || ((this.fogEver[this.map.cellAt(x, y)]! >> this.sideOf[team]!) & 1) === 1;
+  }
+
+  /** The spot (x, y) when unit u fits there as its side knows the map, or the nearest one that does close by; or null. */
+  private wayOut(u: number, x: Fixed, y: Fixed): [Fixed, Fixed] | null {
+    const map = this.viewOf(this.team[u]!);
+    const c = map.nearestIn(this.classOf(u), -1, x, y, COMBAT.landingTiles);
+    if (c < 0) return null;
+    return c === map.cellAt(x, y) ? [x, y] : this.centreOf(c);
+  }
+
+  /** Tunnel Boring Machine u goes down here, with whoever is aboard, and comes up at (x, y) after a while. */
+  private burrow(u: number, x: Fixed, y: Fixed): void {
+    if (this.cool[u]! > 0 || this.off[u]! > this.tick) return;
+    const at = this.explored(this.team[u]!, x, y) ? this.wayOut(u, x, y) : null;
+    if (!at) {
+      if (this.team[u] === PLAYER_TEAM) this.emit(EV_REFUSED, this.explored(PLAYER_TEAM, x, y) ? PLACE_NO_GROUND : PLACE_UNEXPLORED, 0, 0, 0, 0, 0);
+      return;
+    }
+    this.resetOrder(u);
+    this.emit(EV_BURROW, u, this.x[u]!, this.y[u]!, 0, this.team[u]!, 0);
+    this.drive[u] = COMBAT.burrow.ticks;
+    this.cool[u] = COMBAT.burrow.cooldownTicks;
+    this.inside[u] = BURIED;
+    [this.x[u], this.y[u]] = at;
+  }
+
+  /** Unit i comes out of the ground where it is, or beside what was built there meanwhile, and its load gets out. */
+  private surface(i: number): void {
+    this.inside[i] = -1;
+    this.stepOut(i);
+    this.base!.getOut(i);
+    this.emit(EV_BURROW, i, this.x[i]!, this.y[i]!, 2, this.team[i]!, 0);
+  }
+
+  /** Whether unit i is in the air, leaping. */
+  private leaping(i: number): boolean {
+    return this.drive[i]! > 0 && UNITS[this.utype[i]!]!.ability === 'leap';
+  }
+
+  /** Apex Mutant u leaps at (x, y), as far as it can that way, over anything in between. Returns whether there is ground to land on. */
+  private leapTo(u: number, x: Fixed, y: Fixed): boolean {
+    const { range, ticks, cooldownTicks } = COMBAT.leap;
+    const [x0, y0] = [this.x[u]!, this.y[u]!];
+    const far = F.distance(x0, y0, x, y);
+    if (far > range) {
+      x = x0 + Math.trunc(((x - x0) * range) / far);
+      y = y0 + Math.trunc(((y - y0) * range) / far);
+    }
+    const at = this.wayOut(u, x, y);
+    if (!at) return false;
+    [this.landX[u], this.landY[u]] = at;
+    this.hull[u] = A.atan2(at[1] - y0, at[0] - x0);
+    this.turret[u] = this.hull[u]!;
+    this.drive[u] = Math.max(ticks >> 1, Math.min(ticks, Math.trunc((F.distance(x0, y0, ...at) * ticks) / range)));
+    this.cool[u] = cooldownTicks;
+    this.emit(EV_LEAP, u, x0, y0, at[0], at[1], this.drive[u]!);
+    return true;
+  }
+
+  /** An Apex Mutant that goes for a target at (x, y) leaps at it once it is near enough, and lands within reach of it. Returns whether it did. */
+  private leapAt(i: number, x: Fixed, y: Fixed): boolean {
+    const d = F.distance(this.x[i]!, this.y[i]!, x, y);
+    if (this.cool[i]! > 0 || d < COMBAT.leap.from || d > COMBAT.leap.range) return false;
+    const short = this.rangeOf(i) >> 1;
+    const [lx, ly] = [x - Math.trunc(((x - this.x[i]!) * short) / d), y - Math.trunc(((y - this.y[i]!) * short) / d)];
+    // Not of its own accord to where it couldn't walk back from.
+    const at = this.wayOut(i, lx, ly);
+    return at !== null && this.viewOf(this.team[i]!).region[this.classOf(i)]![this.map.cellAt(...at)] === this.areaOf(i) && this.leapTo(i, lx, ly);
+  }
+
+  /** Unit i comes down from a leap: enemy vehicles close by are stunned. */
+  private land(i: number): void {
+    this.stepOut(i);
+    this.vehiclesOff(this.team[i]!, this.x[i]!, this.y[i]!, COMBAT.leap.radius, this.tick + COMBAT.leap.stunTicks);
+  }
+
+  /** Vehicles (not aircraft) of `team`'s enemies within `radius` of (x, y) go off until update `until`. */
+  private vehiclesOff(team: number, x: Fixed, y: Fixed, radius: number, until: number): void {
+    for (let j = 0; j < this.count; j++) {
+      if (!this.alive[j] || this.inside[j]! >= 0 || !this.foes(this.team[j]!, team) || !isVehicle(this.utype[j]!) || this.flies(j)) continue;
+      if (F.distance(x, y, this.x[j]!, this.y[j]!) <= radius) this.off[j] = Math.max(this.off[j]!, until);
+    }
+  }
+
   /** Unit u's pulse: enemy vehicles (not aircraft) and defenses round it go off for a while. */
   private pulse(u: number): void {
     const { radius, ticks } = COMBAT.emp;
     const until = this.tick + ticks;
-    for (let j = 0; j < this.count; j++) {
-      if (!this.alive[j] || this.inside[j]! >= 0 || !this.foes(this.team[j]!, this.team[u]!) || !isVehicle(this.utype[j]!) || this.flies(j)) continue;
-      if (F.distance(this.x[u]!, this.y[u]!, this.x[j]!, this.y[j]!) <= radius) this.off[j] = until;
-    }
+    this.vehiclesOff(this.team[u]!, this.x[u]!, this.y[u]!, radius, until);
     this.base!.switchOff(this.team[u]!, this.x[u]!, this.y[u]!, radius, until);
     this.emit(EV_PULSE, u, this.x[u]!, this.y[u]!, radius, 0, 0);
   }
@@ -1708,6 +1853,8 @@ export class World {
       const boost = this.shellBoost[s]!;
       if (w.cone > 0) {
         this.spray(s, w);
+      } else if (w.pierce > 0) {
+        this.pierce(s, w);
       } else if (this.shellForce[s]) {
         // Force fire hits everything at the spot, friend or foe.
         const r = Math.max(w.splash, COMBAT.hitRadius);
@@ -1791,6 +1938,32 @@ export class World {
     // In unit order, so the result doesn't depend on bucket order.
     hit.sort((a, b) => a - b);
     for (const j of hit) this.hurtUnit(j, w, boost, team, source);
+    if (force) this.base!.hitAt(x, y, w, team, boost, source);
+    else if (tgt >= this.count) this.base!.hurtBuilding(tgt - this.count, w, boost, team, source);
+  }
+
+  /** Shot s is a beam: it goes through every enemy unit on its line, as far as the weapon reaches, and hits the building it was aimed at. With Force fire, friends too. */
+  private pierce(s: number, w: Weapon): void {
+    const [x0, y0] = [this.shellFromX[s]!, this.shellFromY[s]!];
+    const [x, y] = [this.shellX[s]!, this.shellY[s]!];
+    const team = this.shellTeam[s]!;
+    const source = this.shellSource[s]!;
+    const boost = this.shellBoost[s]!;
+    const force = this.shellForce[s] === 1;
+    const tgt = this.shellTarget[s]!;
+    const way = A.atan2(y - y0, x - x0);
+    const [c, d] = [A.cos(way), A.sin(way)];
+    const reach = Math.max(w.range, F.distance(x0, y0, x, y));
+    for (let j = 0; j < this.count; j++) {
+      if (j === source || !this.alive[j] || this.inside[j]! >= 0 || (!force && !this.foes(this.team[j]!, team))) continue;
+      const dx = this.x[j]! - x0;
+      const dy = this.y[j]! - y0;
+      const along = (dx * c + dy * d) >> 10;
+      const aside = (dy * c - dx * d) >> 10;
+      const wide = w.pierce + this.radius[j]!;
+      if (along < 0 || along > reach || aside > wide || aside < -wide) continue;
+      if (this.clearTo(w, x0, y0, j)) this.hurtUnit(j, w, boost, team, source);
+    }
     if (force) this.base!.hitAt(x, y, w, team, boost, source);
     else if (tgt >= this.count) this.base!.hurtBuilding(tgt - this.count, w, boost, team, source);
   }
@@ -1957,7 +2130,7 @@ export class World {
     // 2. Drive along the squad's flow field.
     for (let i = 0; i < this.count; i++) {
       this.rolling[i] = 0;
-      if (!this.alive[i] || this.inside[i]! >= 0) continue;
+      if (!this.alive[i] || this.inside[i]! >= 0 || (this.base && this.leaping(i))) continue;
       let x = this.x[i]!;
       let y = this.y[i]!;
       let speed = 0;
@@ -2034,7 +2207,7 @@ export class World {
             const d2 = dx * dx + dy * dy;
             const minSep = ri + rad[j]!;
             if (d2 >= minSep * minSep) continue;
-            if (this.flies(j) !== up) continue; // one flies over the other
+            if (this.flies(j) !== up || (this.base && (this.leaping(i) || this.leaping(j)))) continue; // one is over the other
             // A vehicle that crushes doesn't push soldiers out of its way, and they don't slow it.
             if (this.base && (this.crushes(i, j) || this.crushes(j, i))) continue;
             touching++;
@@ -2155,7 +2328,7 @@ export class World {
 
     switch (cmd.kind) {
       case CMD_ABILITY:
-        if (this.base) this.useAbility(units);
+        if (this.base) this.useAbility(units, cmd.x, cmd.y);
         break;
       case CMD_STOP:
         for (const u of units) this.resetOrder(u);
@@ -2293,6 +2466,8 @@ export class World {
       this.corroded[i] = 0;
       this.off[i] = 0;
       this.slowed[i] = 0;
+      this.target2[i] = -1;
+      this.reload2[i] = 0;
       this.alive[i] = 1;
       this.team[i] = team;
       this.squadOf[i] = -1;
@@ -3203,6 +3378,7 @@ export class World {
     const x = this.x[i]!;
     const y = this.y[i]!;
     if (UNITS[this.utype[i]!]!.passes) return this.flyOver(i, ...this.targetSpot(t));
+    if (UNITS[this.utype[i]!]!.ability === 'leap' && this.leapAt(i, ...this.aimPoint(i, t))) return 0;
     if (this.press[i]! > 0) {
       // Friends behind want to fire too: step closer.
       this.press[i]!--;
@@ -3448,9 +3624,9 @@ export class World {
   writeUnits(out: Int32Array, viewer = -1): void {
     const aboard = new Map<number, number>();
     for (let i = 0; i < this.count; i++) {
-      if (!this.alive[i] || this.inside[i]! < ABOARD) continue;
+      if (!this.alive[i] || this.inside[i]! < ABOARD || this.inside[i] === BURIED) continue;
       const c = this.inside[i]! - ABOARD;
-      aboard.set(c, isVehicle(this.utype[i]!) ? LOAD_VEHICLE : (aboard.get(c) ?? 0) + 1);
+      aboard.set(c, (aboard.get(c) ?? 0) + (isVehicle(this.utype[i]!) ? 1 << (STATE_VEHICLES_SHIFT - STATE_LOAD_SHIFT) : 1));
     }
     for (let i = 0; i < this.count; i++) {
       const o = i * UNIT_STRIDE;
@@ -3479,6 +3655,7 @@ export class World {
         (this.off[i]! > this.tick ? STATE_OFF : 0) |
         (this.upgraded(i, UPGRADE_ARMOR) ? STATE_PLATED : 0) |
         (this.slowed[i]! > this.tick ? STATE_SLOWED : 0) |
+        (this.inside[i] === BURIED ? STATE_BURIED : 0) |
         (viewer < 0 || this.team[i] === viewer ? (aboard.get(i) ?? 0) << STATE_LOAD_SHIFT : 0);
       out[o + U_COOL] = this.cool[i]!;
     }
@@ -3501,6 +3678,12 @@ export class World {
         }
         case EV_ARC:
           ok = this.sees(viewer, a, all[e + 2]!) || this.sees(viewer, all[e + 3]!, all[e + 4]!);
+          break;
+        case EV_LEAP:
+          ok = this.sees(viewer, all[e + 2]!, all[e + 3]!) || this.sees(viewer, all[e + 4]!, all[e + 5]!);
+          break;
+        case EV_BURROW:
+          ok = all[e + 5] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
           break;
         case EV_PULSE:
         case EV_PATCH:
@@ -3640,6 +3823,14 @@ export class World {
         if (this.corroded[i]! > this.tick) mix(this.corroded[i]!);
         if (this.off[i]! > this.tick) mix(this.off[i]!);
         if (this.slowed[i]! > this.tick) mix(this.slowed[i]!);
+        if (this.leaping(i)) {
+          mix(this.landX[i]!);
+          mix(this.landY[i]!);
+        }
+        if (UNITS[this.utype[i]!]!.second >= 0) {
+          mix(this.target2[i]!);
+          mix(this.reload2[i]!);
+        }
       }
       if (this.gasSum) mix(this.gasSum);
       for (let k = 0; k < this.wrecks.length; k += WRECK_STRIDE) {

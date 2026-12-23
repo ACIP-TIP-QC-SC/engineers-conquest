@@ -230,6 +230,33 @@
         "splash": 1024,
         "over": 1
       }
+    },
+    {
+      "id": "apexMutant",
+      "name": "Apex Mutant",
+      "later": 7,
+      "requires": ["catalystVats"],
+      "role": "tank",
+      "sight": 9,
+      "look": "infantry",
+      "armor": "heavy",
+      "cost": 1800,
+      "hp": 1300,
+      "speed": 165,
+      "radius": 500,
+      "turn": 512,
+      "ability": "leap",
+      "regen": 15,
+      "uncrushable": 1,
+      "weapon": {
+        "type": "explosive",
+        "damage": 100,
+        "range": 1792,
+        "reload": 18,
+        "speed": 16384,
+        "splash": 768,
+        "melee": 1
+      }
     }
   ],
   "buildings": [
@@ -281,7 +308,7 @@
       "hp": 640,
       "tier": 1,
       "requires": ["biogasDigester"],
-      "trains": ["maskedTrooper", "sprayer", "acidGrenadier", "stimRunner", "catalyzedBruiser"]
+      "trains": ["maskedTrooper", "sprayer", "acidGrenadier", "stimRunner", "catalyzedBruiser", "apexMutant"]
     },
     {
       "id": "tankerDepot",
@@ -388,6 +415,7 @@
       "power": -100,
       "hp": 960,
       "tier": 3,
+      "heals": 10,
       "requires": ["synthesisLab"]
     },
     {

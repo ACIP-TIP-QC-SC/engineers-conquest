@@ -36,9 +36,11 @@ export type BuildingRole =
 /** 'tank' is any fighting unit; its look says how it is drawn. */
 export type UnitRole = 'tank' | 'harvester';
 /** What the Ability button does for a unit ('' for nothing). */
-export type AbilityName = '' | 'digIn' | 'charge' | 'overdrive' | 'stim' | 'gasTrail' | 'emp' | 'dropPillbox';
-const ABILITIES: readonly string[] = ['digIn', 'charge', 'overdrive', 'stim', 'gasTrail', 'emp', 'dropPillbox'];
-export type UnitLook = 'tank' | 'mech' | 'infantry' | 'harvester' | 'carrier' | 'artillery' | 'artilleryMech' | 'gyro' | 'drone' | 'duster' | 'crane';
+export type AbilityName = '' | 'digIn' | 'charge' | 'overdrive' | 'stim' | 'gasTrail' | 'emp' | 'dropPillbox' | 'burrow' | 'leap';
+const ABILITIES: readonly string[] = ['digIn', 'charge', 'overdrive', 'stim', 'gasTrail', 'emp', 'dropPillbox', 'burrow', 'leap'];
+/** Abilities that need a spot: a tap on the ground after the button. */
+export const AIMED: ReadonlySet<string> = new Set(['burrow', 'leap']);
+export type UnitLook = 'tank' | 'mech' | 'infantry' | 'harvester' | 'carrier' | 'artillery' | 'artilleryMech' | 'gyro' | 'drone' | 'duster' | 'crane' | 'borer' | 'colossus' | 'railgun';
 
 /** Damage types and armor classes, in the order of data/combat.json. */
 export const DMG_BALLISTIC = 0;
@@ -87,6 +89,8 @@ export interface Weapon {
   slow: number;
   /** 1 when what it hits is corroded: it takes more damage from everything for a while. */
   corrode: number;
+  /** Half the width of a beam that hits every enemy unit on its line, out to its full range (0 for a single shot). */
+  pierce: number;
   /** 1 when rock doesn't stop its shots: artillery lobs over it, aircraft fire from above it. */
   over: number;
   /** A hit on a building also hits one soldier inside, with this share of the damage (0 for none). */
@@ -120,6 +124,8 @@ export interface BuildingType {
   garrison: number;
   /** How far round it it clears enemy gas, in tiles (0 for not at all). */
   scrubTiles: number;
+  /** How fast it heals its player's soldiers near it, in tenths of a percent of full HP a second (Catalyst Vats). */
+  heals: number;
   /** The wall this one may be drawn over, to thicken it, or -1. */
   replaces: number;
 }
@@ -144,6 +150,8 @@ export interface UnitType {
   armor: number;
   /** Index in WEAPONS, or -1 for none. */
   weapon: number;
+  /** A second weapon that finds its own targets (the Colossus Walker's flak), or -1. */
+  second: number;
   /** Size for pushing apart, in sub-tiles. */
   radius: number;
   /** How fast the gun (or the soldier) turns to aim, steps per update. */
@@ -152,7 +160,7 @@ export interface UnitType {
   ballisticTaken: number;
   /** How far it sees, in tiles. */
   sight: number;
-  /** 1 when it kills enemy soldiers it drives over. */
+  /** 1 when it kills enemy soldiers it drives over; 2 when it steps on light vehicles too. */
   crush: number;
   /** 1 for a harvester that crosses rough ground. */
   rough: number;
@@ -173,7 +181,7 @@ export interface UnitType {
   rig: number;
   /** 1 for an aircraft that fires on the move, flying over its target again and again and leaving gas behind it (Crop Duster). */
   passes: number;
-  /** 1 for a carrier that can also lift one vehicle, in place of its soldiers (Sky Crane). */
+  /** How many vehicles a carrier can take in place of its soldiers (Sky Crane 1, Tunnel Boring Machine 2). */
   lifts: number;
 }
 
@@ -290,6 +298,7 @@ interface RawWeapon {
   melee?: number;
   slow?: number;
   corrode?: number;
+  pierce?: number;
   over?: number;
   garrisonPercent?: number;
 }
@@ -338,6 +347,7 @@ interface RawFaction {
     passes?: number;
     lifts?: number;
     weapon?: RawWeapon;
+    second?: RawWeapon;
   }[];
   buildings: {
     id: string;
@@ -351,7 +361,7 @@ interface RawFaction {
     requires: string[];
     max?: number;
     /**
-     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0, 4 for 0.17.0, 5 for 0.18.0, 6 for 0.19.0),
+     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0, 4 for 0.17.0, 5 for 0.18.0, 6 for 0.19.0, 7 for 0.20.0),
      * so older saves keep their type numbers. Give anything new the next number.
      */
     later?: number;
@@ -360,6 +370,7 @@ interface RawFaction {
     garrison?: number;
     replaces?: string;
     scrubTiles?: number;
+    heals?: number;
     weapon?: RawWeapon;
   }[];
 }
@@ -427,7 +438,11 @@ export interface Combat {
   duster: { onTicks: number; reach: number; everyTicks: number; radius: number; gasTicks: number };
   /** The Sky Crane's Pillbox: how long its Helipad takes to hook up the next one, and how near it must be (sub-tiles). */
   dropPillbox: { cooldownTicks: number; radius: number };
-  /** How far from its spot a Sky Crane looks for ground to set its load down on (tiles). */
+  /** Tunnel Boring Machine: how long it is under the ground, and for how long the ground shakes before it comes up. The cooldown runs from the start. */
+  burrow: { ticks: number; cooldownTicks: number; shakeTicks: number };
+  /** Apex Mutant: how far it leaps (sub-tiles) and how long that takes, from how far away it leaps at a target of its own accord, and where it lands, how long enemy vehicles within `radius` are stunned. */
+  leap: { range: number; ticks: number; cooldownTicks: number; from: number; radius: number; stunTicks: number };
+  /** How far from its spot a Sky Crane looks for ground to set its load down on, and a Tunnel Boring Machine or an Apex Mutant for ground to come out on (tiles). */
   landingTiles: number;
   /** How fast a slowed unit drives, in percent. */
   slowPercent: number;
@@ -453,7 +468,7 @@ export interface Combat {
   patrol: { leash: number; giveUpTicks: number };
   /** Field Maintenance: the wait after firing or taking damage, and how much of full HP it gives back a second, in tenths of a percent. */
   maintenance: { delayTicks: number; tenthsPerSecond: number };
-  opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number; allOutTicks: number; techTicks: number; harvesterTicks: number; harvesters: number; antiAir: number };
+  opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number; allOutTicks: number; techTicks: number; harvesterTicks: number; harvesters: number; antiAir: number; topTicks: number };
   /** How fast what is left of a player who is out goes. */
   fall: { buildingsPerTick: number; unitsPerTick: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };
@@ -486,6 +501,7 @@ function makeWeapon(raw: RawWeapon, index: number, path: string): Weapon {
     melee: raw.melee ?? 0,
     slow: raw.slow ?? 0,
     corrode: raw.corrode ?? 0,
+    pierce: raw.pierce ?? 0,
     over: raw.over ?? 0,
     garrisonPercent: raw.garrisonPercent ?? 0,
   };
@@ -529,6 +545,7 @@ export const UNITS: UnitType[] = [
     armor: ARMOR_HEAVY,
     // The Phase 1 tank's own gun, used only by the stress test and tank battle.
     weapon: addWeapon({ type: 'explosive', damage: 20, range: 9216, reload: 30, speed: 1536 }, 'testTank'),
+    second: -1,
     radius: 820,
     turn: 128,
     ballisticTaken: 100,
@@ -570,6 +587,7 @@ function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][
     sight: b.sight ?? COMBAT.fog.buildingSight,
     garrison: b.garrison ?? 0,
     scrubTiles: b.scrubTiles ?? 0,
+    heals: b.heals ?? 0,
     replaces: -1, // below
   });
 }
@@ -589,6 +607,7 @@ function addUnitType(raw: RawFaction, f: number, u: RawFaction['units'][number])
     look: (u.look ?? 'tank') as UnitLook,
     armor: armorOf(u.armor, `${raw.id}.${u.id}`),
     weapon: addWeapon(u.weapon, `${raw.id}.${u.id}`),
+    second: addWeapon(u.second, `${raw.id}.${u.id}`),
     radius: u.radius ?? 820,
     turn: u.turn ?? 128,
     ballisticTaken: u.ballisticTaken ?? 100,
@@ -656,6 +675,7 @@ addLater(3);
 addLater(4);
 addLater(5);
 addLater(6);
+addLater(7);
 for (const fac of FACTIONS) fac.hq = BUILDINGS.findIndex((b) => b.faction === fac.index && b.role === 'hq');
 
 // What each building needs and trains, by id (the faction's own, or the test tank).
@@ -702,10 +722,24 @@ export function flies(type: number): boolean {
   return UNITS[type]!.armor === ARMOR_AIR;
 }
 
+/** Whether a unit is a soldier of a size that fits into buildings and carriers: not an Apex Mutant. */
+export function fitsIn(type: number): boolean {
+  return UNITS[type]!.look === 'infantry' && UNITS[type]!.armor === ARMOR_INFANTRY;
+}
+
+/** The places unit type `type` takes in a carrier of type `carrier`: one for a soldier, an equal share for a vehicle where it takes them, or 0 when it can't come along. */
+export function placesFor(type: number, carrier: number): number {
+  const { carries, lifts } = UNITS[carrier]!;
+  if (fitsIn(type)) return 1;
+  const u = UNITS[type]!;
+  // No aircraft, nothing that carries others itself, and no Apex Mutant.
+  return lifts === 0 || u.look === 'infantry' || flies(type) || u.carries > 0 ? 0 : Math.trunc(carries / lifts);
+}
+
 /** Whether a unit can go inside a building that takes a garrison: soldiers with a gun (not charges). */
 export function canGarrison(type: number): boolean {
   const u = UNITS[type]!;
-  return u.look === 'infantry' && u.weapon >= 0 && !WEAPONS[u.weapon]!.buildingsOnly;
+  return fitsIn(type) && u.weapon >= 0 && !WEAPONS[u.weapon]!.buildingsOnly;
 }
 
 /** Tiles along one side of an HQ. */

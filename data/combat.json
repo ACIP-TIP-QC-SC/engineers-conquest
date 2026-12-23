@@ -120,6 +120,19 @@
     "cooldownTicks": 225,
     "radius": 4096
   },
+  "burrow": {
+    "ticks": 225,
+    "cooldownTicks": 600,
+    "shakeTicks": 45
+  },
+  "leap": {
+    "range": 6144,
+    "ticks": 14,
+    "cooldownTicks": 180,
+    "from": 2560,
+    "radius": 2048,
+    "stunTicks": 30
+  },
   "landingTiles": 3,
   "slowPercent": 50,
   "patchRadius": 3584,
@@ -148,7 +161,8 @@
     "techTicks": 6300,
     "harvesterTicks": 2700,
     "harvesters": 3,
-    "antiAir": 4
+    "antiAir": 4,
+    "topTicks": 10800
   },
   "fall": {
     "buildingsPerTick": 1,

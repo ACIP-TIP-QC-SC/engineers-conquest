@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.20.0: Tier 3, part 1 (elite units)
+
+- The Tier 3 labs now unlock one elite unit for each faction.
+- **Civil:** the Tunnel Boring Machine burrows to any spot you have explored in 15 seconds, and comes up
+  with up to 8 soldiers or 2 vehicles.
+- **Mechanical:** the Colossus Walker fires at the ground and at aircraft at the same time, and steps on
+  soldiers and light vehicles.
+- **Electrical:** the Railgun Carriage reaches 12 tiles, and its beam goes through every enemy on its line.
+- **Chemical:** the Apex Mutant leaps up to 6 tiles, stuns the vehicles where it lands, and heals by itself.
+- **Catalyst Vats** heal your soldiers near them.
+- **The computer** builds its Tier 3 lab after 12 minutes and trains these units.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.19.0: Tier 2, part 3 (aircraft)
 
 - **Aircraft** for all four factions. They fly over walls, water, cliffs and mountains, and only weapons

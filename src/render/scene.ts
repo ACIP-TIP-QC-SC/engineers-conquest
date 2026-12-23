@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
 import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
-import { BUILDINGS, ECONOMY, FACTIONS, COMBAT, MAPS, UNITS, WEAPONS, fullHp, unitCapOf, type BuildingRole, type BuildingType, type MapDef } from '../sim/catalog';
+import { BUILDINGS, ECONOMY, FACTIONS, COMBAT, MAPS, UNITS, WEAPONS, fullHp, unitCapOf, type BuildingRole, type BuildingType, type MapDef, type UnitLook } from '../sim/catalog';
 import {
   BS_AIM,
   BS_HP,
@@ -33,7 +33,10 @@ import {
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
   GAS_STRIDE,
-  LOAD_VEHICLE,
+  EV_BURROW,
+  EV_LEAP,
+  STATE_BURIED,
+  STATE_LOAD,
   STATE_CORRODED,
   STATE_OFF,
   STATE_PLATED,
@@ -42,6 +45,7 @@ import {
   STATE_DUG,
   STATE_INSIDE,
   STATE_LOAD_SHIFT,
+  STATE_VEHICLES_SHIFT,
   STATE_MENDING,
   STATE_OVERDRIVE,
   STATE_RANK,
@@ -260,6 +264,25 @@ const ROTORS: Record<AirLook, readonly (readonly [number, number, number, number
   ],
 };
 
+/** Tier 3 vehicles, each from three shapes: `base` and `mark` turn with the hull (a Colossus Walker's mark with its guns), `top` with the guns; the Tunnel Boring Machine's top is its cutter head. */
+type BigLook = 'borer' | 'colossus' | 'railgun';
+const BIG_LOOKS: ReadonlySet<string> = new Set<BigLook>(['borer', 'colossus', 'railgun']);
+/** How far above the usual height the health bar of a tall unit shows, and where a Colossus Walker's guns are. */
+const TALL: Partial<Record<UnitLook, number>> = { colossus: 1.7, borer: 0.4, railgun: 0.3 };
+const COLOSSUS_GUNS = 1.75;
+const STEEL = new THREE.Color(0x767b80);
+const DARK_STEEL = new THREE.Color(0x44484d);
+/** Turns of the cutter head a second. */
+const CUTTER_TURNS = 0.5;
+/** An Apex Mutant's size next to a soldier's, and how high it leaps (tiles). */
+const APEX_SIZE = 2.7;
+const LEAP_HEIGHT = 2.6;
+/** Earth thrown up by a Tunnel Boring Machine or a landing. */
+const EARTH = new THREE.Color(0x8a6f4d);
+const EARTH_MS = 900;
+/** A railgun's beam. */
+const BEAM_MS = 320;
+
 /** Lightning from one spot to another (tiles; y is up). */
 interface Bolt {
   ax: number;
@@ -271,6 +294,8 @@ interface Bolt {
   start: number;
   /** How long it shows, when not BOLT_MS. */
   life?: number;
+  /** A straight, thick beam rather than lightning. */
+  beam?: boolean;
 }
 
 interface Burst {
@@ -369,6 +394,13 @@ export class BattleScene {
   private readonly fins: THREE.InstancedMesh;
   private readonly rotors: THREE.InstancedMesh;
   private readonly airShadows: THREE.InstancedMesh;
+  /** Tier 3 vehicles by look. */
+  private readonly big: Record<BigLook, { base: THREE.InstancedMesh; top: THREE.InstancedMesh; mark: THREE.InstancedMesh }>;
+  /** The leaps under way, by unit number. */
+  private readonly leaps = new Map<number, { start: number; dur: number }>();
+  /** How much higher than usual each unit's health bar shows. */
+  private readonly drawTall = new Float32Array(MAX_UNITS);
+  private lastEarth = 0;
   /** The aircraft in the last picture, by unit number. */
   private flying: number[] = [];
   /** 1 for each unit drawn in the air. */
@@ -390,6 +422,7 @@ export class BattleScene {
   private shadows = true;
   private readonly tmp = new THREE.Matrix4();
   private readonly quat = new THREE.Quaternion();
+  private readonly roll = new THREE.Quaternion();
   private mapGroup = new THREE.Group();
   private readonly soldiers: THREE.InstancedMesh;
   private readonly helmets: THREE.InstancedMesh;
@@ -572,6 +605,30 @@ export class BattleScene {
       false,
     );
     this.airShadows = this.instanced(new THREE.CircleGeometry(0.75, 16).rotateX(-Math.PI / 2).translate(0, 0.05, 0), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }), MAX_IN_MATCH, false, false);
+
+    // Tier 3 vehicles.
+    const at = (g: THREE.BufferGeometry, x: number, y: number, z: number): THREE.BufferGeometry => g.translate(x, y, z);
+    const box3 = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => at(new THREE.BoxGeometry(w, h, d), x, y, z);
+    const both = (part: (side: number) => THREE.BufferGeometry): THREE.BufferGeometry[] => [part(-1), part(1)];
+    const big = (parts: THREE.BufferGeometry[], shadow: boolean): THREE.InstancedMesh => this.instanced(mergeBoxes(parts), lambert(0xffffff), MAX_IN_MATCH, shadow, true);
+    this.big = {
+      borer: {
+        base: big([at(new THREE.CylinderGeometry(0.72, 0.72, 2.1, 14).rotateZ(Math.PI / 2), -0.25, 0.85, 0), ...both((s) => box3(2.3, 0.5, 0.4, -0.2, 0.25, s * 0.62))], true),
+        // Points along +x from its own middle, so that it can spin.
+        top: big([new THREE.CylinderGeometry(0.72, 0.8, 0.22, 14).rotateZ(-Math.PI / 2), at(new THREE.ConeGeometry(0.66, 0.6, 8).rotateZ(-Math.PI / 2), 0.38, 0, 0), box3(0.34, 0.14, 1.62, 0.12, 0, 0), box3(0.34, 1.62, 0.14, 0.12, 0, 0)], true),
+        mark: big([at(new THREE.CylinderGeometry(0.75, 0.75, 0.22, 14).rotateZ(Math.PI / 2), 0.35, 0.85, 0), at(new THREE.CylinderGeometry(0.75, 0.75, 0.22, 14).rotateZ(Math.PI / 2), -0.95, 0.85, 0)], false),
+      },
+      colossus: {
+        base: big([...both((s) => box3(0.34, 0.85, 0.34, 0.12, 0.95, s * 0.52)), ...both((s) => box3(0.3, 0.75, 0.3, -0.08, 0.4, s * 0.52)), ...both((s) => box3(0.85, 0.16, 0.5, 0.05, 0.08, s * 0.52)), box3(0.6, 0.3, 1.1, 0, 1.35, 0)], true),
+        top: big([box3(1.15, 0.85, 1.15, 0, 1.9, 0), box3(0.45, 0.3, 0.5, 0.6, 2.1, 0), ...both((s) => box3(1.5, 0.22, 0.22, 0.7, COLOSSUS_GUNS, s * 0.8)), ...both((s) => box3(0.6, 0.45, 0.35, -0.05, COLOSSUS_GUNS, s * 0.8)), ...both((s) => at(new THREE.BoxGeometry(0.75, 0.09, 0.09).rotateZ(0.7), -0.1, 2.65, s * 0.14))], true),
+        mark: big([...both((s) => box3(0.8, 0.14, 0.45, -0.05, 2.3, s * 0.72)), box3(0.5, 0.12, 0.4, -0.35, 2.4, 0)], false),
+      },
+      railgun: {
+        base: big([box3(2.3, 0.4, 1.0, -0.1, 0.5, 0), ...both((s) => box3(2.2, 0.42, 0.32, -0.1, 0.24, s * 0.6)), box3(0.5, 0.5, 0.9, 0.85, 0.85, 0)], true),
+        top: big([...both((s) => box3(2.7, 0.13, 0.12, 0.65, 1.32, s * 0.15)), box3(0.8, 0.36, 0.72, -0.5, 1.15, 0), ...[0.1, 0.7, 1.3].map((x) => box3(0.12, 0.26, 0.5, x, 1.32, 0))], true),
+        mark: big([...both((s) => at(new THREE.CylinderGeometry(0.17, 0.17, 0.8, 8).rotateZ(Math.PI / 2), -0.6, 1.42, s * 0.24))], false),
+      },
+    };
 
     // Harvesters: a long chassis with a bin.
     this.carriers = this.instanced(new THREE.BoxGeometry(2.0, 0.55, 1.3).translate(0, 0.42, 0), lambert(0xffffff), MAX_IN_MATCH, true);
@@ -1032,10 +1089,10 @@ export class BattleScene {
     this.showRange(t, g.tx, g.ty);
   }
 
-  /** The circle around a defense (how far it fires), a repair building (how far it mends) or a Scrubber Tower (how far it clears gas). */
+  /** The circle around a defense (how far it fires), a repair building (how far it mends), Catalyst Vats or a Scrubber Tower (how far it clears gas). */
   private showRange(t: BuildingType, tx: number, ty: number): void {
     const mends = helpsNear(t);
-    const reach = (t.role === 'repair' ? ECONOMY.bayRadius : mends ? t.scrubTiles * SUB : defenseReach(t)) / SUB;
+    const reach = (t.role === 'repair' || t.heals ? ECONOMY.bayRadius : mends ? t.scrubTiles * SUB : defenseReach(t)) / SUB;
     this.rangeMark.visible = reach > 0;
     if (reach > 0) {
       this.layRange(tx + t.w / 2, ty + t.h / 2, reach, !mends);
@@ -1149,10 +1206,16 @@ export class BattleScene {
         const type = unit >= 0 && this.factions ? UNITS[this.drawFlags[unit]! >> FLAG_TYPE_SHIFT] : undefined;
         const charge = type && type.weapon >= 0 && WEAPONS[type.weapon]!.fuse > 0;
         // Weapons that chain are lightning from the start: a bolt, not a shell.
-        const fired = this.weaponOf(unit, type?.weapon ?? -1);
-        const from = this.heightAt(sx, sy) + (type && AIR_LOOKS.has(type.look) ? AIR_HEIGHT - 0.9 : 0);
+        // Of two weapons, the second is the one for aircraft.
+        const fired = this.weaponOf(unit, (type && type.second >= 0 && this.airAt(ex, ey) > 0 ? type.second : type?.weapon) ?? -1);
+        const from = this.heightAt(sx, sy) + (type && AIR_LOOKS.has(type.look) ? AIR_HEIGHT - 0.9 : type?.look === 'colossus' ? COLOSSUS_GUNS - TURRET_Y : 0);
         const to = this.heightAt(ex, ey) + (fired?.air ? this.airAt(ex, ey) : 0);
-        if (fired && fired.chain > 0) {
+        if (fired && fired.pierce > 0) {
+          // Right through, out to its full range.
+          const far = fired.range / SUB / (Math.hypot(ex - sx, ey - sy) || 1);
+          const [bx, bz] = [sx + (ex - sx) * Math.max(1, far), sy + (ey - sy) * Math.max(1, far)];
+          this.boltList.push({ ax: sx, ay: from + 1.3, az: sy, bx, by: this.heightAt(bx, bz) + 0.7, bz, start: now, life: BEAM_MS, beam: true });
+        } else if (fired && fired.chain > 0) {
           const up = unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y;
           this.boltList.push({ ax: sx, ay: from + up, az: sy, bx: ex, by: to + 0.45, bz: ey, start: now });
         } else if (fired && fired.cone > 0) {
@@ -1168,6 +1231,12 @@ export class BattleScene {
       } else if (type === EV_ARC) {
         const [ax, az, bx, bz] = [1, 2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         this.boltList.push({ ax, ay: this.heightAt(ax, az) + this.airAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + this.airAt(bx, bz) + 0.45, bz, start: now });
+      } else if (type === EV_BURROW) {
+        this.earth(events[e + 2]! / SUB, events[e + 3]! / SUB, events[e + 4] === 1 ? 0.7 : 1.3, now);
+      } else if (type === EV_LEAP) {
+        const dur = events[e + 6]! * TICK_MS;
+        this.leaps.set(events[e + 1]!, { start: now, dur });
+        this.earth(events[e + 4]! / SUB, events[e + 5]! / SUB, 1, now + dur);
       } else if (type === EV_PATCH) {
         const [x, z, bx, bz] = [2, 3, 4, 5].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         for (let k = 0; k < 3; k++) {
@@ -1195,6 +1264,16 @@ export class BattleScene {
           this.blastList.push({ x, y, z: this.heightAt(x, y) + 1, start: now, size: Math.min(3, Math.max(t.w, t.h) * 0.8) });
         }
       }
+    }
+  }
+
+  /** Earth thrown up round (x, z), `size` tiles wide or so. */
+  private earth(x: number, z: number, size: number, start: number): void {
+    const y = this.heightAt(x, z);
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4;
+      const r = size * (k % 3 === 0 ? 0.5 : 1.3);
+      this.puffList.push({ ax: x, ay: y + 0.1, az: z, bx: x + Math.cos(a) * r, by: y + size * (k % 3 === 0 ? 1.3 : 0.6), bz: z + Math.sin(a) * r, start, life: EARTH_MS, size: size * 1.2, colour: EARTH });
     }
   }
 
@@ -1299,6 +1378,10 @@ export class BattleScene {
     let nr = 0;
     this.flying.length = 0;
     this.drawAir.fill(0, 0, count);
+    this.drawTall.fill(0, 0, count);
+    const bigs: Record<BigLook, number> = { borer: 0, colossus: 0, railgun: 0 };
+    const shake = now - this.lastEarth >= EARTH_MS / 2;
+    if (shake) this.lastEarth = now;
     let nk = 0;
     let nd = 0;
     let nc = 0;
@@ -1314,6 +1397,8 @@ export class BattleScene {
       // A soldier inside a building isn't drawn, picked or selected.
       if (!(flags & FLAG_ALIVE) || state & STATE_INSIDE) {
         this.drawFlags[i] = 0;
+        // The player's own Tunnel Boring Machine: the ground stirs where it is going to come up.
+        if (flags & FLAG_ALIVE && state & STATE_BURIED && shake) this.earth(next[o + U_X]! / SUB, next[o + U_Y]! / SUB, 0.35, now);
         continue;
       }
       const type = UNITS[flags >> FLAG_TYPE_SHIFT];
@@ -1372,7 +1457,7 @@ export class BattleScene {
         }
         if (look === 'crane' && nc < MAX_IN_MATCH) {
           // A vehicle hangs below it, or else the Pillbox it has ready.
-          if (state >> STATE_LOAD_SHIFT === LOAD_VEHICLE) {
+          if (state >> STATE_VEHICLES_SHIFT > 0) {
             writeYaw(cm, nc, c, s, x, up - 1.3, y);
             writeColour(cmc, nc++, body);
           } else if (next[o + U_COOL] === 0 && nb < MAX_IN_MATCH) {
@@ -1380,6 +1465,32 @@ export class BattleScene {
             writeColour(nmc, nb++, CONCRETE);
           }
         }
+        continue;
+      }
+      if (type && BIG_LOOKS.has(type.look)) {
+        const look = type.look as BigLook;
+        const n = bigs[look]++;
+        if (n >= MAX_IN_MATCH) continue;
+        const { base, top, mark } = this.big[look];
+        const tm = top.instanceMatrix.array as Float32Array;
+        const [c, s] = [Math.cos(ha), Math.sin(ha)];
+        const [tcos, tsin] = [Math.cos(turret * ANGLE_TO_RAD), Math.sin(turret * ANGLE_TO_RAD)];
+        this.drawTall[i] = TALL[look]!;
+        writeYaw(base.instanceMatrix.array as Float32Array, n, c, s, x, g, y, slopeX, slopeZ);
+        if (look === 'borer') {
+          const spin = (now / 1000) * CUTTER_TURNS * 2 * Math.PI + i;
+          this.quat.setFromAxisAngle(UP, -ha).multiply(this.roll.setFromAxisAngle(ALONG, spin));
+          this.tmp.compose(this.pos.set(x + c * 0.95, g + 0.85, y + s * 0.95), this.quat, this.scl.set(1, 1, 1)).toArray(tm, n * 16);
+        } else {
+          const age = now - this.lastFire[i]!;
+          const recoil = age < RECOIL_MS ? RECOIL_DIST * (1 - age / RECOIL_MS) : 0;
+          writeYaw(tm, n, tcos, tsin, x - tcos * recoil, g, y - tsin * recoil);
+        }
+        const turned = look !== 'borer';
+        writeYaw(mark.instanceMatrix.array as Float32Array, n, turned ? tcos : c, turned ? tsin : s, x, g, y);
+        writeColour(base.instanceColor!.array as Float32Array, n, look === 'colossus' ? DARK_STEEL : body);
+        writeColour(top.instanceColor!.array as Float32Array, n, look === 'colossus' ? body : look === 'borer' ? STEEL : DARK_STEEL);
+        writeColour(mark.instanceColor!.array as Float32Array, n, trim);
         continue;
       }
       if (type && type.look === 'carrier') {
@@ -1406,7 +1517,12 @@ export class BattleScene {
         // Soldiers face where they aim.
         if (ns < MAX_IN_MATCH) {
           const ta = turret * ANGLE_TO_RAD;
-          const big = type.radius > 320 ? 1.7 : type.radius > 260 ? 1.25 : 1;
+          const leap = this.leaps.get(i);
+          const p = leap ? (now - leap.start) / leap.dur : 1;
+          if (leap && p >= 1) this.leaps.delete(i);
+          const g = this.heightAt(x, y) + (p < 1 ? Math.sin(Math.max(0, p) * Math.PI) * LEAP_HEIGHT : 0);
+          if (type.radius > 450) this.drawTall[i] = 1.1 + g - this.drawY[i]!;
+          const big = type.radius > 450 ? APEX_SIZE : type.radius > 320 ? 1.7 : type.radius > 260 ? 1.25 : 1;
           writeYawScaled(sm, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
           writeYawScaled(em, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
           // Fists need no rifle.
@@ -1461,6 +1577,7 @@ export class BattleScene {
       [this.fins, nf],
       [this.airShadows, this.shadows ? 0 : nf],
       [this.rotors, nr],
+      ...(['borer', 'colossus', 'railgun'] as const).flatMap((look) => (['base', 'top', 'mark'] as const).map((part) => [this.big[look][part], Math.min(bigs[look], MAX_IN_MATCH)] as const)),
     ] as const) {
       m.count = c;
       // Skip empty kinds entirely (no draw call or shadow pass for them).
@@ -1516,16 +1633,17 @@ export class BattleScene {
     for (let i = 0; i < count; i++) {
       const rank = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! & STATE_RANK : 0;
       for (let c = 0; c < rank; c++) {
-        this.pos.set(this.drawX[i]!, this.drawY[i]! + BAR_Y + 0.35 + c * 0.24, this.drawZ[i]!);
+        this.pos.set(this.drawX[i]!, this.drawY[i]! + this.drawTall[i]! + BAR_Y + 0.35 + c * 0.24, this.drawZ[i]!);
         this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(chev, ranks++ * 16);
       }
-      const load = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! >> STATE_LOAD_SHIFT : 0;
+      const held = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! : 0;
       // (A vehicle can be seen hanging below its crane.)
-      for (let c = 0; c < load && load !== LOAD_VEHICLE && aboard < MAX_IN_MATCH; c++) {
+      const load = ((held >> STATE_LOAD_SHIFT) & STATE_LOAD) + (this.drawAir[i] ? 0 : held >> STATE_VEHICLES_SHIFT);
+      for (let c = 0; c < load && aboard < MAX_IN_MATCH; c++) {
         // A row of pips under the health bar.
         this.pos.set((c - (load - 1) / 2) * 0.28, 0, 0).applyQuaternion(this.billboard);
         this.pos.x += this.drawX[i]!;
-        this.pos.y += this.drawY[i]! + BAR_Y - 0.36;
+        this.pos.y += this.drawY[i]! + this.drawTall[i]! + BAR_Y - 0.36;
         this.pos.z += this.drawZ[i]!;
         this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(pip, aboard++ * 16);
       }
@@ -1534,7 +1652,7 @@ export class BattleScene {
       const z = this.drawZ[i]!;
       const g = this.drawY[i]!;
       if (this.selected[i]) this.layRing(ring, picked++, x, g, z, this.drawAir[i] === 1);
-      const bar = g + BAR_Y;
+      const bar = g + this.drawTall[i]! + BAR_Y;
       this.pos.set(x, bar, z);
       const edge = this.playerColours[(this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & 3];
       if (edge) {
@@ -1623,6 +1741,7 @@ export class BattleScene {
     this.shellList = [];
     this.boltList = [];
     this.puffList = [];
+    this.leaps.clear();
     this.gasTiles.clear();
     this.flashList = [];
     this.blastList = [];
@@ -1661,6 +1780,10 @@ export class BattleScene {
       const shape = Math.floor(now / BOLT_FLICKER_MS) * 7.3 + s.ax * 3.1 + s.bz * 5.7;
       const thick = 0.13 * (1 - (0.6 * (now - s.start)) / (s.life ?? BOLT_MS));
       const len = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
+      if (s.beam) {
+        writeBeam(zz, k++, s.ax, s.ay, s.az, s.bx, s.by, s.bz, thick * 1.8);
+        continue;
+      }
       let [px, py, pz] = [s.ax, s.ay, s.az];
       for (let part = 1; part <= BOLT_PARTS; part++) {
         const p = part / BOLT_PARTS;
@@ -1837,12 +1960,13 @@ export class BattleScene {
 const SCAFFOLD = new THREE.Color(0xd8d2c0);
 const UP = new THREE.Vector3(0, 1, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);
+const ALONG = new THREE.Vector3(1, 0, 0);
 /** The sun follows the view over a large map in steps of this many tiles. */
 const SUN_STEP = 8;
 
 /** Whether a building does something for what is near it: mends vehicles or clears gas. */
 function helpsNear(t: BuildingType): boolean {
-  return t.role === 'repair' || t.scrubTiles > 0;
+  return t.role === 'repair' || t.scrubTiles > 0 || t.heals > 0;
 }
 
 /** A soft, uneven white puff, thinner toward its edge. */

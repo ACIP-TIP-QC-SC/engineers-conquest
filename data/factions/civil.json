@@ -155,6 +155,24 @@
       "ability": "dropPillbox",
       "carries": 5,
       "lifts": 1
+    },
+    {
+      "id": "tunnelBoringMachine",
+      "name": "Tunnel Boring Machine",
+      "later": 7,
+      "requires": ["structuralResearchCenter"],
+      "role": "tank",
+      "sight": 9,
+      "look": "borer",
+      "armor": "heavy",
+      "cost": 2200,
+      "hp": 1700,
+      "speed": 120,
+      "radius": 960,
+      "turn": 128,
+      "ability": "burrow",
+      "carries": 8,
+      "lifts": 2
     }
   ],
   "buildings": [
@@ -259,7 +277,8 @@
         "dumpHauler",
         "compactor",
         "rockfallLauncher",
-        "concretePumper"
+        "concretePumper",
+        "tunnelBoringMachine"
       ]
     },
     {

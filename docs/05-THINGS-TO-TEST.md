@@ -3,9 +3,18 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.19.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.20.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.20.0: Tier 3, part 1, elite units (about 15 minutes)
+
+- [ ] **20-1 Colossus Walker:** Battle lab, Mechanical with 2 Colossus Walkers against 10 Striders and 3 Gyrocopters, enemy attacks. *They fire at both at once, and walk over Striders in their way.*
+- [ ] **20-2 Railgun Carriage:** Battle lab, Electrical with 3 Railgun Carriages against 10 Compactors, enemy attacks. *The blue beams go through several tanks in a row, from far away.*
+- [ ] **20-3 Apex Mutant:** Battle lab, Chemical with 3 Apex Mutants against 10 Bulwarks. Select one, tap Leap, then a spot. *It leaps there, and the tanks where it lands stop for 2 seconds.* Then tap a tank. *They leap at it by themselves.*
+- [ ] **20-4 Tunnel Boring Machine:** in a match as Civil with a Structural Research Center, train one at the Heavy Equipment Depot. Put soldiers in it as with other carriers, tap Burrow, then a spot far off that you have seen. *It comes up there after 15 seconds and everyone gets out.*
+- [ ] **20-5 Catalyst Vats:** as Chemical, build Catalyst Vats and send hurt soldiers near them. *Their health comes back slowly.*
+- [ ] **20-6 Size:** *Are the four easy to tell apart and easy to tap?*
 
 ### v0.19.0: Tier 2, part 3, aircraft (about 15 minutes)
 

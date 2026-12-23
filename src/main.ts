@@ -1,7 +1,7 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, flies, fullHp, labCapOf, sidesOn, type MapDef } from './sim/catalog';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, placesFor, sidesOn, type MapDef } from './sim/catalog';
 import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import { playerLooks, shortName, slotsOf, type PlayerLook } from './ui/players';
@@ -75,8 +75,10 @@ import {
   FLAG_TYPE_SHIFT,
   STATE_DUG,
   STATE_INSIDE,
-  LOAD_VEHICLE,
+  EV_BURROW,
+  STATE_LOAD,
   STATE_LOAD_SHIFT,
+  STATE_VEHICLES_SHIFT,
   STATE_PLATED,
   STATE_RANK,
   U_COOL,
@@ -760,10 +762,11 @@ const host: ControlsHost = {
   carrier(u) {
     const room = mode === 'match' ? (UNITS[typeOf(u)]?.carries ?? 0) : 0;
     if (room === 0) return null;
-    const load = stateOf(u) >> STATE_LOAD_SHIFT;
-    return load === LOAD_VEHICLE ? { inside: room, room, lifted: true } : { inside: load, room };
+    const vehicles = stateOf(u) >> STATE_VEHICLES_SHIFT;
+    const each = Math.trunc(room / Math.max(1, UNITS[typeOf(u)]!.lifts));
+    return { inside: ((stateOf(u) >> STATE_LOAD_SHIFT) & STATE_LOAD) + vehicles * each, room, vehicles };
   },
-  rider: (u, c) => u !== c && UNITS[typeOf(u)] !== undefined && !flies(typeOf(u)) && (UNITS[typeOf(u)]!.look === 'infantry' || UNITS[typeOf(c)]!.lifts === 1),
+  rider: (u, c) => u !== c && UNITS[typeOf(u)] !== undefined && placesFor(typeOf(u), typeOf(c)) > 0,
   fieldAt(spot) {
     for (let f = 0; f < map.fields.length; f++) {
       const d = map.fields[f]!;
@@ -1190,6 +1193,7 @@ function purpose(t: (typeof BUILDINGS)[number]): string {
   if (t.role === 'repair' && FACTIONS[t.faction]!.decon) return ' · repairs vehicles near it and washes acid off';
   if (t.replaces >= 0) return ` · draw it over ${BUILDINGS[t.replaces]!.name}s to thicken them`;
   if (COMBAT.upgrades.some((u) => u.at === t.id)) return ' · researches upgrades';
+  if (t.heals) return ' · Tier 3, and heals soldiers near it';
   if (t.role === 'pad') return ' · builds Sky Cranes and hooks up their Pillboxes';
   if (t.role === 'bank') return ' · backup power for defenses, and Surge';
   return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.role === 'fence' ? ' · live fence to the next pylon' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
@@ -1618,6 +1622,9 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
     const up = COMBAT.upgrades[ev[e + 1]!]!;
     toast(`${up.name} is ready: ${up.note}`);
     sound.play('group');
+  } else if (type === EV_BURROW && ev[e + 5] === 0 && ev[e + 4] === 2) {
+    toast(`${UNITS[typeOf(ev[e + 1]!)]!.name} is up`);
+    sound.play('group');
   } else if (type === EV_PLAYER_OUT) {
     playerOut(ev[e + 1]!);
   } else if (type === EV_BUILDING_LOST && isOut(ev[e + 3]!)) {
@@ -1798,9 +1805,9 @@ function refreshAbility(): void {
   abilityBtn.classList.toggle('waiting', !!a && !a.ready);
   abilityBtn.style.setProperty('--wait', a && a.wait > 0 ? `${Math.min(100, Math.round((a.wait * 100) / full))}%` : '0%');
   // Carriers with someone in them, among the selection.
-  const cars = controls.loaded().map((u) => host.carrier!(u)!);
-  const riders = cars.reduce((n, c) => n + (c.lifted ? 0 : c.inside), 0);
-  const lifted = cars.filter((c) => c.lifted).length;
+  const cars = controls.loaded();
+  const riders = cars.reduce((n, u) => n + ((stateOf(u) >> STATE_LOAD_SHIFT) & STATE_LOAD), 0);
+  const lifted = cars.reduce((n, u) => n + (stateOf(u) >> STATE_VEHICLES_SHIFT), 0);
   unloadBtn.hidden = cars.length === 0;
   const load = [riders > 0 ? `${riders} ${riders === 1 ? 'soldier' : 'soldiers'}` : '', lifted > 0 ? `${lifted} ${lifted === 1 ? 'vehicle' : 'vehicles'}` : ''];
   setText(unloadBtn, `Unload ${load.filter((s) => s).join(', ')}`);
@@ -1829,6 +1836,8 @@ function refreshPlayUi(): void {
       ? ''
       : mode === 'stress'
       ? 'Stress test: the computer plays both sides'
+      : m === 'ability'
+        ? `${n} selected · tap a spot, hold to cancel`
       : m === 'queue'
         ? `${n} selected · ${q.length} stops queued`
         : m
@@ -2338,7 +2347,7 @@ hudEl.hidden = !settings.hud;
   state: (u: number) => stateOf(u),
   inside: (id: number) => bval(id, BS_INSIDE),
   /** Soldiers in unit u. */
-  aboard: (u: number) => stateOf(u) >> STATE_LOAD_SHIFT,
+  aboard: (u: number) => (stateOf(u) >> STATE_LOAD_SHIFT) & STATE_LOAD,
   /** Tiles with gas drawn on them. */
   gasTiles: () => scene.gasShown,
   /** Wrecks drawn. */

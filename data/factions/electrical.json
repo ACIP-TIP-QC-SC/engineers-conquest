@@ -149,6 +149,29 @@
         "airPercent": 250,
         "over": 1
       }
+    },
+    {
+      "id": "railgunCarriage",
+      "name": "Railgun Carriage",
+      "later": 7,
+      "requires": ["highVoltageLab"],
+      "role": "tank",
+      "sight": 13,
+      "look": "railgun",
+      "armor": "heavy",
+      "cost": 2200,
+      "hp": 1300,
+      "speed": 125,
+      "radius": 900,
+      "turn": 64,
+      "weapon": {
+        "type": "explosive",
+        "damage": 260,
+        "range": 12288,
+        "reload": 60,
+        "speed": 16384,
+        "pierce": 128
+      }
     }
   ],
   "buildings": [
@@ -213,7 +236,7 @@
       "hp": 1500,
       "tier": 1,
       "requires": ["smelter"],
-      "trains": ["inductionHauler", "arcRover", "stormcoilTank", "empVan", "staticDrone"]
+      "trains": ["inductionHauler", "arcRover", "stormcoilTank", "empVan", "staticDrone", "railgunCarriage"]
     },
     {
       "id": "signalMast",

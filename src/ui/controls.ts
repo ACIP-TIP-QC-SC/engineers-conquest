@@ -21,7 +21,7 @@ import {
   type Command,
 } from '../sim/commands';
 import type { GestureEvent } from './gestures/recognizer';
-import { BUILDINGS, type AbilityName } from '../sim/catalog';
+import { AIMED, BUILDINGS, type AbilityName } from '../sim/catalog';
 import { PLACE_MESSAGES, PLACE_OK } from '../sim/placement';
 import { drawnInLines, lineStep, wallLine } from '../sim/base';
 
@@ -98,8 +98,8 @@ export interface ControlsHost {
   garrison?(building: number): { inside: number; room: number } | null;
   /** For a Capacitor Bank of the player's: updates until its next Surge; null for other buildings. */
   surgeWait?(building: number): number | null;
-  /** Places taken in the player's carrier and how many it has, or null when the unit carries nobody; `lifted` with a vehicle, which takes them all. */
-  carrier?(unit: number): { inside: number; room: number; lifted?: boolean } | null;
+  /** Places taken in the player's carrier and how many it has, and the vehicles among its load; or null when the unit carries nobody. */
+  carrier?(unit: number): { inside: number; room: number; vehicles: number } | null;
   /** Whether a unit can go into carrier `carrier`. */
   rider?(unit: number, carrier: number): boolean;
   /** Whether a unit can go inside such a building. */
@@ -133,7 +133,7 @@ export interface Placement {
 }
 
 /** Commands that wait for the next tap, plus Queue moves which stays on. */
-export type TapMode = 'attackMove' | 'forceMove' | 'forceFire' | 'moveGuard' | 'queue';
+export type TapMode = 'ability' | 'attackMove' | 'forceMove' | 'forceFire' | 'moveGuard' | 'queue';
 
 export const GROUP_COUNT = 9;
 /** Two presses of Same type or All on screen within this time select the whole map. */
@@ -454,6 +454,10 @@ export class Controls {
     const have = this.sel.length > 0;
 
     switch (this.tapMode) {
+      case 'ability':
+        if (spot && have) this.send({ kind: CMD_ABILITY, units: this.sel.filter((u) => this.host.abilityOf?.(u)), x: spot.x, y: spot.y }, spot, 'force');
+        this.clearMode();
+        return;
       case 'forceFire':
         if (spot && have) {
           const at = unit >= 0 ? this.host.unitSpot(unit) : spot;
@@ -561,7 +565,7 @@ export class Controls {
     const riders = car ? this.sel.filter((u) => this.host.rider?.(u, unit)) : [];
     if (!car || riders.length === 0) return false;
     if (car.inside >= car.room) {
-      this.host.say(car.lifted ? 'Full: it carries a vehicle' : `Full: ${car.inside} soldiers inside`);
+      this.host.say(car.vehicles === 1 ? 'Full: it carries a vehicle' : car.vehicles ? `Full: it carries ${car.vehicles} vehicles` : `Full: ${car.inside} soldiers inside`);
       return false;
     }
     this.send({ kind: CMD_BOARD, units: riders, target: unit }, this.host.unitSpot(unit), 'guard');
@@ -777,13 +781,21 @@ export class Controls {
                   ? 'Pulse'
                   : kind === 'dropPillbox'
                     ? 'Pillbox'
-                    : 'Ability';
+                    : kind === 'burrow'
+                      ? 'Burrow'
+                      : kind === 'leap'
+                        ? 'Leap'
+                        : 'Ability';
     const waits = able.map((u) => this.host.abilityWait?.(u) ?? 0).filter((w) => w >= 0);
     const wait = waits.length ? Math.min(...waits) : 0;
     return { label, ready: waits.length > 0 && wait === 0, wait };
   }
 
   private useAbility(): void {
+    if (this.tapMode === 'ability') {
+      this.clearMode();
+      return;
+    }
     const a = this.ability();
     if (!a) {
       this.host.say(this.sel.length ? 'These units have no ability' : 'Select units first');
@@ -798,6 +810,12 @@ export class Controls {
       return;
     }
     this.clearMode();
+    if (this.building < 0 && this.sel.some((u) => AIMED.has(this.host.abilityOf?.(u) ?? ''))) {
+      this.tapMode = 'ability';
+      this.host.say(a.label === 'Burrow' ? 'Tap where it comes up' : 'Tap where it goes');
+      this.onChange();
+      return;
+    }
     if (this.building >= 0) this.host.send({ kind: a.label === 'Surge' ? CMD_ABILITY : CMD_UNLOAD, units: [], target: this.building });
     else this.host.send({ kind: CMD_ABILITY, units: this.sel.filter((u) => this.host.abilityOf?.(u)) });
     this.host.sound('order');

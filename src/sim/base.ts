@@ -1,7 +1,7 @@
 import * as A from './angle';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
-import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, labCapOf, type BuildingRole, type FieldDef, type MapDef, type Weapon } from './catalog';
+import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, labCapOf, placesFor, type BuildingRole, type FieldDef, type MapDef, type Weapon } from './catalog';
 import {
   CMD_BOARD,
   CMD_BUILD,
@@ -766,6 +766,7 @@ export class Base {
     if (tick % 15 === 7) {
       this.updateBays();
       this.updateDecon();
+      this.updateVats();
     }
     if (tick % 15 === 3) this.maintainTurrets();
     if (tick % 15 === 5) this.updatePumpers();
@@ -880,6 +881,21 @@ export class Base {
       w.clearEnemyGas(b.owner, cx, cy, ECONOMY.bayRadius);
       for (let i = 0; i < w.unitCount; i++) {
         if (w.corroded[i]! > 0 && w.alive[i] && w.team[i] === b.owner && w.inside[i]! < 0 && F.distance(w.x[i]!, w.y[i]!, cx, cy) <= ECONOMY.bayRadius) w.corroded[i] = 0;
+      }
+    });
+  }
+
+  /** Once a second, powered Catalyst Vats heal their player's soldiers near them. */
+  private updateVats(): void {
+    const w = this.world;
+    this.buildings.forEach((b, id) => {
+      const { heals } = BUILDINGS[b.type]!;
+      if (!heals || b.state !== B_DONE || this.players[b.owner]!.powerMade === 0) return;
+      const [cx, cy] = this.middleOf(id);
+      for (let i = 0; i < w.unitCount; i++) {
+        if (!w.alive[i] || w.team[i] !== b.owner || w.inside[i]! >= 0 || isVehicle(w.utype[i]!)) continue;
+        const full = w.maxHp(i);
+        if (w.hp[i]! < full && F.distance(w.x[i]!, w.y[i]!, cx, cy) <= ECONOMY.bayRadius) w.hp[i] = Math.min(full, w.hp[i]! + Math.max(1, Math.trunc((full * heals) / 1000)));
       }
     });
   }
@@ -1030,12 +1046,9 @@ export class Base {
     return out;
   }
 
-  /** The room unit u takes in carrier c: one place for a soldier and all of them for a vehicle, or 0 when it can't be carried. */
+  /** The room unit u takes in carrier c: 0 when it can't be carried. */
   private roomFor(u: number, c: number): number {
-    const w = this.world;
-    const { carries, lifts } = UNITS[w.utype[c]!]!;
-    if (u === c || w.flies(u)) return 0;
-    return !isVehicle(w.utype[u]!) ? 1 : lifts ? carries : 0;
+    return u === c ? 0 : placesFor(this.world.utype[u]!, this.world.utype[c]!);
   }
 
   /** The places taken in carrier c. */
@@ -1047,7 +1060,7 @@ export class Base {
   private commandBoard(cmd: Command, units: number[]): void {
     const w = this.world;
     const c = cmd.target ?? -1;
-    if (!Number.isInteger(c) || !w.alive[c] || w.team[c] !== 0) return;
+    if (!Number.isInteger(c) || !w.alive[c] || w.team[c] !== 0 || w.inside[c]! >= 0) return;
     let room = UNITS[w.utype[c]!]!.carries - this.taken(c);
     const can = units.filter((u) => this.roomFor(u, c) > 0);
     for (let i = 0; i < w.unitCount; i++) {
@@ -1068,7 +1081,7 @@ export class Base {
   /** Drives a unit to the carrier it was told to climb into, and in. */
   private steerBoard(i: number, c: number): number {
     const w = this.world;
-    if (!w.alive[c] || w.team[c] !== w.team[i] || this.taken(c) + this.roomFor(i, c) > UNITS[w.utype[c]!]!.carries) {
+    if (!w.alive[c] || w.team[c] !== w.team[i] || w.inside[c]! >= 0 || this.taken(c) + this.roomFor(i, c) > UNITS[w.utype[c]!]!.carries) {
       w.resetOrder(i);
       return 0;
     }
@@ -1102,8 +1115,8 @@ export class Base {
       }
       if (land !== map.cellAt(cx, cy)) [cx, cy] = [F.fromInt(land % map.width) + F.HALF, F.fromInt(Math.trunc(land / map.width)) + F.HALF];
     }
-    const area = map.region[SMALL]![map.cellAt(cx, cy)]!;
     load.forEach((u, k) => {
+      const cls = w.classOf(u);
       w.inside[u] = -1;
       w.resetOrder(u);
       // Side by side in a ring round it, or where it stands when there is no room.
@@ -1111,7 +1124,8 @@ export class Base {
       const r = w.radius[c]! + w.radius[u]!;
       const x = w.clampX(cx + ((A.cos(a) * r) >> 10));
       const y = w.clampY(cy + ((A.sin(a) * r) >> 10));
-      const fits = !isVehicle(w.utype[u]!) && map.region[SMALL]![map.cellAt(x, y)] === area;
+      // A vehicle below a Sky Crane comes straight down.
+      const fits = !(w.flies(c) && isVehicle(w.utype[u]!)) && map.region[cls]![map.cellAt(x, y)]! >= 0 && map.region[cls]![map.cellAt(x, y)] === map.region[cls]![map.cellAt(cx, cy)];
       w.x[u] = fits ? x : cx;
       w.y[u] = fits ? y : cy;
       if (wrecked) w.hp[u] = Math.max(1, Math.trunc((w.hp[u]! * COMBAT.carrier.wreckHpPercent) / 100));
@@ -1572,13 +1586,13 @@ export class Base {
     this.mapChanged(p);
   }
 
-  /** Computer player p puts up its minimap tower and then its Tier 2 lab, one at a time, with a power plant first where they need it. */
+  /** Computer player p puts up its minimap tower, then its Tier 2 lab, and later its Tier 3 lab, one at a time, with a power plant first where they need it. */
   private techUp(p: number): void {
     const own = this.buildings.filter((b) => b.owner === p && b.state !== B_GONE);
     if (own.some((b) => b.state === B_RISING)) return;
     const { faction, powerMade, powerUsed } = this.players[p]!;
     const next = BUILDINGS.find(
-      (t) => t.faction === faction && (t.role === 'radar' || (t.role === 'lab' && t.tier === 2)) && !own.some((b) => b.type === t.index) && lockReason(this.place, p, faction, t.index) === PLACE_OK,
+      (t) => t.faction === faction && (t.role === 'radar' || (t.role === 'lab' && (t.tier === 2 || this.world.tick >= COMBAT.opponent.topTicks))) && !own.some((b) => b.type === t.index) && lockReason(this.place, p, faction, t.index) === PLACE_OK,
     );
     if (!next) return;
     const plant = BUILDINGS.find((t) => t.faction === faction && t.role === 'power')!;
