@@ -1,0 +1,53 @@
+{
+  "_note": "See map4.json for how a map for four players is read. ally: 2, so allies hold the two bases on one side of the river. The top edge's plateau and the mesa below it lie across the middle line, one half given here.",
+  "name": "Timber Valley",
+  "look": "pine",
+  "width": 160,
+  "height": 240,
+  "mirrored": 1,
+  "hq": [30, 26],
+  "ally": 2,
+  "lab": [[32, 28], [127, 28]],
+  "plateaus": [
+    [[63, 0], [80, 0], [80, 40], [68, 40], [63, 30]],
+    [[0, 68], [34, 66], [44, 76], [40, 92], [0, 94]],
+    [[64, 58], [80, 56], [80, 86], [66, 86]]
+  ],
+  "ramps": [
+    [74, 40, 12, 7, "N"],
+    [12, 60, 12, 7, "S"],
+    [44, 74, 7, 12, "W"],
+    [57, 66, 7, 12, "E"],
+    [74, 86, 12, 7, "N"]
+  ],
+  "mountains": [
+    [[0, 38], [8, 40], [10, 52], [0, 54]],
+    [[48, 48], [56, 46], [60, 54], [52, 60]]
+  ],
+  "water": [
+    [[0, 104], [30, 106], [52, 112], [80, 106], [80, 120], [0, 120]]
+  ],
+  "bridges": [
+    [21, 100, 14, 40],
+    [73, 100, 14, 40]
+  ],
+  "rough": [
+    [[4, 98], [18, 98], [18, 102], [4, 102]]
+  ],
+  "blocks": [
+    [36, 54, 5, 5],
+    [24, 54, 5, 5]
+  ],
+  "roads": [
+    [[36, 38], [54, 66], [54, 100], [76, 102], [80, 120]],
+    [[28, 100], [28, 120]]
+  ],
+  "fields": [
+    {"x": 12, "y": 12, "radius": 3, "amount": 12000},
+    {"x": 52, "y": 14, "radius": 3, "amount": 12000},
+    {"x": 79, "y": 16, "radius": 3, "amount": 12000},
+    {"x": 14, "y": 80, "radius": 3, "amount": 12000},
+    {"x": 79, "y": 72, "radius": 3, "amount": 12000},
+    {"x": 46, "y": 102, "radius": 3, "amount": 12000}
+  ]
+}

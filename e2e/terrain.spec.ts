@@ -68,10 +68,10 @@ test('a building cannot be placed across the edge of a plateau, and the note say
 test('the main menu offers the maps, and the Battle lab offers them and open ground', async ({ page }) => {
   await ready(page);
   await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#mm-maps button')).toHaveText(['Snowline City', 'Desert Lake', 'Island City']);
+  await expect(page.locator('#mm-maps button')).toHaveText(['Snowline City', 'Desert Lake', 'Island City', 'Canyon Crossing', 'Timber Valley']);
   await expect(page.locator('#mm-maps [data-map="0"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#mm-lab').click();
-  await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City', 'Desert Lake', 'Island City', 'Canyon Crossing']);
+  await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City', 'Desert Lake', 'Island City', 'Canyon Crossing', 'Timber Valley']);
   // The map for four holds twice the units.
   await page.locator('#lab-maps [data-map="4"]').click();
   await expect(page.locator('#lab-total-0')).toContainText('/ 500');

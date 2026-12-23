@@ -214,6 +214,15 @@ const LOOKS: Record<string, Colours> = {
     [CLIFF]: ['#a0583a', '#a0583a'],
     [RAMP]: ['#bb8f5f', '#bb8f5f'],
   },
+  pine: {
+    ...SNOW,
+    0: ['#7f9270', '#dfe5e0'],
+    [ROUGH]: ['#6b6f58', '#6b6f58'],
+    [MOUNTAIN]: ['#5f6d58', '#5f6d58'],
+    [WATER]: ['#34586b', '#34586b'],
+    [CLIFF]: ['#6d6a63', '#6d6a63'],
+    [RAMP]: ['#a8a58c', '#a8a58c'],
+  },
   city: {
     ...SNOW,
     0: ['#a3ab98', '#c3c9b2'],
@@ -449,9 +458,11 @@ function buildPines(map: MapDef, heights: Heights): THREE.InstancedMesh | null {
   const spots: [number, number, number][] = [];
   const deep = insideBy(map.ground, MOUNTAIN);
   for (let c = 0; c < deep.length; c++) {
-    if (deep[c] !== 1 && deep[c] !== 2) continue;
+    // In the forest look, trees cover a mountain; elsewhere they stand round its foot.
+    const forest = map.shapes.look === 'pine';
+    if (!deep[c] || (!forest && deep[c]! > 2)) continue;
     const n = scatter(c);
-    if (n < 45) spots.push([(c % map.width) + 0.5, Math.floor(c / map.width) + 0.5, n]);
+    if (n < (forest ? 130 : 45)) spots.push([(c % map.width) + 0.5, Math.floor(c / map.width) + 0.5, n]);
   }
   if (spots.length === 0) return null;
   const mesh = new THREE.InstancedMesh(new THREE.ConeGeometry(0.62, 2.2, 6).translate(0, 1.2, 0), new THREE.MeshLambertMaterial(), spots.length);

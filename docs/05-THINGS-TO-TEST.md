@@ -3,9 +3,15 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.15.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.16.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.16.0: Timber Valley (about 5 minutes, without the full match)
+
+- [ ] **16-1 The new map:** Battle lab, Timber Valley, fog of war off, enemy holds, Start; look around. *A green valley with pines, pale plateaus, and a river with three bridges.*
+- [ ] **16-2 A match there:** play a 2 v 2. *Your ally is on your side of the river. Note how long it takes; the target is 15 to 30 minutes.*
+- [ ] **16-3 The end:** if a match passes minute 25, *the computers send everything they have.*
 
 ### v0.15.0: four-player matches (about 40 minutes)
 

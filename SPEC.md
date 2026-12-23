@@ -1,11 +1,11 @@
-# Engineer's Conquest: game rules as built (v0.15.0)
+# Engineer's Conquest: game rules as built (v0.16.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
 ## The match
 
 - One player against one computer opponent, on a map chosen in the main menu. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks a faction for each side: Civil, Mechanical, Electrical or Chemical. Both may play the same one.
-- **Four players:** Canyon Crossing (240 × 160, 20 fields; mirrored both ways) is played by four, the player and three computers, each with their own faction: 2 v 2 or free for all. In 2 v 2 the ally starts across from you on the same bank.
+- **Four players:** Canyon Crossing (240 × 160, 20 fields) and Timber Valley (160 × 240, 20 fields), both mirrored both ways, are played by four, the player and three computers, each with their own faction: 2 v 2 or free for all. In 2 v 2 the ally has the other base on your bank of the river.
 - Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
 - **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. With four, a player whose HQ falls is out and everything they had left is destroyed within seconds (one building and 8 units an update). The last side standing wins. In 2 v 2 your ally fights on when you are out: you watch, can't give orders, win if they win, and can leave. In a free for all the match ends when you are out.
 - The match holds 512 units, at most 250 a side, harvesters included; a map for four players holds 1,024. There is no selection limit.
@@ -67,6 +67,7 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 
 - Trains fighting units without stopping. The first wave comes after 4 minutes, then one every 3 minutes: 4 units first, 4 more each time.
 - Attacks the nearest enemy base it knows of. With four players each computer does so on its own, allies included.
+- With four players, from minute 25 every unit it has attacks, and new ones as soon as they are trained. Matches between four computers end after 18 to 30 minutes on both maps.
 - Repairs its damaged buildings and pays for it.
 - Does not rebuild lost buildings, replace lost harvesters or build a repair building.
 
@@ -216,4 +217,4 @@ A match saves itself every minute and when you leave the app. One save, on the i
 
 ## Not built yet
 
-Map 5, the second map for four; Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).

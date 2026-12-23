@@ -1376,7 +1376,13 @@ export class Base {
       if (o === ORDER_IDLE) w.guardSpot(i, w.x[i]!, w.y[i]!);
       ready.push(i);
     }
-    if (w.tick < this.aiNextWave[p]! || !at) return;
+    if (!at) return;
+    if (this.players.length > 2 && w.tick >= COMBAT.opponent.allOutTicks) {
+      // Late in a match of four: everyone goes, as soon as they are trained, so that matches end.
+      if (ready.length > 0) w.attackMove(ready, at[0], at[1]);
+      return;
+    }
+    if (w.tick < this.aiNextWave[p]!) return;
     const size = COMBAT.opponent.waveBase + COMBAT.opponent.waveGrowth * this.aiWaves[p]!;
     const wave = ready.slice(0, size);
     if (wave.length === 0) return;

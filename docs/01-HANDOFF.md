@@ -1,6 +1,6 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.15.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.16.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
@@ -8,8 +8,8 @@ Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.15.0. Read this fil
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
 | Then | Step 4A2, battle systems (v0.9.0, with the owner's changes in v0.9.1 and v0.9.2): checked, all passed. Step 4A3a, terrain and the new Map 1 (v0.10.0): checked, passed; match length left as it is. v0.10.1: any number of buildings is drawn. Step 4A3b, bridges, Desert Lake and Island City (v0.11.0): published, not checked by the owner yet |
-| Now | v0.15.0, four-player matches on Canyon Crossing (2 v 2 or free for all). Before it v0.14.0 (the 1,000-unit speed test), v0.13.0 (Chemical) and v0.12.0 (Electrical): all four factions play at Tier 1. The owner has not tested these yet |
-| Next task | v0.16.0: Timber Valley (Map 5), the all-out push from minute 25, and match length for four; then 4C |
+| Now | v0.16.0, Timber Valley and the all-out push from minute 25: the four-player step is done. Before it v0.15.0 (four-player matches on Canyon Crossing), v0.14.0 (the 1,000-unit speed test), v0.13.0 (Chemical) and v0.12.0 (Electrical). The owner has not tested these yet |
+| Next task | 4C: Tier 2 for all four factions, with aircraft |
 | Approval | The owner approved Phases 4, 5 and 6 in advance (2026-12-23): plan, build and publish without asking. Stop before Phase 7, which is done together. Nothing that costs money |
 | Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (`docs/06-PUBLISHED.md` lists every version that went live) |
 | Working branch | `claude/project-thread-226uvf` |
@@ -110,7 +110,7 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 
 ## What is in the repository now
 
-Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2, the speed test (v0.14.0) and four-player matches on Map 4 (v0.15.0):
+Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2, the speed test (v0.14.0) and four-player matches (v0.15.0 and v0.16.0):
 
 | Part | What it does |
 | --- | --- |
@@ -167,7 +167,7 @@ Never publish while the owner says a timed test is running. Keep versions small 
 
 ### 1. The owner's iPad results
 
-Not checked yet, all possible in v0.15.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
+Not checked yet, all possible in v0.16.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
 
 - **Main menu:** pick Electrical for yourself and any faction for the computer, then New match.
 - **Lightning:** Battle lab, Arc Rovers against a crowd of Rivetmen. Bolts jump from one to the next.
@@ -193,7 +193,7 @@ Choices made while building, open to change: acid grenades corrode but leave no 
 
 ### 3. Four-player matches
 
-Map 4 is built (v0.14.0 and v0.15.0). What is left, as v0.16.0: Timber Valley (Map 5; the draft is in the owner's map brief, which is not in this repository), every computer pushing all out from minute 25, and tuning to 15 to 30 minutes. If the speed test runs under 60 fps on the iPad, the owner decides about the limit of 250 units a player.
+Done in v0.14.0 to v0.16.0: the speed test, Canyon Crossing, Timber Valley, and every computer pushing all out from minute 25 (`allOutTicks`). Four computers against each other finish in 18 to 30 minutes on both maps. If the speed test runs under 60 fps on the iPad, the owner decides about the limit of 250 units a player.
 
 In the code, `team` and `owner` are players (0 is the owner of the iPad); `World.sideOf[player]` is their side, and `World.foes(a, b)` says whether two players are enemies. Fog, what is known of buildings and fences, and route maps are kept per side; gas, Scrap and power per player.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0: Timber Valley
+
+- **Timber Valley**, the second map for four players: a tall pine valley with a river across the middle,
+  three bridges, and plateaus to hold on both banks. In 2 v 2 your ally has the other base on your bank.
+- **From minute 25** of a match of four, the computers attack with everything they have, so matches end.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.15.0: four-player matches
 
 - **Canyon Crossing for four players**: pick it in the main menu, then **2 v 2** with a computer ally or

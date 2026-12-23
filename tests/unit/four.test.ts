@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, FACTIONS, MAPS, MAP_CANYON, UNITS, WEAPONS, isForFour, sidesOn, unitCapOf } from '../../src/sim/catalog';
-import { CMD_ATTACK, CMD_BUILD, CMD_MOVE, MOVE_NORMAL, ORDER_ATTACK, ORDER_GUARD } from '../../src/sim/commands';
+import { BUILDINGS, COMBAT, FACTIONS, MAPS, MAP_CANYON, MAP_TIMBER, UNITS, WEAPONS, isForFour, sidesOn, unitCapOf } from '../../src/sim/catalog';
+import { CMD_ATTACK, CMD_BUILD, CMD_MOVE, MOVE_NORMAL, ORDER_ATTACK, ORDER_ATTACK_MOVE, ORDER_GUARD, ORDER_IDLE } from '../../src/sim/commands';
 import { CONFIG } from '../../src/sim/config';
 import * as F from '../../src/sim/fixed';
 import { FOG_CLEAR } from '../../src/sim/fog';
@@ -66,6 +66,19 @@ describe('sides', () => {
     steps(alone, 16);
     mine = alone.writeFog(0);
     expect(mine[(y + 2) * map.width + x + 2]).not.toBe(FOG_CLEAR);
+  });
+});
+
+describe('Timber Valley', () => {
+  it('is for four, and the ally has the other base on your side of the river', () => {
+    const m = MAPS[MAP_TIMBER]!;
+    expect(isForFour(m)).toBe(true);
+    expect(sidesOn(m, true)).toEqual([0, 1, 0, 1]);
+    const [, hy] = m.hq[0];
+    expect(m.hq[m.ally]![1]).toBe(hy);
+    const w = new World(5, unitCapOf(m), 'match', matchConfig(CONFIG, m), [0, 1, 2, 3], { kind: 'base', map: MAP_TIMBER, opponent: 1, armies: [[], []], fog: 1, sides: sidesOn(m, true)! });
+    steps(w, 30);
+    for (let p = 1; p < 4; p++) expect(standing(w, p)).toBeGreaterThanOrEqual(6);
   });
 });
 
@@ -171,6 +184,19 @@ describe('a player going out', () => {
 });
 
 describe('four computers and saves', () => {
+  it('from minute 25 the computers send everyone they have, and new units as they come', () => {
+    const w = four(false, { opponent: 1 });
+    steps(w, 1200);
+    const fighters = (): number[] => unitsOf(w, 1).filter((i) => UNITS[w.utype[i]!]!.weapon >= 0);
+    const waiting = (): number => fighters().filter((i) => w.order[i] === ORDER_IDLE || w.order[i] === ORDER_GUARD).length;
+    expect(waiting()).toBeGreaterThan(4);
+    expect(COMBAT.opponent.allOutTicks).toBe(25 * 60 * 15);
+    w.tick = COMBAT.opponent.allOutTicks;
+    steps(w, 16);
+    expect(waiting()).toBeLessThanOrEqual(1);
+    expect(fighters().filter((i) => w.order[i] === ORDER_ATTACK_MOVE).length).toBeGreaterThan(4);
+  });
+
   it('every computer player builds an army, and enemies are attacked but allies are not', () => {
     const w = four(true, { opponent: 1 });
     steps(w, 15 * 60);

@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Updated 2026-12-23 at v0.15.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and most of the four-player step (the 1,000-unit speed test and matches on Canyon Crossing). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
+Updated 2026-12-23 at v0.16.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
 
 Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
@@ -721,8 +721,8 @@ Measured for v0.14.0 on the build computer, 500 against 500 on Canyon Crossing w
 - [x] Claude: plan the four-player step for your approval (approved 2026-12-23)
 - [x] Claude: the 1,000-unit speed test (v0.14.0)
 - [ ] You: run the speed test, and check v0.11.0, v0.12.0 and v0.13.0 on the iPad
-- [ ] Claude: four-player matches on Canyon Crossing (v0.15.0)
-- [ ] Claude: Timber Valley and match length (v0.16.0)
+- [x] Claude: four-player matches on Canyon Crossing (v0.15.0)
+- [x] Claude: Timber Valley and match length (v0.16.0)
 - [ ] Claude: step 4C, Tier 2 and aircraft
 - [ ] Claude: step 4D, Tier 3 and Capstones
 - [ ] You: the end-of-Phase-4 test

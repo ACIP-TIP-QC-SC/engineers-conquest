@@ -8,6 +8,7 @@ import map1Raw from '../../data/maps/map1.json';
 import map2Raw from '../../data/maps/map2.json';
 import map3Raw from '../../data/maps/map3.json';
 import map4Raw from '../../data/maps/map4.json';
+import map5Raw from '../../data/maps/map5.json';
 import { buildGround, flipRect, flipsOf, type Ground, type Shape, type TerrainDef } from './terrain';
 import type { Rect } from './config';
 
@@ -386,7 +387,7 @@ export interface Combat {
   patrol: { leash: number; giveUpTicks: number };
   /** Field Maintenance: the wait after firing or taking damage, and how much of full HP it gives back a second, in tenths of a percent. */
   maintenance: { delayTicks: number; tenthsPerSecond: number };
-  opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number };
+  opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number; allOutTicks: number };
   /** How fast what is left of a player who is out goes. */
   fall: { buildingsPerTick: number; unitsPerTick: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };
@@ -669,8 +670,11 @@ export const MAPS: readonly MapDef[] = [
   makeMap(map2Raw as unknown as MapShapes),
   makeMap(map3Raw as unknown as MapShapes),
   makeMap(map4Raw as unknown as MapShapes),
+  makeMap(map5Raw as unknown as MapShapes),
 ];
 export const MAP_MAP1 = 0;
 export const MAP_OPEN = 1;
 /** Canyon Crossing, the first map for four players. */
 export const MAP_CANYON = 4;
+/** Timber Valley, the second. */
+export const MAP_TIMBER = 5;

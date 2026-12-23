@@ -7,6 +7,7 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.14.0 | 2026-12-23 08:41 | The 1,000-unit speed test in the Battle lab, on the new Canyon Crossing map; the frame rate after every Battle lab fight; faster rules in very large battles |
 | 0.13.0 | 2026-12-23 02:57 | Chemical Engineering, the fourth faction: gas and masks, acid, Stim, the Fume Carrier. Also a fix for taps on Pause, Continue and Sell that could get lost |
 | 0.12.0 | 2026-12-23 01:33 | Electrical Engineering: chain lightning, Grid Surplus, Fence Pylons; any faction for both sides |
 | 0.11.0 | 2026-12-22 23:11 | Bridges, Desert Lake and Island City. Also put v0.10.1 live (every building is drawn, however many there are) |
