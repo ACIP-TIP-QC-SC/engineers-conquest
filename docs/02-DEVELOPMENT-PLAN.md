@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Updated 2026-12-23 at v0.28.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
+Updated 2026-12-23 at v0.29.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
 
 Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
@@ -736,7 +736,7 @@ Measured for v0.14.0 on the build computer, 500 against 500 on Canyon Crossing w
 - [x] Claude: Phase 6, part 3: detailed buildings (v0.26.0)
 - [x] Claude: Phase 6, part 4: fire, smoke and weapon effects (v0.27.0)
 - [x] Claude: Phase 6, part 5: sound effects, music and voice lines (v0.28.0)
-- [ ] Claude: Phase 6, part 6: interface polish and the speed check (v0.29.0)
+- [x] Claude: Phase 6, part 6: interface polish and the speed check (v0.29.0)
 - [ ] You and Claude: Phase 7, tuning together
 
 ## Phase 5 plan: the computer opponent (2026-12-23, under the owner's approval in advance)

@@ -1,6 +1,7 @@
 import { type Around, type Hear, engineOf, hitSound, shotSound } from '../audio/battle';
 import { EV_STRIKE, STRIKE_HIT } from '../sim/strikes';
 import { StrikeMarks } from './strike-marks';
+import { Portraits, type Sitter } from './portraits';
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
 import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
@@ -474,6 +475,7 @@ export class BattleScene {
   private readonly buildingModels = new Map<number, BuildingMeshes>();
   private readonly scaffolds = new Map<string, ModelMesh>();
   /** The buildings in the last snapshot, ready to be drawn. */
+  private readonly portraits: Portraits;
   private standing: Standing[] = [];
   /** Where each defense's gun points (radians) and when it last fired, by building number. */
   private readonly gunAngles = new Map<number, number>();
@@ -518,6 +520,7 @@ export class BattleScene {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.portraits = new Portraits(this.renderer);
     this.scene.background = new THREE.Color(0x1c1f1a);
     const tiles = CONFIG.map.tiles;
 
@@ -1216,6 +1219,20 @@ export class BattleScene {
     });
   }
 
+  /** Gives a picture of a unit or building type to `use`, now or a few frames later. */
+  picture(what: 'unit' | 'building', type: number, use: (src: string) => void): void {
+    this.portraits.ask(`${what} ${type}`, use);
+  }
+
+  private sitter(key: string): Sitter {
+    const [what, n] = key.split(' ');
+    const type = Number(n);
+    const unit = what === 'unit' ? UNITS[type]! : null;
+    const faction = unit ? unit.faction : BUILDINGS[type]!.faction;
+    const { base, top } = unit ? this.modelOf(type) : this.buildingModel(type);
+    return { base, top, body: FACTION_COLOURS[faction] ?? TEAM_COLOURS[0]!, trim: FACTION_TRIMS[faction] ?? TEAM_COLOURS[0]!, size: unit?.look === 'infantry' ? soldierSize(unit.radius) : 1 };
+  }
+
   /** Told of every sound on the map as its effect starts. */
   hear: Hear = () => {};
 
@@ -1512,6 +1529,7 @@ export class BattleScene {
    * update; `count` is the number of units in each snapshot.
    */
   updateUnits(prev: Int32Array, next: Int32Array, count: number, t: number, now: number): void {
+    this.portraits.takeNext((key) => this.sitter(key));
     count = Math.min(count, MAX_UNITS);
     const samePrev = prev.length === next.length;
     const simple = this.drawSimple;

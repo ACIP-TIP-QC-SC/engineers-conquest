@@ -726,6 +726,8 @@ function waterSheet(map: MapDef): THREE.BufferGeometry {
 /** Half the width of a road, and how many tiles of it one picture shows. */
 const ROAD_HALF = 2.2;
 const ROAD_COVERS = 8;
+/** Over how many points (about a tile each) a road's end fades into the ground. */
+const ROAD_FADES = 4;
 
 /** A strip of asphalt along each road, lying on the ground. It stops where the ground can't be driven on. */
 function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
@@ -734,20 +736,32 @@ function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
   const { width, height, kind } = map.ground;
   const pos: number[] = [];
   const uv: number[] = [];
+  const shade: number[] = [];
   const index: number[] = [];
   for (const road of roads) {
     let along = 0;
     let last = -1;
     const points = rounded(road);
+    const open = points.map(([x, z]) => {
+      const on = x >= 0 && z >= 0 && x < width && z < height ? kind[Math.floor(z) * width + Math.floor(x)]! : 0;
+      return on !== WATER && on !== CLIFF && on !== MOUNTAIN && on !== CITY;
+    });
+    /** How many points it goes on for, before or after point k. */
+    const goesOn = (k: number, step: number): number => {
+      let n = 0;
+      while (n < ROAD_FADES && open[k + (n + 1) * step]) n++;
+      return n;
+    };
     points.forEach(([x, z], k) => {
       const [px, pz] = points[Math.max(0, k - 1)]!;
       const [nx, nz] = points[Math.min(points.length - 1, k + 1)]!;
       along += Math.hypot(x - px, z - pz);
-      const on = x >= 0 && z >= 0 && x < width && z < height ? kind[Math.floor(z) * width + Math.floor(x)]! : 0;
-      if (on === WATER || on === CLIFF || on === MOUNTAIN || on === CITY) {
+      if (!open[k]) {
         last = -1;
         return;
       }
+      // It wears away at its ends.
+      const there = Math.min(goesOn(k, -1), goesOn(k, 1)) / ROAD_FADES;
       const long = Math.hypot(nx - px, nz - pz) || 1;
       const [sx, sz] = [-(nz - pz) / long, (nx - px) / long];
       const first = pos.length / 3;
@@ -756,6 +770,7 @@ function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
         const [ax, az] = [x + (sx * n * ROAD_HALF) / 2, z + (sz * n * ROAD_HALF) / 2];
         pos.push(ax, heights.at(ax, az) + 0.03, az);
         uv.push((n + 2) / 4, along / ROAD_COVERS);
+        shade.push(1, 1, 1, there);
       }
       if (last >= 0) for (let n = 0; n < 4; n++) index.push(last + n, last + n + 1, first + n, last + n + 1, first + n + 1, first + n);
       last = first;
@@ -764,9 +779,10 @@ function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 4));
   g.setIndex(index);
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: roadPicture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: roadPicture(), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   mesh.receiveShadow = true;
   // Before everything else that is see-through.
   mesh.renderOrder = -1;

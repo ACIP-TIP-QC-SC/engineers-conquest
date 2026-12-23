@@ -3,9 +3,19 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.28.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.29.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.29.0: interface polish and the speed of the finished look (about 10 minutes; completes Phase 6)
+
+- [ ] **29-1 Cards:** open Build and go through Buildings, Defenses and Units. *Every card has a picture, you can read the text, and a tap still works the first time.*
+- [ ] **29-2 Icons:** look at the command bar and the buttons on the left. *Do the icons fit what the buttons do? Name any that confuse you.*
+- [ ] **29-3 Menus:** Main menu and Battle lab. *Everything fits the screen, and maps show a small picture.*
+- [ ] **29-4 Speed test:** Main menu, Battle lab, Speed test: 1,000 units. *Note the average and the lowest frame rate on the end screen. Target: 60 fps. If it is lower, run it again with Menu, Detail: Simple, and note both.*
+- [ ] **29-5 Speed in a real match:** a long match on Canyon Crossing with four players. *Does it stay smooth late in the match? Does the iPad get hot?*
+
+With this, Phase 6 is complete. Your numbers from 29-4 and 29-5 are the first thing we need for Phase 7 (tuning together).
 
 ### v0.28.0: sound, music and voices (about 10 minutes; the last three need a match)
 

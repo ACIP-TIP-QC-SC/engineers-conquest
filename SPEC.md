@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.28.0)
+# Engineer's Conquest: game rules as built (v0.29.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -283,4 +283,4 @@ A match saves itself every minute and when you leave the app. One save, on the i
 
 ## Not built yet
 
-The last polish of the screens (Phase 6), and balance (Phase 7).
+Balance and tuning (Phase 7).

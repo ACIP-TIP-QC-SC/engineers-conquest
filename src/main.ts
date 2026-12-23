@@ -67,6 +67,8 @@ import {
 } from './sim/placement';
 import { GestureRecognizer, type GestureEvent } from './ui/gestures/recognizer';
 import { WATER } from './sim/terrain';
+import { paintGround } from './render/landscape';
+import { setIcon } from './ui/icons';
 import { Around } from './audio/battle';
 import { Sound, type Surround } from './audio/sound';
 import { SPEAKER_NAMES, Speech, type BaseEvent, type Speaker, type UnitEvent } from './audio/voices';
@@ -1314,7 +1316,19 @@ const commandButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-c
 const groupButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-group]')];
 const selectionInfo = $('#selection-info');
 const unloadBtn = $<HTMLButtonElement>('#unload-btn');
+for (const b of commandButtons) setIcon(b, b.dataset.cmd!);
+for (const [id, name] of [['main-menu-btn', 'main'], ['menu-btn', 'menu'], ['view-btn', 'view'], ['help-btn', 'help'], ['groups-btn', 'groups'], ['production-btn', 'build'], ['commands-btn', 'commands']] as const) setIcon($(`#${id}`), name);
 const viewLabel = $('#view-label');
+
+/** A picture of a unit or building type, taken from its model. */
+function pictureOf(what: 'unit' | 'building', type: number): HTMLImageElement {
+  const img = document.createElement('img');
+  img.className = 'pic';
+  img.alt = '';
+  img.draggable = false;
+  scene.picture(what, type, (src) => (img.src = src));
+  return img;
+}
 const menuEl = $('#menu');
 const mainMenuEl = $('#main-menu');
 const helpEl = $('#help');
@@ -1466,6 +1480,7 @@ function refreshCards(): void {
       b.querySelector('strong')!.textContent = `${t.name}${t.tier > 1 ? ` (Tier ${t.tier})` : ''}`;
       b.querySelector('.cost')!.textContent = `${t.cost} Scrap${power ? ` · ${power}` : ''}${purpose(t)}`;
       b.querySelector('.why')!.textContent = note;
+      b.prepend(pictureOf('building', t.index));
       b.addEventListener('click', () => {
         if (lockReason(placeWorld, 0, matchFaction, t.index) !== PLACE_OK) {
           toast(note || 'Not available yet');
@@ -1555,6 +1570,7 @@ function refreshUnitCards(): void {
       }
       const n = queued(u);
       b.querySelector('.count')!.textContent = n ? `${n} queued` : '';
+      b.prepend(pictureOf('unit', u));
       b.addEventListener('click', () => queueUnit(u));
       return b;
     }),
@@ -1591,6 +1607,11 @@ function refreshBuildingPanel(): void {
   const halted = work & 8 ? ' · paused' : work & 4 ? '' : ' · waiting for Scrap';
   const repairing = (work & 2) !== 0;
   $('#bp-name').textContent = t.name;
+  const pic = $('#bp-pic');
+  if (pic.dataset.type !== String(b.type)) {
+    pic.dataset.type = String(b.type);
+    pic.replaceChildren(pictureOf('building', b.type));
+  }
   $('#bp-status').textContent =
     b.state === B_DONE
       ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${t.garrison ? ` · ${bval(id, BS_INSIDE)} of ${t.garrison} soldiers inside` : purpose(t)}${work & 16 ? ' · corroded: takes more damage' : ''}${repairing ? ` · repairing ${Math.floor((hp * 100) / t.hp)}%${halted}` : ''}`
@@ -1629,6 +1650,7 @@ function refreshBuildingPanel(): void {
           btn.dataset.unit = UNITS[u]!.id;
           btn.textContent = `${UNITS[u]!.name}\n${UNITS[u]!.cost}`;
           btn.style.whiteSpace = 'pre-line';
+          btn.prepend(pictureOf('unit', u));
           const needs = unitNeeds({ buildings: placed }, 0, u);
           btn.classList.toggle('locked', needs >= 0);
           btn.addEventListener('click', () => {
@@ -2334,7 +2356,10 @@ function mapButtons(row: HTMLElement, list: readonly number[], chosen: () => num
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.map = String(k);
-    b.textContent = MAPS[k]!.name;
+    const ground = document.createElement('canvas');
+    ground.className = 'ground';
+    paintGround(MAPS[k]!, ground);
+    b.append(ground, MAPS[k]!.name);
     b.addEventListener('click', () => {
       choose(k);
       refresh();
@@ -2523,7 +2548,7 @@ function refreshLab(): void {
           });
           return b;
         };
-        row.append(name, step(-5), step(-1), count, step(1), step(5));
+        row.append(pictureOf('unit', u), name, step(-5), step(-1), count, step(1), step(5));
         return row;
       }),
     );
@@ -2693,7 +2718,7 @@ document.addEventListener(
   'touchmove',
   (e) => {
     // The results text and help may scroll; nothing else does.
-    if (!(e.target instanceof Element && e.target.closest('#results pre, .help-text, .sheet'))) e.preventDefault();
+    if (!(e.target instanceof Element && e.target.closest('#results pre, .help-text, .sheet, #cards, #bpanel'))) e.preventDefault();
   },
   { passive: false },
 );

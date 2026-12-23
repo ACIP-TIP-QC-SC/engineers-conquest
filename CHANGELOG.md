@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.29.0: interface polish (art and sound, part 6; completes Phase 6)
+
+- **Pictures** of every building and unit on the build cards, in the building panel and in the Battle lab, taken from
+  the game's own 3D models.
+- **Maps** show a small picture of their ground when you choose one.
+- **Icons** on the command bar and the buttons on the left, with their names still below.
+- Panels and buttons look like steel plates; the panels of the match no longer cover the menus.
+- The build list can be scrolled with a finger when it is longer than the screen.
+- Roads fade into the ground at their ends instead of stopping with a straight cut.
+- No rules changed, and saved matches still load.
+
 ## 0.28.0: sound effects, music and voices (art and sound, part 5)
 
 - **Sound effects** for every weapon, hit, explosion, collapse, engine, building site and Capstone, placed left or

@@ -8,7 +8,10 @@
   --top-strip: calc(env(safe-area-inset-top, 0px) * 1.5);
   --ink: #e8ecdf;
   --accent: #e0a43a;
-  --panel: rgb(20 24 18 / 0.72);
+  --panel: linear-gradient(rgb(38 43 36 / 0.82), rgb(18 21 17 / 0.82));
+  --plate: linear-gradient(rgb(36 41 34 / 0.95), rgb(20 23 18 / 0.95));
+  /* The edge of a steel plate: light from above. */
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.13), inset 0 -1px 0 rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.35);
 }
 
 html,
@@ -75,6 +78,7 @@ body::before {
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--panel);
+  box-shadow: var(--edge);
   font-variant-numeric: tabular-nums;
   white-space: pre;
   line-height: 1.45;
@@ -115,7 +119,7 @@ button {
   padding: 0 8px;
   border: 1px solid rgb(232 236 223 / 0.25);
   border-radius: 8px;
-  background: rgb(232 236 223 / 0.08);
+  background: linear-gradient(rgb(232 236 223 / 0.13), rgb(232 236 223 / 0.05));
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -164,6 +168,7 @@ button:active:not(:disabled) {
   font-size: 12px;
   line-height: 1.15;
   background: var(--panel);
+  box-shadow: var(--edge);
   hyphens: manual;
 }
 
@@ -191,6 +196,7 @@ button:active:not(:disabled) {
   flex: 0 0 52px;
   min-height: 52px;
   background: var(--panel);
+  box-shadow: var(--edge);
   font-size: 18px;
   font-weight: 700;
 }
@@ -240,11 +246,12 @@ button:active:not(:disabled) {
 
 #commands button {
   min-width: 0;
-  min-height: 56px;
-  padding: 0 3px;
-  font-size: 12px;
-  line-height: 1.15;
+  min-height: 58px;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.1;
   background: var(--panel);
+  box-shadow: var(--edge);
 }
 
 #commands button.lit {
@@ -335,7 +342,8 @@ button:active:not(:disabled) {
   gap: 10px;
   padding: 16px;
   border-radius: 14px;
-  background: #23281f;
+  background: linear-gradient(#2b3127, #1d211a);
+  box-shadow: var(--edge), 0 12px 40px rgb(0 0 0 / 0.5);
   overflow: auto;
 }
 
@@ -424,7 +432,7 @@ button:active:not(:disabled) {
 
 .lab-row {
   display: grid;
-  grid-template-columns: 1fr repeat(2, 40px) 36px repeat(2, 40px);
+  grid-template-columns: 48px 1fr repeat(2, 38px) 32px repeat(2, 38px);
   align-items: center;
   gap: 4px;
 }
@@ -522,6 +530,7 @@ body[data-winner='1'] #over-title {
   padding: 8px 14px;
   border-radius: 8px;
   background: var(--panel);
+  box-shadow: var(--edge);
   transition:
     translate 0.25s ease-out,
     opacity 0.25s ease-out,
@@ -556,6 +565,7 @@ body[data-winner='1'] #over-title {
   padding: 6px 12px;
   border-radius: 8px;
   background: var(--panel);
+  box-shadow: var(--edge);
   font-size: 15px;
   text-align: center;
   opacity: 0;
@@ -596,6 +606,7 @@ body[data-winner='1'] #over-title {
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--panel);
+  box-shadow: var(--edge);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -659,13 +670,15 @@ body[data-mode='match'] #hud {
   top: calc(var(--top-strip) + 56px);
   right: max(10px, env(safe-area-inset-right));
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px);
-  width: 300px;
+  width: 352px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 10px;
   border-radius: 12px;
-  background: rgb(20 24 18 / 0.88);
+  background: var(--plate);
+  box-shadow: var(--edge);
+  border-top: 3px solid var(--accent);
 }
 
 #build .tabs {
@@ -687,19 +700,30 @@ body[data-mode='match'] #hud {
 }
 
 #cards button {
+  position: relative;
   min-height: 74px;
-  padding: 6px;
+  padding: 6px 6px 6px 66px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 2px;
   text-align: left;
   font-size: 13px;
   line-height: 1.2;
 }
 
+#cards .pic {
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 62px;
+  height: 46px;
+}
+
 #cards .cost {
-  font-size: 12px;
+  font-size: 11.5px;
   opacity: 0.85;
 }
 
@@ -724,6 +748,7 @@ body[data-mode='match'] #hud {
   padding: 6px;
   border-radius: 12px;
   background: var(--panel);
+  box-shadow: var(--edge);
 }
 
 #place-bar #place-text {
@@ -755,6 +780,7 @@ body[data-mode='match'] #hud {
   border-left: 5px solid var(--who);
   border-radius: 10px;
   background: var(--panel);
+  box-shadow: var(--edge);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -787,6 +813,7 @@ body[data-mode='match'] #hud {
   padding: 6px 6px 6px 14px;
   border-radius: 12px;
   background: var(--panel);
+  box-shadow: var(--edge);
 }
 
 #watch button {
@@ -819,6 +846,7 @@ body[data-mode='match'] #hud {
   top: calc(var(--top-strip) + 56px);
   right: max(10px, env(safe-area-inset-right));
   width: 300px;
+  touch-action: pan-y;
   max-height: calc(100% - var(--top-strip) - 140px);
   overflow: auto;
   display: flex;
@@ -826,7 +854,9 @@ body[data-mode='match'] #hud {
   gap: 8px;
   padding: 10px;
   border-radius: 12px;
-  background: rgb(20 24 18 / 0.88);
+  background: var(--plate);
+  box-shadow: var(--edge);
+  border-top: 3px solid var(--accent);
 }
 
 #bpanel .head {
@@ -1008,6 +1038,7 @@ body[data-mode='match'] #selection-info {
   min-height: 48px;
   padding: 0 14px;
   background: var(--panel);
+  box-shadow: var(--edge);
 }
 
 #unload-btn[hidden] {
@@ -1016,4 +1047,71 @@ body[data-mode='match'] #selection-info {
 
 body[data-mode='match'] #unload-btn {
   left: calc(max(10px, env(safe-area-inset-left)) + 250px);
+}
+
+/* ---- pictures ---- */
+
+.icon::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 0 auto 2px;
+  background: currentColor;
+  opacity: 0.85;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.pic {
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.45));
+}
+
+/* Until it is taken there is nothing to show. */
+.pic:not([src]) {
+  visibility: hidden;
+}
+
+#bp-pic .pic {
+  width: 72px;
+  height: 54px;
+}
+
+#bp-units .pic {
+  width: 52px;
+  height: 39px;
+  margin: 0 auto;
+}
+
+.lab-row .pic {
+  width: 48px;
+  height: 36px;
+}
+
+button:has(> .ground) {
+  padding: 5px 5px 6px;
+}
+
+.ground {
+  display: block;
+  height: 62px;
+  max-width: 100%;
+  margin: 0 auto 4px;
+  border-radius: 4px;
+}
+
+#lab .ground {
+  height: 40px;
+}
+
+/* A menu is not covered by the panels of the match behind it. */
+body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption) {
+  visibility: hidden;
+}
+
+button.wide {
+  width: 100%;
 }
