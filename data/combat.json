@@ -109,6 +109,23 @@
     "surgeTicks": 300,
     "cooldownTicks": 2700
   },
+  "slowPercent": 50,
+  "patchRadius": 3584,
+  "wrecks": {
+    "ticks": 900,
+    "scrapPercent": 25
+  },
+  "rig": {
+    "radius": 3072,
+    "tenthsPerSecond": 20,
+    "scrapPerSecond": 60,
+    "seekRadius": 12288
+  },
+  "upgrades": [
+    { "id": "platedArmor", "name": "Plated Armor", "at": "machineShop", "cost": 1000, "percent": 20, "note": "+20% health" },
+    { "id": "gearedTransmission", "name": "Geared Transmission", "at": "machineShop", "cost": 800, "percent": 15, "note": "+15% speed" },
+    { "id": "autoloader", "name": "Autoloader", "at": "machineShop", "cost": 1200, "percent": 15, "note": "+15% fire rate" }
+  ],
   "opponent": {
     "firstWaveTicks": 3600,
     "waveTicks": 2700,

@@ -58,6 +58,8 @@ export const CMD_CANCEL_REPAIR = 20;
 export const CMD_BOARD = 21;
 /** Match mode: the soldiers in these carriers get out. */
 export const CMD_GET_OUT = 22;
+/** Match mode: building `target` researches upgrade `upgrade` (a number in COMBAT.upgrades), or stops what it researches (-1) and gets the Scrap back. */
+export const CMD_RESEARCH = 23;
 
 /** Fire at targets of opportunity while driving. */
 export const MOVE_NORMAL = 0;
@@ -92,6 +94,8 @@ export interface Command {
   unit?: number;
   /** For CMD_PAUSE: 1 to pause, 0 to carry on. */
   on?: number;
+  /** For CMD_RESEARCH: which upgrade, or -1 to stop. */
+  upgrade?: number;
   /** For CMD_QUEUE and CMD_DEQUEUE: how many. */
   count?: number;
   /** For CMD_BUILD_WALL: the far end of the line, in tiles. */

@@ -7,9 +7,9 @@ import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache, NONE_PARKED } from '.
 import type { FlowField, SavedRoute } from './flowfield';
 import { HAUL, SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
-import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
+import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
-import { ARMOR_AIR, ARMOR_INFANTRY, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
+import { UPGRADE_ARMOR, UPGRADE_FIRE, UPGRADE_SPEED, ARMOR_AIR, ARMOR_INFANTRY, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
 import { FOG_CLEAR, FOG_SEEN, FOG_UNSEEN, reveal } from './fog';
 import { ROUGH, flatGround } from './terrain';
 import { BucketGrid } from './spatial';
@@ -20,6 +20,7 @@ import {
   CMD_FORCE_FIRE,
   CMD_GARRISON,
   CMD_GET_OUT,
+  CMD_RESEARCH,
   CMD_GUARD,
   CMD_MOVE,
   CMD_PAUSE,
@@ -86,6 +87,10 @@ export const STATE_MENDING = 32;
 export const STATE_CORRODED = 64;
 /** Switched off by a pulse: it doesn't move or fire. */
 export const STATE_OFF = 128;
+/** Has Plated Armor: more full HP. */
+export const STATE_PLATED = 256;
+/** Slowed by quick-set concrete. */
+export const STATE_SLOWED = 512;
 /** How many soldiers a carrier holds sits in the state bits from here up. */
 export const STATE_LOAD_SHIFT = 12;
 /** Flag bits. */
@@ -111,9 +116,16 @@ export const EV_PROMOTED = 11;
 // 12 and 13 are the base's.
 /** [EV_PULSE, unit, x, y, radius, 0, 0]: an EMP Van's pulse. */
 export const EV_PULSE = 14;
+/** [EV_PATCH, unit, x, y, building x, building y, 0]: a Concrete Pumper patches a building. */
+export const EV_PATCH = 15;
 
 /** In `inside`: aboard unit `inside - ABOARD` rather than in a building. */
 export const ABOARD = 1 << 20;
+
+/** Most wrecks lying about at once; a new one takes the oldest one's place. */
+const MAX_WRECKS = 200;
+/** Values per wreck, in the rules and in a snapshot: x, y, unit type, the update until which it lies there, and the Scrap in it. */
+export const WRECK_STRIDE = 5;
 
 /** Values per gassed tile in a snapshot: the tile's number, and the updates until the gas is gone. */
 export const GAS_STRIDE = 2;
@@ -327,6 +339,11 @@ export class World {
   readonly corroded: Int32Array;
   /** The update until which a pulse keeps each unit switched off. */
   readonly off: Int32Array;
+  /** The update until which each unit is slowed. */
+  readonly slowed: Int32Array;
+  /** WRECK_STRIDE values per wreck; one with no Scrap in it is gone. */
+  readonly wrecks = new Int32Array(MAX_WRECKS * WRECK_STRIDE);
+  private wreckNext = 0;
   /** Gas: the update until which each side's gas lies on each tile (side 0's tiles first), 0 for none. */
   readonly gas: Int32Array;
   /** The places in `gas` that aren't 0. Not saved: read off `gas` again. */
@@ -491,6 +508,7 @@ export class World {
     this.inside = new Int32Array(n).fill(-1);
     this.corroded = new Int32Array(n);
     this.off = new Int32Array(n);
+    this.slowed = new Int32Array(n);
     this.gas = new Int32Array(mode === 'match' ? this.sideOf.length * cells : 0);
     this.onMap = new Uint8Array(n);
     this.rolling = new Int32Array(n);
@@ -1208,6 +1226,7 @@ export class World {
   private reloadAfterShot(i: number, w: Weapon): void {
     let ticks = w.reload + this.rng.nextInt((w.reload >> 3) + 1);
     if (this.drive[i]! > 0 && UNITS[this.utype[i]!]!.ability === 'overdrive') ticks = Math.trunc((ticks * 100) / COMBAT.overdrive.ratePercent);
+    if (this.upgraded(i, UPGRADE_FIRE)) ticks = Math.trunc((ticks * 100) / (100 + COMBAT.upgrades[UPGRADE_FIRE]!.percent));
     this.reload[i] = ticks;
     this.fought[i] = this.tick;
     // A Demolition Crew's ability is its charge, so both are ready together.
@@ -1288,9 +1307,15 @@ export class World {
     return out;
   }
 
+  /** Whether unit i is a vehicle or mech whose player has researched upgrade `k`. */
+  private upgraded(i: number, k: number): boolean {
+    const have = this.base ? this.base.players[this.team[i]!]!.upgrades : 0;
+    return ((have >> k) & 1) === 1 && isVehicle(this.utype[i]!);
+  }
+
   /** Full hit points of unit i at its rank. */
   maxHp(i: number): number {
-    return fullHp(this.utype[i]!, this.rank[i]!);
+    return fullHp(this.utype[i]!, this.rank[i]!, this.upgraded(i, UPGRADE_ARMOR));
   }
 
   /** One update of the ability unit i is using. */
@@ -1306,9 +1331,15 @@ export class World {
 
   /** How fast unit i drives, in percent of its usual speed. */
   private paceOf(i: number): number {
-    if (this.drive[i]! <= 0) return 100;
-    const ability = UNITS[this.utype[i]!]!.ability;
-    return ability === 'overdrive' ? COMBAT.overdrive.ratePercent : ability === 'stim' ? COMBAT.stim.speedPercent : 100;
+    let pace = 100;
+    if (this.drive[i]! > 0) {
+      const ability = UNITS[this.utype[i]!]!.ability;
+      if (ability === 'overdrive') pace = COMBAT.overdrive.ratePercent;
+      else if (ability === 'stim') pace = COMBAT.stim.speedPercent;
+    }
+    if (this.upgraded(i, UPGRADE_SPEED)) pace = Math.trunc((pace * (100 + COMBAT.upgrades[UPGRADE_SPEED]!.percent)) / 100);
+    if (this.slowed[i]! > this.tick) pace = Math.trunc((pace * COMBAT.slowPercent) / 100);
+    return pace;
   }
 
   // ---- gas and Corrode ----------------------------------------------------------
@@ -1784,6 +1815,7 @@ export class World {
     if (this.dug[j]) dmg = Math.trunc((dmg * 100) / COMBAT.digIn.armorPercent);
     this.wound(j, Math.max(1, dmg), by, source);
     if (w.corrode && this.alive[j]) this.corroded[j] = this.tick + COMBAT.corrode.ticks;
+    if (w.slow && this.alive[j]) this.slowed[j] = this.tick + w.slow;
   }
 
   /** Unit j loses `dmg` HP, more while it is corroded. */
@@ -1798,6 +1830,39 @@ export class World {
     }
   }
 
+  /** Where vehicle or mech j was destroyed, its wreck lies for a while. */
+  private leaveWreck(j: number): void {
+    if (!isVehicle(this.utype[j]!) || this.inside[j]! >= 0) return;
+    const scrap = Math.trunc((UNITS[this.utype[j]!]!.cost * COMBAT.wrecks.scrapPercent) / 100);
+    this.wrecks.set([this.x[j]!, this.y[j]!, this.utype[j]!, this.tick + COMBAT.wrecks.ticks, scrap], this.wreckNext * WRECK_STRIDE);
+    this.wreckNext = (this.wreckNext + 1) % MAX_WRECKS;
+  }
+
+  /** The nearest wreck to (x, y) within `radius` that player `p` can see: its place in `wrecks`, or -1. */
+  nearestWreck(p: number, x: Fixed, y: Fixed, radius: number): number {
+    let best = -1;
+    let bestD = radius + 1;
+    for (let k = 0; k < this.wrecks.length; k += WRECK_STRIDE) {
+      if (!this.wrecks[k + 4] || this.wrecks[k + 3]! <= this.tick) continue;
+      const d = F.distance(x, y, this.wrecks[k]!, this.wrecks[k + 1]!);
+      if (d >= bestD || !this.sees(p, this.wrecks[k]!, this.wrecks[k + 1]!)) continue;
+      best = k;
+      bestD = d;
+    }
+    return best;
+  }
+
+  /** The wrecks player `viewer` can see (all for -1): WRECK_STRIDE values each. */
+  writeWrecks(viewer = -1): Int32Array {
+    const out: number[] = [];
+    for (let k = 0; k < this.wrecks.length; k += WRECK_STRIDE) {
+      if (!this.wrecks[k + 4] || this.wrecks[k + 3]! <= this.tick) continue;
+      if (viewer >= 0 && !this.sees(viewer, this.wrecks[k]!, this.wrecks[k + 1]!)) continue;
+      for (let v = 0; v < WRECK_STRIDE; v++) out.push(this.wrecks[k + v]!);
+    }
+    return Int32Array.from(out);
+  }
+
   /** Unit j is destroyed by side `by`, by its unit `source` (or -1). */
   kill(j: number, by: number, source: number): void {
     this.hp[j] = 0;
@@ -1805,6 +1870,7 @@ export class World {
     this.target[j] = -1;
     this.emit(EV_DESTROYED, j, this.x[j]!, this.y[j]!, this.utype[j]!, this.team[j]!, 0);
     this.base!.unitLost(j, by);
+    this.leaveWreck(j);
     if (UNITS[this.utype[j]!]!.carries > 0) this.base!.getOut(j, true);
     if (this.foes(this.team[j]!, by)) this.credit(source, by, UNITS[this.utype[j]!]!.cost);
   }
@@ -2036,7 +2102,7 @@ export class World {
     }
     // Dug-in soldiers get up for any order that could move them.
     if (cmd.kind !== CMD_STOP && cmd.kind !== CMD_GUARD && cmd.kind !== CMD_ABILITY && cmd.kind !== CMD_GARRISON && cmd.kind !== CMD_PAUSE) for (const u of units) this.dug[u] = 0;
-    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_GET_OUT)) {
+    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_RESEARCH)) {
       units.sort((a, b) => a - b);
       this.base?.command(cmd, units);
       return;
@@ -2175,7 +2241,7 @@ export class World {
       this.hull[i] = 0;
       this.turret[i] = 0;
       this.utype[i] = type;
-      this.hp[i] = UNITS[type]!.hp;
+      this.hp[i] = this.maxHp(i);
       this.radius[i] = UNITS[type]!.radius;
       this.hitBy[i] = -1;
       this.worth[i] = 0;
@@ -2187,6 +2253,7 @@ export class World {
       this.inside[i] = -1;
       this.corroded[i] = 0;
       this.off[i] = 0;
+      this.slowed[i] = 0;
       this.alive[i] = 1;
       this.team[i] = team;
       this.squadOf[i] = -1;
@@ -3336,6 +3403,8 @@ export class World {
         (this.base && this.alive[i] && this.hp[i]! < this.maxHp(i) && this.maintained(i) ? STATE_MENDING : 0) |
         (this.corroded[i]! > this.tick ? STATE_CORRODED : 0) |
         (this.off[i]! > this.tick ? STATE_OFF : 0) |
+        (this.upgraded(i, UPGRADE_ARMOR) ? STATE_PLATED : 0) |
+        (this.slowed[i]! > this.tick ? STATE_SLOWED : 0) |
         (viewer < 0 || this.team[i] === viewer ? (aboard.get(i) ?? 0) << STATE_LOAD_SHIFT : 0);
       out[o + U_COOL] = this.cool[i]!;
     }
@@ -3360,6 +3429,8 @@ export class World {
           ok = this.sees(viewer, a, all[e + 2]!) || this.sees(viewer, all[e + 3]!, all[e + 4]!);
           break;
         case EV_PULSE:
+        case EV_PATCH:
+        case EV_SALVAGED:
           ok = this.sees(viewer, all[e + 2]!, all[e + 3]!);
           break;
         case EV_DESTROYED:
@@ -3372,6 +3443,7 @@ export class World {
         case EV_UNIT_READY:
         case EV_SOLD:
         case EV_PROMOTED:
+        case EV_RESEARCHED:
           ok = all[e + 3] === viewer;
           break;
         default:
@@ -3493,8 +3565,12 @@ export class World {
         // Left out while there is none, so saves from before 0.13.0 still check out.
         if (this.corroded[i]! > this.tick) mix(this.corroded[i]!);
         if (this.off[i]! > this.tick) mix(this.off[i]!);
+        if (this.slowed[i]! > this.tick) mix(this.slowed[i]!);
       }
       if (this.gasSum) mix(this.gasSum);
+      for (let k = 0; k < this.wrecks.length; k += WRECK_STRIDE) {
+        if (this.wrecks[k + 4] && this.wrecks[k + 3]! > this.tick) for (let v = 0; v < WRECK_STRIDE; v++) mix(this.wrecks[k + v]!);
+      }
       for (let s = 0; s < this.shellCount; s++) {
         mix(this.shellWeapon[s]!);
         mix(this.shellTeam[s]!);

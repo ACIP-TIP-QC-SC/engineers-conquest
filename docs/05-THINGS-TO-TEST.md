@@ -3,9 +3,16 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.17.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.18.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.18.0: Tier 2, part 2 (about 10 minutes)
+
+- [ ] **18-1 Concrete Pumper:** Battle lab, Civil with 3 Concrete Pumpers and 5 Compactors against 10 Striders, enemy attacks. *Sprayed enemies turn gray and drive at half speed.*
+- [ ] **18-2 Wrecks:** Battle lab, Mechanical with 2 Recovery Rigs and 10 Bulwarks against 10 Compactors, enemy attacks. *Destroyed vehicles leave dark wrecks. When it is quiet, the rigs drive to them and the wrecks disappear one by one. Your damaged vehicles near a rig get better.*
+- [ ] **18-3 Research:** in a match as Mechanical, build a Machine Shop, tap it, tap Plated Armor. *A green line fills up; then a message says it is ready, and your vehicles have more health.*
+- [ ] **18-4 Thick Wall:** in a match as Civil with a Materials Testing Lab, draw a Thick Wall over a Concrete Wall. *The wall gets taller at once.*
 
 ### v0.17.0: Tier 2, part 1 (about 15 minutes)
 

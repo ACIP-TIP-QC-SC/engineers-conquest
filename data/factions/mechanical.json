@@ -134,6 +134,22 @@
         "speed": 768,
         "splash": 1280
       }
+    },
+    {
+      "id": "recoveryRig",
+      "name": "Recovery Rig",
+      "later": 5,
+      "requires": ["machineShop"],
+      "role": "tank",
+      "sight": 9,
+      "look": "harvester",
+      "armor": "heavy",
+      "cost": 800,
+      "hp": 900,
+      "speed": 180,
+      "radius": 820,
+      "turn": 128,
+      "rig": 1
     }
   ],
   "buildings": [
@@ -221,7 +237,8 @@
         "scrapCrawler",
         "strider",
         "bulwark",
-        "hammerfallWalker"
+        "hammerfallWalker",
+        "recoveryRig"
       ]
     },
     {

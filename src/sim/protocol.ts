@@ -67,6 +67,8 @@ export interface SnapshotMessage {
   winner?: number;
   /** Match mode, while any gas is in sight: GAS_STRIDE values a tile (world.ts). */
   gas?: Int32Array;
+  /** Match mode, while any wreck is in sight: WRECK_STRIDE values a wreck (world.ts). */
+  wrecks?: Int32Array;
 }
 
 export interface SavedMessage {

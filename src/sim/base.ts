@@ -10,6 +10,7 @@ import {
   CMD_DEQUEUE,
   CMD_GARRISON,
   CMD_GET_OUT,
+  CMD_RESEARCH,
   CMD_HARVEST,
   CMD_QUEUE,
   CMD_RALLY,
@@ -35,10 +36,11 @@ import {
   PLACE_UNREACHABLE,
   canPlace,
   lockReason,
+  thickens,
   type PlaceWorld,
   unitNeeds,
 } from './placement';
-import { ABOARD, World, type MatchSetup } from './world';
+import { ABOARD, EV_PATCH, World, type MatchSetup } from './world';
 import { SMALL, type TileMap } from './map';
 import { reveal } from './fog';
 import { pack, unpack, type Packed } from './save';
@@ -99,6 +101,9 @@ export interface Building {
   corroded: number;
   /** The update until which a pulse keeps this defense switched off. */
   off: number;
+  /** What it researches: a number in COMBAT.upgrades plus 1, or 0; and the hundredths of Scrap paid for it. */
+  research: number;
+  rSpent: number;
 }
 
 export interface Player {
@@ -119,6 +124,8 @@ export interface Player {
   bankUsed: number;
   surge: number;
   surgeCool: number;
+  /** Finished research: a bit for each of COMBAT.upgrades. */
+  upgrades: number;
 }
 
 export interface Field extends FieldDef {
@@ -169,7 +176,7 @@ export const H_UNLOAD = 4;
 export const H_WAIT = 5;
 
 /** Values per building in a snapshot. */
-export const BUILDING_STRIDE = 31;
+export const BUILDING_STRIDE = 33;
 export const BS_TYPE = 0;
 export const BS_OWNER = 1;
 export const BS_TX = 2;
@@ -198,13 +205,16 @@ export const BS_AIM = 28;
 export const BS_INSIDE = 29;
 /** A fence pylon's live fences: tiles to the next pylon east (low 3 bits) and south (next 3 bits). */
 export const BS_LINK = 30;
+/** The player's own research: the number of the upgrade plus 1 (0 for none), and how far it is, 0..1000. */
+export const BS_RESEARCH = 31;
+export const BS_RESEARCH_PROGRESS = 32;
 
 /**
  * Values per player in a snapshot: faction, Scrap (whole), power made, power
  * used, then the results: units trained, lost and destroyed, buildings lost
  * and destroyed.
  */
-export const PLAYER_STRIDE = 13;
+export const PLAYER_STRIDE = 14;
 export const PS_BUILT = 4;
 export const PS_LOST = 5;
 export const PS_KILLED = 6;
@@ -216,6 +226,8 @@ export const PS_OUT = 9;
 export const PS_BACKUP = 10;
 export const PS_SURGE = 11;
 export const PS_SURGE_COOL = 12;
+/** Finished research, a bit each. */
+export const PS_UPGRADES = 13;
 /** Values per salvage field in a snapshot: x, y, radius (tiles), amount, max. */
 export const FIELD_STRIDE = 5;
 
@@ -232,6 +244,11 @@ export const EV_BUILDING_HIT = 9;
 export const EV_MATCH_OVER = 10;
 /** A player's HQ fell in a match of more than two: player. */
 export const EV_PLAYER_OUT = 13;
+// 14 and 15 are the world's.
+/** [EV_RESEARCHED, upgrade, 0, player, 0, 0, 0] */
+export const EV_RESEARCHED = 16;
+/** [EV_SALVAGED, unit, wreck x, wreck y, player, Scrap, 0]: a Recovery Rig takes a wreck apart. */
+export const EV_SALVAGED = 17;
 /** Lightning between two spots: a jump of chain lightning, or a shock from a fence: x, y, x, y (sub-tiles). (11 is the world's.) */
 export const EV_ARC = 12;
 
@@ -302,6 +319,7 @@ export class Base {
       bankUsed: 0,
       surge: 0,
       surgeCool: 0,
+      upgrades: 0,
     }));
     this.fields = map.fields.map((f) => ({ ...f, max: f.amount }));
     this.place = { width: map.width, height: map.height, noBuild: map.ground.noBuild, buildings: this.buildings, fields: this.fields };
@@ -449,7 +467,7 @@ export class Base {
     unpack(this, arrays);
     s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
     this.buildings.length = 0;
-    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, corroded: b.corroded ?? 0, off: b.off ?? 0, queue: [...b.queue] });
+    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, corroded: b.corroded ?? 0, off: b.off ?? 0, research: b.research ?? 0, rSpent: b.rSpent ?? 0, queue: [...b.queue] });
     s.fields.forEach(([amount, max], k) => {
       this.fields[k]!.amount = amount;
       this.fields[k]!.max = max;
@@ -502,6 +520,8 @@ export class Base {
       linkSeen: 0,
       corroded: 0,
       off: 0,
+      research: 0,
+      rSpent: 0,
     });
     this.world.map.setFootprint(tx, ty, t.w, t.h, id);
     return id;
@@ -739,11 +759,14 @@ export class Base {
     this.updateBanks();
     this.updateConstruction();
     this.updateProduction();
+    this.updateResearch();
     if (tick % 15 === 7) {
       this.updateBays();
       this.updateDecon();
     }
     if (tick % 15 === 3) this.maintainTurrets();
+    if (tick % 15 === 5) this.updatePumpers();
+    if (tick % 15 === 11) this.updateRigs();
     if (tick % 60 === 59) {
       const income = Math.trunc((ECONOMY.quarryIncomePerMinute * 100) / 15);
       for (const b of this.buildings) {
@@ -1122,6 +1145,112 @@ export class Base {
     }
   }
 
+  /** Research goes on like training: it is paid for as it goes, and slows down in a power shortage. */
+  private updateResearch(): void {
+    for (const b of this.buildings) {
+      if (b.state !== B_DONE || !b.research) continue;
+      const up = COMBAT.upgrades[b.research - 1]!;
+      const p = this.players[b.owner]!;
+      let rate = ECONOMY.buildCScrapPerTick;
+      if (this.lowPower(b.owner)) rate = Math.trunc((rate * ECONOMY.lowPowerPercent) / 100);
+      const pay = Math.min(rate, up.cost * 100 - b.rSpent, p.cScrap);
+      p.cScrap -= pay;
+      b.rSpent += pay;
+      if (b.rSpent < up.cost * 100) continue;
+      this.finishResearch(b.owner, b.research - 1);
+      b.research = 0;
+      b.rSpent = 0;
+    }
+  }
+
+  /** Player `owner` has upgrade `k` from now on; more HP counts for the vehicles there are too. */
+  finishResearch(owner: number, k: number): void {
+    const w = this.world;
+    const mine: number[] = [];
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && w.team[i] === owner) mine.push(i);
+    const before = mine.map((i) => w.maxHp(i));
+    this.players[owner]!.upgrades |= 1 << k;
+    mine.forEach((i, n) => {
+      w.hp[i]! += w.maxHp(i) - before[n]!;
+    });
+    w.emit(EV_RESEARCHED, k, 0, owner, 0, 0, 0);
+  }
+
+  /** Building `b` of player `owner` may research upgrade `k`: nobody is at it, and it isn't done. */
+  private mayResearch(b: Building, k: number): boolean {
+    const up = COMBAT.upgrades[k];
+    if (!up || b.state !== B_DONE || BUILDINGS[b.type]!.id !== up.at || (this.players[b.owner]!.upgrades >> k) & 1) return false;
+    return !this.buildings.some((o) => o !== b && o.owner === b.owner && o.state === B_DONE && o.research === k + 1);
+  }
+
+  private commandResearch(cmd: Command): void {
+    const b = this.ownDone(cmd.target);
+    const k = cmd.upgrade ?? -1;
+    if (!b || !Number.isInteger(k) || (k >= 0 && !this.mayResearch(b, k))) return;
+    if (b.research === k + 1) return;
+    this.players[b.owner]!.cScrap += b.rSpent;
+    b.rSpent = 0;
+    b.research = k < 0 ? 0 : k + 1;
+  }
+
+  /** Once a second, Concrete Pumpers with nothing to fire at patch the nearest damaged building of their side, for free. */
+  private updatePumpers(): void {
+    const w = this.world;
+    for (let i = 0; i < w.unitCount; i++) {
+      const patch = UNITS[w.utype[i]!]!.patch;
+      if (!patch || !w.alive[i] || w.inside[i]! >= 0 || w.off[i]! > w.tick || w.target[i]! >= 0) continue;
+      let best = -1;
+      let bestD = COMBAT.patchRadius + 1;
+      this.buildings.forEach((b, id) => {
+        if (b.state !== B_DONE || b.hp >= BUILDINGS[b.type]!.hp || this.world.foes(b.owner, w.team[i]!)) return;
+        const [px, py] = this.nearestPoint(id, w.x[i]!, w.y[i]!);
+        const d = F.distance(px, py, w.x[i]!, w.y[i]!);
+        if (d < bestD) [best, bestD] = [id, d];
+      });
+      if (best < 0) continue;
+      const b = this.buildings[best]!;
+      b.hp = Math.min(BUILDINGS[b.type]!.hp, b.hp + patch);
+      const [mx, my] = this.middleOf(best);
+      w.emit(EV_PATCH, i, w.x[i]!, w.y[i]!, mx, my, 0);
+    }
+  }
+
+  /**
+   * Once a second, Recovery Rigs mend their player's vehicles near them for free (two
+   * don't mend one faster) and take the nearest wreck in reach apart for Scrap. An idle
+   * one drives to a wreck it can see.
+   */
+  private updateRigs(): void {
+    const w = this.world;
+    const { radius, tenthsPerSecond, scrapPerSecond, seekRadius } = COMBAT.rig;
+    const rigs: number[] = [];
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && UNITS[w.utype[i]!]!.rig && w.inside[i]! < 0 && w.off[i]! <= w.tick) rigs.push(i);
+    if (rigs.length === 0) return;
+    for (let j = 0; j < w.unitCount; j++) {
+      if (!w.alive[j] || !isVehicle(w.utype[j]!) || w.inside[j]! >= 0) continue;
+      const full = w.maxHp(j);
+      if (w.hp[j]! >= full) continue;
+      if (!rigs.some((i) => i !== j && w.team[i] === w.team[j] && F.distance(w.x[i]!, w.y[i]!, w.x[j]!, w.y[j]!) <= radius)) continue;
+      w.hp[j] = Math.min(full, w.hp[j]! + Math.max(1, Math.trunc((full * tenthsPerSecond) / 1000)));
+    }
+    for (const i of rigs) {
+      const p = w.team[i]!;
+      let k = w.nearestWreck(p, w.x[i]!, w.y[i]!, radius);
+      if (k >= 0) {
+        const take = Math.min(scrapPerSecond, w.wrecks[k + 4]!);
+        w.wrecks[k + 4]! -= take;
+        // One being taken apart doesn't rot away.
+        w.wrecks[k + 3] = Math.max(w.wrecks[k + 3]!, w.tick + 30);
+        this.players[p]!.cScrap += take * 100;
+        w.emit(EV_SALVAGED, i, w.wrecks[k]!, w.wrecks[k + 1]!, p, take, 0);
+        continue;
+      }
+      if (w.order[i] !== ORDER_IDLE) continue;
+      k = w.nearestWreck(p, w.x[i]!, w.y[i]!, seekRadius);
+      if (k >= 0) w.moveUnit(i, w.wrecks[k]!, w.wrecks[k + 1]!);
+    }
+  }
+
   /** A new unit leaves building `id` by its exit and heads for the rally point. Returns it, or -1. */
   private rollOut(id: number, type: number): number {
     const w = this.world;
@@ -1427,6 +1556,8 @@ export class Base {
       b.aiNext++;
     }
     if (w.tick >= COMBAT.opponent.techTicks) this.techUp(p);
+    const shop = this.buildings.find((b) => b.owner === p && b.state === B_DONE && !b.research && COMBAT.upgrades.some((_, k) => this.mayResearch(b, k)));
+    if (shop) shop.research = 1 + COMBAT.upgrades.findIndex((_, k) => this.mayResearch(shop, k));
     if (w.tick >= COMBAT.opponent.harvesterTicks) this.moreHarvesters(p);
     const goal = this.computerTarget(p, gatherX, gatherY);
     const at = goal >= 0 ? this.middleOf(goal) : null;
@@ -1611,6 +1742,9 @@ export class Base {
       case CMD_GET_OUT:
         for (const u of units) this.getOut(u, false);
         return;
+      case CMD_RESEARCH:
+        this.commandResearch(cmd);
+        return;
       case CMD_PAUSE: {
         const b = this.buildings[cmd.target ?? -1];
         if (b && b.owner === 0 && (b.state === B_RISING || (b.state === B_DONE && b.repairing))) b.paused = cmd.on === 1 ? 1 : 0;
@@ -1731,9 +1865,26 @@ export class Base {
       w.emit(EV_REFUSED, firstWhy, type, 0, 0, 0, 0);
       return;
     }
-    for (let k = 0; k < ok.length; k += 2) this.addBuilding(type, 0, ok[k]!, ok[k + 1]!, B_RISING);
+    for (let k = 0; k < ok.length; k += 2) {
+      const old = this.world.map.building[ok[k + 1]! * w.map.width + ok[k]!]!;
+      if (old >= 0) this.thicken(old, type);
+      else this.addBuilding(type, 0, ok[k]!, ok[k + 1]!, B_RISING);
+    }
     this.mapChanged(0);
     this.updateFences();
+  }
+
+  /** Wall segment `id` becomes the thicker `type` at once, for the difference in price, if there is Scrap for it. */
+  private thicken(id: number, type: number): void {
+    const b = this.buildings[id]!;
+    const [from, to] = [BUILDINGS[b.type]!, BUILDINGS[type]!];
+    const p = this.players[b.owner]!;
+    const pay = (to.cost - from.cost) * 100;
+    if (p.cScrap < pay) return;
+    p.cScrap -= pay;
+    b.type = type;
+    b.spent += pay;
+    b.hp += to.hp - from.hp;
   }
 
   /** PLACE_OK when the player may start a building of `type` at (tx, ty) and the spot isn't walled off. */
@@ -1742,6 +1893,9 @@ export class Base {
     const why = canPlace(this.place, 0, this.players[0]!.faction, type, tx, ty);
     if (why !== PLACE_OK) return why;
     const t = BUILDINGS[type]!;
+    // A wall drawn over a thinner one: that spot is taken, and stays so.
+    const old = this.buildings[w.map.building[ty * w.map.width + tx]!];
+    if (old && thickens(old, 0, type)) return PLACE_OK;
     for (let y = ty; y < ty + t.h; y++) {
       for (let x = tx; x < tx + t.w; x++) if (!w.viewOf(0).reachable[y * w.map.width + x]) return PLACE_UNREACHABLE;
     }
@@ -1972,6 +2126,10 @@ export class Base {
         out[o + BS_QUEUE + 2 * k] = u;
         out[o + BS_QUEUE + 2 * k + 1] = b.queue.filter((q) => q === u).length;
       });
+      if (b.owner === viewer || viewer < 0) {
+        out[o + BS_RESEARCH] = b.research;
+        out[o + BS_RESEARCH_PROGRESS] = b.research ? Math.trunc((b.rSpent * 10) / COMBAT.upgrades[b.research - 1]!.cost) : 0;
+      }
       const head = b.queue.length > 0 ? UNITS[b.queue[0]!]!.cost * 100 : 0;
       out[o + BS_QUEUE_PROGRESS] = head > 0 ? Math.trunc((b.qSpent * 1000) / head) : 0;
       out[o + BS_RALLY_X] = b.rallyX;
@@ -1998,6 +2156,7 @@ export class Base {
       out[k * PLAYER_STRIDE + PS_BACKUP] = this.hasBank(k) ? COMBAT.bank.backupTicks - p.bankUsed : 0;
       out[k * PLAYER_STRIDE + PS_SURGE] = p.surge;
       out[k * PLAYER_STRIDE + PS_SURGE_COOL] = p.surgeCool;
+      out[k * PLAYER_STRIDE + PS_UPGRADES] = p.upgrades;
     });
     return out;
   }
@@ -2024,6 +2183,7 @@ export class Base {
       mix(p.bKilled);
       if (p.out) mix(1); // left out while 0, so saves from before 0.15.0 still check out
       if (p.bankUsed || p.surge || p.surgeCool) for (const v of [p.bankUsed, p.surge, p.surgeCool]) mix(v); // the same for 0.17.0
+      if (p.upgrades) mix(p.upgrades);
     }
     mix(this.winner);
     for (let p = 1; p < this.players.length; p++) {
@@ -2063,6 +2223,7 @@ export class Base {
       if (b.link || b.linkSeen) mix(b.link * 64 + b.linkSeen);
       if (b.corroded > this.world.tick) mix(b.corroded);
       if (b.off > this.world.tick) mix(b.off);
+      if (b.research) mix(b.research * 1_000_000 + b.rSpent);
       if (b.paused) mix(1); // left out while 0, so saves from 0.9.0 still check out
     }
     for (const f of this.fields) mix(f.amount);

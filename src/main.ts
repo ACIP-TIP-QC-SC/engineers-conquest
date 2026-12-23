@@ -2,7 +2,7 @@ import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
 import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, sidesOn, type MapDef } from './sim/catalog';
-import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, type Command } from './sim/commands';
+import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import { playerLooks, shortName, slotsOf, type PlayerLook } from './ui/players';
 import {
@@ -15,6 +15,8 @@ import {
   BS_QUEUE_LEN,
   BS_QUEUE_PROGRESS,
   BS_RALLY_X,
+  BS_RESEARCH,
+  BS_RESEARCH_PROGRESS,
   BS_RALLY_Y,
   BS_STATE,
   BS_TX,
@@ -24,6 +26,7 @@ import {
   EV_BUILDING_HIT,
   EV_BUILDING_LOST,
   EV_PLAYER_OUT,
+  EV_RESEARCHED,
   EV_BUILT,
   PS_BKILLED,
   PS_BLOST,
@@ -42,6 +45,7 @@ import {
   PS_BACKUP,
   PS_SURGE,
   PS_SURGE_COOL,
+  PS_UPGRADES,
   isVehicle,
   drawnInLines,
   gridSurplus,
@@ -72,6 +76,7 @@ import {
   STATE_DUG,
   STATE_INSIDE,
   STATE_LOAD_SHIFT,
+  STATE_PLATED,
   STATE_RANK,
   U_COOL,
   U_FLAGS,
@@ -262,6 +267,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   lastSnapshotAt = now;
   scene.addEvents(msg.events, now);
   scene.setGas(msg.gas ?? null);
+  scene.setWrecks(msg.wrecks ?? null, msg.tick);
   if (msg.fog) {
     fogBuf = msg.fog;
     scene.setFog(fogBuf);
@@ -735,7 +741,7 @@ const host: ControlsHost = {
   abilityWait(u) {
     const t = UNITS[typeOf(u)]!;
     const hp = next[u * UNIT_STRIDE + U_HP] ?? 0;
-    if (t.ability === 'overdrive' && hp <= Math.trunc((fullHp(t.index, stateOf(u) & STATE_RANK) * COMBAT.overdrive.hpCostPercent) / 100)) return -1;
+    if (t.ability === 'overdrive' && hp <= Math.trunc((fullHp(t.index, stateOf(u) & STATE_RANK, (stateOf(u) & STATE_PLATED) !== 0) * COMBAT.overdrive.hpCostPercent) / 100)) return -1;
     if (t.ability === 'charge' && !enemyBuildingNear(u)) return -1;
     return next[u * UNIT_STRIDE + U_COOL] ?? 0;
   },
@@ -1179,6 +1185,8 @@ function airOnly(weapon: number): boolean {
 function purpose(t: (typeof BUILDINGS)[number]): string {
   if (t.scrubTiles) return ' · minimap, and clears enemy gas near it';
   if (t.role === 'repair' && FACTIONS[t.faction]!.decon) return ' · repairs vehicles near it and washes acid off';
+  if (t.replaces >= 0) return ` · draw it over ${BUILDINGS[t.replaces]!.name}s to thicken them`;
+  if (COMBAT.upgrades.some((u) => u.at === t.id)) return ' · researches upgrades';
   if (t.role === 'bank') return ' · backup power for defenses, and Surge';
   return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.role === 'fence' ? ' · live fence to the next pylon' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
 }
@@ -1401,6 +1409,7 @@ function refreshBuildingPanel(): void {
     const bar = slots.querySelector<HTMLElement>('.bar');
     if (bar) bar.style.width = qlen > 0 ? `${bval(id, BS_QUEUE_PROGRESS) / 10}%` : '0';
   }
+  refreshUpgrades(id, b.state === B_DONE ? COMBAT.upgrades.filter((u) => u.at === t.id) : []);
   // Once started, a repair goes on until the building is whole, unless it is paused or cancelled.
   repairBtn.hidden = b.state !== B_DONE || repairing;
   repairBtn.disabled = hp >= t.hp;
@@ -1418,8 +1427,46 @@ function refreshBuildingPanel(): void {
     ty: b.ty,
     w: t.w,
     h: t.h,
-    height: b.state === B_DONE ? buildingHeight(t.role) : 0.3,
+    height: b.state === B_DONE ? buildingHeight(t) : 0.3,
     ...(training && rx >= 0 ? { rallyX: rx / SUB, rallyZ: bval(id, BS_RALLY_Y) / SUB } : {}),
+  });
+}
+
+/** The research buttons in the panel of building `id`: tap to start, tap again to stop. */
+function refreshUpgrades(id: number, list: typeof COMBAT.upgrades): void {
+  const box = $('#bp-research');
+  box.hidden = list.length === 0;
+  if (list.length === 0) return;
+  const have = playerBuf[PS_UPGRADES] ?? 0;
+  const at = placed.map((b, k) => (b.owner === 0 && b.state === B_DONE ? bval(k, BS_RESEARCH) : 0));
+  const row = $('#bp-upgrades');
+  if (row.dataset.key !== String(id)) {
+    row.dataset.key = String(id);
+    row.replaceChildren(
+      ...list.map((up) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.upgrade = up.id;
+        btn.append(document.createElement('span'), Object.assign(document.createElement('i'), { className: 'bar' }));
+        btn.addEventListener('click', () => {
+          const k = COMBAT.upgrades.indexOf(up);
+          const stop = bval(id, BS_RESEARCH) === k + 1;
+          sendCommand({ kind: CMD_RESEARCH, units: [], target: id, upgrade: stop ? -1 : k });
+          sound.play(stop ? 'cancel' : 'order');
+        });
+        return btn;
+      }),
+    );
+  }
+  list.forEach((up, n) => {
+    const k = COMBAT.upgrades.indexOf(up);
+    const btn = row.children[n] as HTMLButtonElement;
+    const done = ((have >> k) & 1) === 1;
+    const mine = bval(id, BS_RESEARCH) === k + 1;
+    const progress = mine ? bval(id, BS_RESEARCH_PROGRESS) / 10 : 0;
+    btn.disabled = done || (!mine && at.includes(k + 1));
+    setText(btn.firstElementChild as HTMLElement, `${up.name}\n${done ? 'Done' : mine ? `${Math.floor(progress)}%\nStop` : `${up.note}\n${up.cost}`}`);
+    (btn.lastElementChild as HTMLElement).style.width = `${progress}%`;
   });
 }
 
@@ -1563,6 +1610,10 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
     toast(`${UNITS[ev[e + 2]!]!.name} ready`);
   } else if (type === EV_SOLD && ev[e + 3] === 0) {
     toast(`${BUILDINGS[ev[e + 2]!]!.name} sold: +${ev[e + 4]} Scrap`);
+  } else if (type === EV_RESEARCHED && ev[e + 3] === 0) {
+    const up = COMBAT.upgrades[ev[e + 1]!]!;
+    toast(`${up.name} is ready: ${up.note}`);
+    sound.play('group');
   } else if (type === EV_PLAYER_OUT) {
     playerOut(ev[e + 1]!);
   } else if (type === EV_BUILDING_LOST && isOut(ev[e + 3]!)) {
@@ -2283,6 +2334,8 @@ hudEl.hidden = !settings.hud;
   aboard: (u: number) => stateOf(u) >> STATE_LOAD_SHIFT,
   /** Tiles with gas drawn on them. */
   gasTiles: () => scene.gasShown,
+  /** Wrecks drawn. */
+  wrecks: () => scene.wrecksShown,
   isLab: () => isLab(),
   overShown: () => overShown,
   /** Saves the match now, as the autosave does. */

@@ -831,17 +831,38 @@ body[data-mode='match'] #hud {
   background: rgb(255 255 255 / 0.18);
 }
 
-#bp-units {
+#bp-units,
+#bp-upgrades {
   display: flex;
   gap: 6px;
   margin-top: 6px;
 }
 
-#bp-units button {
+#bp-upgrades button {
+  position: relative;
+  overflow: hidden;
+  white-space: pre-line;
+}
+
+#bp-upgrades .bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  width: 0;
+  background: #6fdc7a;
+}
+
+#bp-units button,
+#bp-upgrades button {
   flex: 1;
   min-height: 52px;
   font-size: 12px;
   line-height: 1.15;
+}
+
+#bp-upgrades button {
+  min-height: 72px;
 }
 
 #bpanel .note {

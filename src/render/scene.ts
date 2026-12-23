@@ -26,6 +26,7 @@ import {
   EV_DESTROYED,
   EV_FIRED,
   EV_PULSE,
+  EV_PATCH,
   EVENT_STRIDE,
   FLAG_ALIVE,
   FLAG_OWNER_SHIFT,
@@ -34,6 +35,9 @@ import {
   GAS_STRIDE,
   STATE_CORRODED,
   STATE_OFF,
+  STATE_PLATED,
+  STATE_SLOWED,
+  WRECK_STRIDE,
   STATE_DUG,
   STATE_INSIDE,
   STATE_LOAD_SHIFT,
@@ -99,8 +103,9 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
 };
 
 /** How tall a finished building of this role is drawn, in tiles. */
-export function buildingHeight(role: BuildingRole): number {
-  return BUILDING_HEIGHT[role];
+export function buildingHeight(t: BuildingType): number {
+  // A Thick Wall stands taller than the wall it was.
+  return BUILDING_HEIGHT[t.role] * (t.replaces >= 0 ? 1.5 : 1);
 }
 
 /**
@@ -166,6 +171,13 @@ const FOG_STEP = 14;
 const OVERDRIVE_GLOW = new THREE.Color(0xff6a1a);
 const STIM_GLOW = new THREE.Color(0xff4fd8);
 const GAS_TRAIL_GLOW = new THREE.Color(0xe8ff4a);
+/** Wet concrete: sprayed, and on what it slows. */
+const CONCRETE = new THREE.Color(0xb9b6ae);
+/** Wrecks on the ground. */
+const WRECK = new THREE.Color(0x2b2724);
+/** A wreck sinks away in its last updates. */
+const WRECK_SINK_TICKS = 45;
+const MAX_WRECKS = 200;
 /** Switched off by a pulse. */
 const SWITCHED_OFF = new THREE.Color(0x20242c);
 /** Bolts drawn outward for a pulse. */
@@ -252,6 +264,8 @@ interface Puff {
   start: number;
   life: number;
   size: number;
+  /** Its colour, when not that of gas. */
+  colour?: THREE.Color;
 }
 
 export interface SceneStats {
@@ -320,6 +334,7 @@ export class BattleScene {
   /** Gas lying on the ground, and the puffs of sprays and acid. */
   private readonly gas: THREE.InstancedMesh;
   private readonly puffs: THREE.InstancedMesh;
+  private readonly wrecks: THREE.InstancedMesh;
   /** By tile: how much of a full puff to show (0..1), and how much is drawn now. */
   private readonly gasTiles = new Map<number, { goal: number; now: number }>();
   private puffList: Puff[] = [];
@@ -487,6 +502,8 @@ export class BattleScene {
 
     const puff = puffTexture();
     const cloud = (opacity: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ map: puff, transparent: true, opacity, depthWrite: false });
+    this.wrecks = this.instanced(hullGeo, new THREE.MeshLambertMaterial({ color: WRECK }), MAX_WRECKS, false);
+    this.wrecks.visible = false;
     this.gas = this.instanced(new THREE.PlaneGeometry(1, 1), cloud(0.5), 512, false, true);
     this.puffs = this.instanced(new THREE.PlaneGeometry(1, 1), cloud(0.6), MAX_PUFFS, false, true);
     const canister = (side: number): THREE.BufferGeometry => new THREE.CylinderGeometry(0.27, 0.27, 1.25, 10).rotateZ(Math.PI / 2).translate(-0.3, 0.95, side * 0.31);
@@ -742,7 +759,7 @@ export class BattleScene {
       const rising = state === B_RISING;
       if (t.role === 'repair' && !rising && buf[o + BS_OWNER] === 0) this.bays.push([cx, cz]);
       const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
-      const height = BUILDING_HEIGHT[t.role] * p;
+      const height = buildingHeight(t) * p;
       // Walls fill their tile so a line of them joins up.
       const inset = t.role === 'wall' ? 0.04 : t.role === 'fence' ? 0.6 : 0.3;
       const w = t.w - inset;
@@ -898,7 +915,7 @@ export class BattleScene {
     const t = BUILDINGS[g.type]!;
     const cells = g.cells ?? [g.tx, g.ty];
     const n = Math.min(GHOST_MAX, cells.length >> 1);
-    const height = BUILDING_HEIGHT[t.role];
+    const height = buildingHeight(t);
     for (let k = 0; k < n; k++) {
       const x = cells[2 * k]! + t.w / 2;
       const z = cells[2 * k + 1]! + t.h / 2;
@@ -1037,7 +1054,7 @@ export class BattleScene {
           const up = unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y;
           this.boltList.push({ ax: sx, ay: from + up, az: sy, bx: ex, by: to + 0.45, bz: ey, start: now });
         } else if (fired && fired.cone > 0) {
-          this.spray(sx, from + (unit < 0 ? 1.4 : 0.55), sy, ex, to + 0.4, ey, fired.cone * ANGLE_TO_RAD, now);
+          this.spray(sx, from + (unit < 0 ? 1.4 : 0.55), sy, ex, to + 0.4, ey, fired.cone * ANGLE_TO_RAD, now, fired.slow > 0 ? CONCRETE : undefined);
         } else if (fired && fired.melee > 0) {
           // A blow, not a shot: only the hit shows.
           this.blastList.push({ x: ex, y: ey, z: to + 0.5, start: now, size: 0.3 });
@@ -1049,6 +1066,11 @@ export class BattleScene {
       } else if (type === EV_ARC) {
         const [ax, az, bx, bz] = [1, 2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         this.boltList.push({ ax, ay: this.heightAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + 0.45, bz, start: now });
+      } else if (type === EV_PATCH) {
+        const [x, z, bx, bz] = [2, 3, 4, 5].map((k) => events[e + k]! / SUB) as [number, number, number, number];
+        for (let k = 0; k < 3; k++) {
+          this.puffList.push({ ax: x, ay: this.heightAt(x, z) + 0.9, az: z, bx, by: this.heightAt(bx, bz) + 0.8, bz, start: now + k * 160, life: SPRAY_MS * 1.5, size: 0.6, colour: CONCRETE });
+        }
       } else if (type === EV_PULSE) {
         const [x, z, r] = [2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number];
         const y = this.heightAt(x, z) + 0.6;
@@ -1074,14 +1096,32 @@ export class BattleScene {
   }
 
   /** Puffs fanned over a spray's cone (`half` to each side, in radians). */
-  private spray(ax: number, ay: number, az: number, x: number, y: number, z: number, half: number, now: number): void {
+  private spray(ax: number, ay: number, az: number, x: number, y: number, z: number, half: number, now: number, colour?: THREE.Color): void {
     const far = Math.hypot(x - ax, z - az);
     const way = Math.atan2(z - az, x - ax);
     for (let k = 0; k < SPRAY_PUFFS; k++) {
       const a = way + ((2 * k) / (SPRAY_PUFFS - 1) - 1) * half * 0.8;
       const d = far * (k % 2 ? 0.75 : 1);
-      this.puffList.push({ ax, ay, az, bx: ax + Math.cos(a) * d, by: y, bz: az + Math.sin(a) * d, start: now + k * 25, life: SPRAY_MS, size: 0.45 + far * 0.2 });
+      this.puffList.push({ ax, ay, az, bx: ax + Math.cos(a) * d, by: y, bz: az + Math.sin(a) * d, start: now + k * 25, life: SPRAY_MS, size: 0.45 + far * 0.2, ...(colour && { colour }) });
     }
+  }
+
+  /** Wrecks in sight (WRECK_STRIDE values each) at rules update `tick`, or null for none. */
+  setWrecks(buf: Int32Array | null, tick: number): void {
+    const m = this.wrecks.instanceMatrix.array as Float32Array;
+    const n = buf ? Math.min(MAX_WRECKS, buf.length / WRECK_STRIDE) : 0;
+    for (let k = 0; k < n; k++) {
+      const o = k * WRECK_STRIDE;
+      const x = buf![o]! / SUB;
+      const z = buf![o + 1]! / SUB;
+      // Every wreck lies its own way, tilted.
+      const a = (buf![o]! * 31 + buf![o + 1]!) % 6.283;
+      const sink = Math.min(1, (buf![o + 3]! - tick) / WRECK_SINK_TICKS);
+      writeYaw(m, k, Math.cos(a), Math.sin(a), x, this.heightAt(x, z) - 0.12 - (1 - sink) * 0.5, z, 0.16, -0.1);
+    }
+    this.wrecks.count = n;
+    this.wrecks.visible = n > 0;
+    this.wrecks.instanceMatrix.needsUpdate = true;
   }
 
   /** Drops of acid thrown up round a spot. */
@@ -1101,6 +1141,11 @@ export class BattleScene {
       if (p) p.goal = goal;
       else this.gasTiles.set(buf[o]!, { goal, now: 0 });
     }
+  }
+
+  /** Wrecks drawn. */
+  get wrecksShown(): number {
+    return this.wrecks.count;
   }
 
   /** Tiles with gas drawn on them. */
@@ -1180,6 +1225,7 @@ export class BattleScene {
       const faction = type?.faction ?? -1;
       this.unitColour(faction, team, body);
       if (state & STATE_CORRODED) body.lerp(CORRODED, 0.55);
+      if (state & STATE_SLOWED) body.lerp(CONCRETE, 0.6);
       if (state & STATE_OFF) body.lerp(SWITCHED_OFF, 0.7);
       if (state & STATE_OVERDRIVE) body.lerp(type?.ability === 'stim' ? STIM_GLOW : type?.ability === 'gasTrail' ? GAS_TRAIL_GLOW : OVERDRIVE_GLOW, 0.55);
       const trim = this.playerColours[team] ?? FACTION_TRIMS[faction] ?? TEAM_COLOURS[team ? 1 : 0]!;
@@ -1201,7 +1247,7 @@ export class BattleScene {
         }
         continue;
       }
-      if (type && type.role === 'harvester') {
+      if (type && (type.role === 'harvester' || type.look === 'harvester')) {
         if (nc < MAX_IN_MATCH) {
           writeYaw(cm, nc, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
           writeYaw(nm, nb, Math.cos(ha), Math.sin(ha), x, g, y, slopeX, slopeZ);
@@ -1297,7 +1343,7 @@ export class BattleScene {
     if (next[i * UNIT_STRIDE + U_STATE]! & STATE_MENDING) return true;
     if (this.bays.length === 0) return false;
     const type = next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT;
-    if (!UNITS[type] || !isVehicle(type) || next[i * UNIT_STRIDE + U_HP]! >= fullHp(type, next[i * UNIT_STRIDE + U_STATE]! & STATE_RANK)) return false;
+    if (!UNITS[type] || !isVehicle(type) || next[i * UNIT_STRIDE + U_HP]! >= fullHp(type, next[i * UNIT_STRIDE + U_STATE]! & STATE_RANK, (next[i * UNIT_STRIDE + U_STATE]! & STATE_PLATED) !== 0)) return false;
     return this.bays.some(([x, z]) => Math.hypot(this.drawX[i]! - x, this.drawZ[i]! - z) <= ECONOMY.bayRadius / SUB);
   }
 
@@ -1347,7 +1393,7 @@ export class BattleScene {
       this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, backs * 16);
       writeColour(backCol, backs++, BAR_BACK);
       const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
-      const maxHp = !type || type.index === 0 ? CONFIG.tank.hp : fullHp(type.index, rank);
+      const maxHp = !type || type.index === 0 ? CONFIG.tank.hp : fullHp(type.index, rank, (next[i * UNIT_STRIDE + U_STATE]! & STATE_PLATED) !== 0);
       const f = Math.max(0, Math.min(1, next[i * UNIT_STRIDE + U_HP]! / maxHp));
       // Start the fill at the bar's left edge, measured along the camera's right.
       this.pos.set(-BAR_W / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(x, bar, z));
@@ -1541,7 +1587,7 @@ export class BattleScene {
       const s = p.size * (0.3 + 0.7 * out) * (t > 0.7 ? (1 - t) / 0.3 : 1);
       this.pos.set(lerp(p.ax, p.bx, out), lerp(p.ay, p.by, out), lerp(p.az, p.bz, out));
       this.tmp.compose(this.pos, this.billboard, this.scl.set(s, s, s)).toArray(pm, n * 16);
-      writeColour(pc, n++, GAS_LIGHT);
+      writeColour(pc, n++, p.colour ?? GAS_LIGHT);
     }
     for (const [m, count] of [
       [this.gas, k],

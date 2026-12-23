@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENT_STRIDE, EV_PULSE, STATE_OFF, UNIT_STRIDE, U_STATE, World, matchConfig } from '../../src/sim/world';
+import { EVENT_STRIDE, EV_PULSE, STATE_OFF, STATE_PLATED, STATE_SLOWED, UNIT_STRIDE, U_STATE, WRECK_STRIDE, World, matchConfig } from '../../src/sim/world';
 import { BS_WORKING, BUILDING_STRIDE, PLAYER_STRIDE, PS_BACKUP, PS_SURGE, PS_SURGE_COOL } from '../../src/sim/base';
 import {
   BUILDINGS,
@@ -13,9 +13,12 @@ import {
   MAP_OPEN,
   OPEN_GROUND,
   UNITS,
+  UPGRADE_ARMOR,
+  UPGRADE_FIRE,
+  UPGRADE_SPEED,
   WEAPONS,
 } from '../../src/sim/catalog';
-import { CMD_ABILITY, CMD_MOVE, CMD_QUEUE } from '../../src/sim/commands';
+import { CMD_ABILITY, CMD_BUILD_WALL, CMD_MOVE, CMD_QUEUE, CMD_RESEARCH } from '../../src/sim/commands';
 import { CONFIG } from '../../src/sim/config';
 import * as F from '../../src/sim/fixed';
 import { B_DONE, unitNeeds } from '../../src/sim/placement';
@@ -337,5 +340,201 @@ describe('the Capacitor Bank', () => {
     };
     const [plain, fast] = [shots(false), shots(true)];
     expect(fast).toBeGreaterThanOrEqual(Math.floor(plain * 1.35));
+  });
+});
+
+describe('the Concrete Pumper', () => {
+  it('slows every enemy in its spray to half speed for 5 seconds, and not its own side', () => {
+    const w = field([FACTION_CIVIL, FACTION_MECHANICAL]);
+    const p = w.addUnit(0, unit('concretePumper'), at(60), at(60));
+    const friend = quiet(w, 0, 'compactor', 65.5, 60);
+    const foes = [quiet(w, 1, 'strider', 63.8, 60.8), quiet(w, 1, 'strider', 63.8, 59.2)];
+    for (let t = 0; t < 60 && !(state(w, foes[0]!) & STATE_SLOWED); t++) w.step();
+    expect(foes.map((u) => state(w, u) & STATE_SLOWED)).toEqual([STATE_SLOWED, STATE_SLOWED]);
+    expect(state(w, friend) & STATE_SLOWED).toBe(0);
+    w.reload[p] = 1_000_000;
+    const slow = weaponOf('concretePumper').slow;
+    expect(slow).toBe(75);
+    steps(w, slow + 30);
+    expect(state(w, foes[0]!) & STATE_SLOWED).toBe(0);
+  });
+
+  it('a slowed unit drives at half its speed', () => {
+    const run = (slowed: boolean): number => {
+      const w = field([FACTION_MECHANICAL, FACTION_CIVIL]);
+      const u = quiet(w, 0, 'strider', 60, 60);
+      w.applyCommand({ kind: CMD_MOVE, units: [u], x: at(90), y: at(60) });
+      steps(w, 30);
+      const x = w.x[u]!;
+      if (slowed) w.slowed[u] = w.tick + 60;
+      steps(w, 45);
+      return w.x[u]! - x;
+    };
+    const most = 45 * UNITS[unit('strider')]!.speed;
+    expect(run(true) / most).toBeCloseTo(0.5, 1);
+    expect(run(false) / most).toBeGreaterThan(0.6);
+  });
+
+  it('patches the nearest damaged building or wall of its side for free when it has nothing to fire at', () => {
+    const w = match([FACTION_CIVIL, FACTION_MECHANICAL]);
+    const [x, y] = near(w, 10, 0);
+    const wall = add(w, 'concreteWall', 0, x, y);
+    w.base!.buildings[wall]!.hp = 100;
+    w.addUnit(0, unit('concretePumper'), at(x + 2.5), at(y + 0.5));
+    const scrap = w.base!.players[0]!.cScrap;
+    steps(w, 15 * 4 + 5);
+    expect(w.base!.buildings[wall]!.hp).toBeGreaterThanOrEqual(100 + 4 * UNITS[unit('concretePumper')]!.patch);
+    steps(w, 15 * 20);
+    expect(w.base!.buildings[wall]!.hp).toBe(BUILDINGS[building('concreteWall')]!.hp);
+    expect(w.base!.players[0]!.cScrap).toBe(scrap);
+  });
+});
+
+describe('wrecks and the Recovery Rig', () => {
+  /** Destroys unit u at once. */
+  const destroy = (w: World, u: number): void => w.kill(u, 1 - w.team[u]!, -1);
+
+  it('vehicles leave wrecks that rot away after a minute; soldiers leave none', () => {
+    const w = field([FACTION_MECHANICAL, FACTION_CIVIL]);
+    quiet(w, 0, 'rivetman', 40, 40);
+    quiet(w, 1, 'hardhat', 80, 80);
+    destroy(w, quiet(w, 1, 'hardhat', 60, 60));
+    expect(w.writeWrecks().length).toBe(0);
+    destroy(w, quiet(w, 1, 'compactor', 62, 60));
+    expect([...w.writeWrecks()]).toEqual([at(62), at(60), unit('compactor'), COMBAT.wrecks.ticks + w.tick, UNITS[unit('compactor')]!.cost / 4]);
+    reloads(w, 100);
+    steps(w, COMBAT.wrecks.ticks);
+    expect(w.writeWrecks().length).toBe(0);
+  });
+
+  it('an idle rig drives to a wreck and gets a quarter of its price in Scrap', () => {
+    const w = field([FACTION_MECHANICAL, FACTION_CIVIL]);
+    const rig = quiet(w, 0, 'recoveryRig', 60, 60);
+    quiet(w, 1, 'hardhat', 100, 100);
+    destroy(w, quiet(w, 1, 'compactor', 68, 60));
+    const before = w.base!.players[0]!.cScrap;
+    steps(w, 15 * 15);
+    expect(w.x[rig]!).toBeGreaterThan(at(63));
+    expect(w.writeWrecks().length / WRECK_STRIDE).toBe(0);
+    expect(w.base!.players[0]!.cScrap - before).toBe((UNITS[unit('compactor')]!.cost / 4) * 100);
+  });
+
+  it('mends vehicles near it, not soldiers, not itself, and not those further off', () => {
+    const w = field([FACTION_MECHANICAL, FACTION_CIVIL]);
+    const rig = quiet(w, 0, 'recoveryRig', 60, 60);
+    const list = [rig, quiet(w, 0, 'bulwark', 62, 60), quiet(w, 0, 'rivetman', 60, 62), quiet(w, 0, 'bulwark', 70, 60)];
+    quiet(w, 1, 'hardhat', 100, 100);
+    for (const u of list) w.hp[u] = 50;
+    steps(w, 60); // before Field Maintenance sets in
+    expect(list.map((u) => (w.hp[u]! > 50 ? 1 : 0))).toEqual([0, 1, 0, 0]);
+    expect(w.hp[list[1]!]).toBe(50 + 4 * Math.trunc((UNITS[unit('bulwark')]!.hp * COMBAT.rig.tenthsPerSecond) / 1000));
+  });
+});
+
+describe('Machine Shop research', () => {
+  const player = (w: World) => w.base!.players[0]!;
+  function shop(): { w: World; id: number } {
+    const w = match([FACTION_MECHANICAL, FACTION_CIVIL]);
+    player(w).cScrap = 1_000_000;
+    add(w, 'combustionPlant', 0, ...near(w, 10, 8));
+    return { w, id: add(w, 'machineShop', 0, ...near(w, 10, 0)) };
+  }
+  const research = (w: World, id: number, upgrade: number): void => w.applyCommand({ kind: CMD_RESEARCH, units: [], target: id, upgrade });
+
+  it('Plated Armor costs its price and gives vehicles, there and new, a fifth more HP; soldiers none', () => {
+    const { w, id } = shop();
+    const old = quiet(w, 0, 'bulwark', ...near(w, 16, 4));
+    const man = quiet(w, 0, 'rivetman', ...near(w, 18, 4));
+    const before = player(w).cScrap;
+    research(w, id, UPGRADE_ARMOR);
+    for (let t = 0; t < 3000 && !player(w).upgrades; t++) w.step();
+    expect(player(w).upgrades).toBe(1 << UPGRADE_ARMOR);
+    expect(before - player(w).cScrap).toBe(COMBAT.upgrades[UPGRADE_ARMOR]!.cost * 100);
+    const full = UNITS[unit('bulwark')]!.hp;
+    expect(w.hp[old]).toBe((full * 6) / 5);
+    expect(state(w, old) & STATE_PLATED).toBe(STATE_PLATED);
+    expect(w.hp[quiet(w, 0, 'bulwark', ...near(w, 16, 8))]).toBe((full * 6) / 5);
+    expect(w.hp[man]).toBe(UNITS[unit('rivetman')]!.hp);
+    const cost = player(w).cScrap;
+    research(w, id, UPGRADE_ARMOR); // done already
+    steps(w, 30);
+    expect(player(w).cScrap).toBe(cost);
+    reloads(w, 60);
+  });
+
+  it('stopping gives the Scrap back, and only a Machine Shop can do it', () => {
+    const { w, id } = shop();
+    const before = player(w).cScrap;
+    research(w, id - 1, UPGRADE_FIRE);
+    research(w, id, UPGRADE_FIRE);
+    steps(w, 60);
+    expect(player(w).cScrap).toBeLessThan(before);
+    reloads(w, 30);
+    research(w, id, -1);
+    expect(player(w).cScrap).toBe(before);
+    steps(w, 30);
+    expect([player(w).cScrap, player(w).upgrades]).toEqual([before, 0]);
+  });
+
+  it('Geared Transmission and Autoloader make vehicles 15% faster on the road and at the gun', () => {
+    const run = (up: number): [number, number] => {
+      const w = field([FACTION_MECHANICAL, FACTION_CIVIL]);
+      if (up >= 0) w.base!.finishResearch(0, up);
+      const mover = quiet(w, 0, 'bulwark', 40, 40);
+      w.applyCommand({ kind: CMD_MOVE, units: [mover], x: at(80), y: at(40) });
+      const gun = w.addUnit(0, unit('strider'), at(60), at(80));
+      const foe = quiet(w, 1, 'compactor', 64, 80);
+      let shots = 0;
+      let last = 0;
+      steps(w, 60);
+      const x = w.x[mover]!;
+      for (let t = 0; t < 150; t++) {
+        w.step();
+        w.hp[foe] = 1000;
+        if (w.reload[gun]! > last) shots++;
+        last = w.reload[gun]!;
+      }
+      return [w.x[mover]! - x, shots];
+    };
+    const [plain, fast, quick] = [run(-1), run(UPGRADE_SPEED), run(UPGRADE_FIRE)];
+    expect(fast[0] / plain[0]).toBeGreaterThan(1.12);
+    expect(fast[0] / plain[0]).toBeLessThan(1.18);
+    expect(quick[1] / plain[1]).toBeGreaterThan(1.05);
+  });
+});
+
+describe('the Thick Wall', () => {
+  it('drawn over Concrete Walls it thickens them at once for the difference; elsewhere it goes up as usual', () => {
+    const w = match([FACTION_CIVIL, FACTION_MECHANICAL]);
+    const b = w.base!;
+    add(w, 'generatorYard', 0, ...near(w, 10, 8));
+    const [x, y] = near(w, 8, 0);
+    const walls = [0, 1, 2].map((k) => add(w, 'concreteWall', 0, x + k, y));
+    b.buildings[walls[1]!]!.hp = 90;
+    const type = building('thickWall');
+    const draw = () => w.applyCommand({ kind: CMD_BUILD_WALL, units: [], building: type, x, y, x2: x + 3, y2: y });
+    draw(); // no lab yet
+    expect(b.buildings[walls[0]!]!.type).toBe(building('concreteWall'));
+    add(w, 'materialsTestingLab', 0, ...near(w, 14, 8));
+    const before = b.players[0]!.cScrap;
+    const count = b.buildings.length;
+    draw();
+    expect(walls.map((id) => b.buildings[id]!.type)).toEqual([type, type, type]);
+    expect(walls.map((id) => b.buildings[id]!.hp)).toEqual([780, 480, 780]);
+    expect(before - b.players[0]!.cScrap).toBe(3 * 24 * 100);
+    expect(b.buildings.length).toBe(count + 1); // the fourth segment is new
+    draw(); // nothing left to thicken
+    expect(b.players[0]!.cScrap).toBe(before - 3 * 24 * 100);
+    reloads(w, 60);
+  });
+
+  it("can't be drawn over another player's walls", () => {
+    const w = match([FACTION_CIVIL, FACTION_CIVIL]);
+    add(w, 'generatorYard', 0, ...near(w, 10, 8));
+    add(w, 'materialsTestingLab', 0, ...near(w, 14, 8));
+    const [x, y] = near(w, 8, 0);
+    const theirs = add(w, 'concreteWall', 1, x, y);
+    w.applyCommand({ kind: CMD_BUILD_WALL, units: [], building: building('thickWall'), x, y, x2: x, y2: y });
+    expect(w.base!.buildings[theirs]!.type).toBe(building('concreteWall'));
   });
 });

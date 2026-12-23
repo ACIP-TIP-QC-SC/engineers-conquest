@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.0: Tier 2, part 2
+
+- **Civil:** the Concrete Pumper sprays quick-set concrete that halves enemies' speed for 5 seconds, and
+  patches damaged buildings and walls for free. The Thick Wall has twice the HP; draw it over Concrete
+  Walls to thicken them at once.
+- **Mechanical:** the Recovery Rig mends vehicles near it and takes wrecks apart for a quarter of their
+  price. The Machine Shop researches Plated Armor (+20% health), Geared Transmission (+15% speed) and
+  Autoloader (+15% fire rate) for every vehicle and mech.
+- **Wrecks:** destroyed vehicles leave a wreck for a minute, on every side.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.17.0: Tier 2, part 1
 
 - **Tier 2 labs now unlock things.** Cards say which lab is still needed.

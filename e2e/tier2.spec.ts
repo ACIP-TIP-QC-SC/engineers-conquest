@@ -58,3 +58,35 @@ test('Electrical: the EMP Van needs its lab, Pulse stops the tanks near it, and 
   await expect(page.locator('#power-text')).toContainText(/Surge \d+ s/);
   expect(errors).toEqual([]);
 });
+
+test('Mechanical: a Recovery Rig turns wrecks into Scrap, and the Machine Shop researches', async ({ page }) => {
+  test.setTimeout(90_000);
+  // A Mechanical base with a Machine Shop, and a Recovery Rig beside four wrecks.
+  const save = readFileSync(new URL('./fixtures/tier2-mech.json', import.meta.url), 'utf8');
+  await page.addInitScript((s) => {
+    if (!localStorage.getItem('ec-save')) localStorage.setItem('ec-save', `{"savedAt":1,"version":"0.18.0","save":${s}}`);
+  }, save);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await page.locator('#mm-continue').click();
+  await expect(page.locator('#main-menu')).toBeHidden();
+
+  // The four wrecks hold a quarter of two Compactors and two Concrete Pumpers.
+  await expect.poll(() => ec(page, 'e.wrecks()')).toBe(4);
+  await expect.poll(() => ec(page, 'e.wrecks()'), { timeout: 40_000 }).toBe(0);
+  expect(await ec(page, 'e.scrap()')).toBe(5000 + 2 * 300 + 2 * 225);
+
+  const shop = (await ec<Building[]>(page, 'e.buildingsOf(0)')).find((b) => b[1] === 'machineShop')!;
+  await ec(page, `e.look(${shop[4]}, ${shop[5]}, 24)`);
+  const [x, y] = await ec<[number, number]>(page, `e.tileScreen(${shop[4]}, ${shop[5]})`);
+  await page.touchscreen.tap(x, y);
+  const armor = page.locator('[data-upgrade="platedArmor"]');
+  await expect(armor).toContainText('+20% health');
+  await armor.click();
+  await expect(armor).toContainText(/\d+%\s*Stop/);
+  await armor.click();
+  await expect(armor).toContainText('1000');
+  await expect.poll(() => ec(page, 'e.scrap()')).toBe(6050);
+  expect(errors).toEqual([]);
+});

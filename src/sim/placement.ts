@@ -100,7 +100,7 @@ export function canPlace(w: PlaceWorld, owner: number, faction: number, type: nu
   for (const b of w.buildings) {
     if (b.state === B_GONE) continue;
     const bt = BUILDINGS[b.type]!;
-    if (overlaps(tx, ty, t.w, t.h, b.tx, b.ty, bt.w, bt.h)) return PLACE_BLOCKED;
+    if (overlaps(tx, ty, t.w, t.h, b.tx, b.ty, bt.w, bt.h) && !thickens(b, owner, type)) return PLACE_BLOCKED;
   }
   for (const f of w.fields) {
     // Closest point of the footprint to the field's centre tile.
@@ -122,6 +122,11 @@ export function canPlace(w: PlaceWorld, owner: number, faction: number, type: nu
     }
   }
   return near ? PLACE_OK : PLACE_TOO_FAR;
+}
+
+/** Whether a wall of type `type` may be drawn over `b` to thicken it. */
+export function thickens(b: PlacedBuilding, owner: number, type: number): boolean {
+  return b.owner === owner && b.state === B_DONE && b.type === BUILDINGS[type]!.replaces;
 }
 
 function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): boolean {

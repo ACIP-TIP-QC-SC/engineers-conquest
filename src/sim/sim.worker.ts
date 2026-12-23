@@ -114,6 +114,11 @@ function tick(): void {
       message.gas = gas;
       transfer.push(gas.buffer);
     }
+    const wrecks = world.writeWrecks(PLAYER_TEAM);
+    if (wrecks.length > 0) {
+      message.wrecks = wrecks;
+      transfer.push(wrecks.buffer);
+    }
     transfer.push(message.buildings.buffer, message.players.buffer, message.fields.buffer);
     // The update just made was number tick - 1.
     if (world.fogOn && (freshFog || (world.tick - 1) % COMBAT.fog.everyTicks === 0)) {

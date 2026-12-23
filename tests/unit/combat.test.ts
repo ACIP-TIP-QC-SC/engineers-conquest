@@ -93,7 +93,7 @@ describe('damage and armor', () => {
   it('gives every fighting unit a weapon and every defense a gun; harvesters and carriers have none', () => {
     for (const u of UNITS) {
       if (u.index === 0) continue;
-      expect(u.weapon >= 0, u.id).toBe(u.role === 'tank' && u.look !== 'carrier');
+      expect(u.weapon >= 0, u.id).toBe(u.role === 'tank' && u.look !== 'carrier' && !u.rig);
     }
     for (const b of BUILDINGS) expect(b.weapon >= 0, b.id).toBe(b.role === 'defense');
   });

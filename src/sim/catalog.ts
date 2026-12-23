@@ -82,6 +82,8 @@ export interface Weapon {
   gasTicks: number;
   /** 1 for fists: drawn as a blow, not a shot. */
   melee: number;
+  /** How long a unit it hits stays slowed, in updates. */
+  slow: number;
   /** 1 when what it hits is corroded: it takes more damage from everything for a while. */
   corrode: number;
   /** A hit on a building also hits one soldier inside, with this share of the damage (0 for none). */
@@ -115,6 +117,8 @@ export interface BuildingType {
   garrison: number;
   /** How far round it it clears enemy gas, in tiles (0 for not at all). */
   scrubTiles: number;
+  /** The wall this one may be drawn over, to thicken it, or -1. */
+  replaces: number;
 }
 
 export interface UnitType {
@@ -160,6 +164,10 @@ export interface UnitType {
   regen: number;
   /** 1 for a soldier too big to be run over. */
   uncrushable: number;
+  /** HP a second it gives back to a damaged building near it (Concrete Pumper). */
+  patch: number;
+  /** 1 for a Recovery Rig: mends vehicles near it and takes wrecks apart for Scrap. */
+  rig: number;
 }
 
 export interface Faction {
@@ -273,6 +281,7 @@ interface RawWeapon {
   gas?: number;
   gasTicks?: number;
   melee?: number;
+  slow?: number;
   corrode?: number;
   garrisonPercent?: number;
 }
@@ -316,6 +325,8 @@ interface RawFaction {
     brace?: number;
     regen?: number;
     uncrushable?: number;
+    patch?: number;
+    rig?: number;
     weapon?: RawWeapon;
   }[];
   buildings: {
@@ -330,13 +341,14 @@ interface RawFaction {
     requires: string[];
     max?: number;
     /**
-     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0, 4 for 0.17.0),
+     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0, 4 for 0.17.0, 5 for 0.18.0),
      * so older saves keep their type numbers. Give anything new the next number.
      */
     later?: number;
     trains?: string[];
     sight?: number;
     garrison?: number;
+    replaces?: string;
     scrubTiles?: number;
     weapon?: RawWeapon;
   }[];
@@ -401,6 +413,16 @@ export interface Combat {
    * of enough power win back one of those, and its Surge (defenses fire `surgePercent` faster).
    */
   bank: { backupTicks: number; refillTicks: number; surgePercent: number; surgeTicks: number; cooldownTicks: number };
+  /** How fast a slowed unit drives, in percent. */
+  slowPercent: number;
+  /** How near a Concrete Pumper must be to a building to patch it (sub-tiles). */
+  patchRadius: number;
+  /** Destroyed vehicles leave wrecks: how long they lie, and the Scrap in them as a share of the unit's price. */
+  wrecks: { ticks: number; scrapPercent: number };
+  /** Recovery Rig: how far it works, how fast it mends (tenths of a percent of full HP) and takes wrecks apart, and how far an idle one goes for a wreck. */
+  rig: { radius: number; tenthsPerSecond: number; scrapPerSecond: number; seekRadius: number };
+  /** Research, in the order of their bits in Player.upgrades: more HP, more speed, faster fire. For every vehicle and mech of the player. */
+  upgrades: { id: string; name: string; at: string; cost: number; percent: number; note: string }[];
   /** Carriers: how near a soldier must come to climb in (sub-tiles, between their edges), and the share of its HP it keeps when the carrier is destroyed. */
   carrier: { boardReach: number; wreckHpPercent: number };
   /** Chain lightning: how far it jumps (sub-tiles), and the share of the damage the next target takes. */
@@ -446,6 +468,7 @@ function makeWeapon(raw: RawWeapon, index: number, path: string): Weapon {
     gas: raw.gas ?? 0,
     gasTicks: raw.gasTicks ?? COMBAT.gas.ticks,
     melee: raw.melee ?? 0,
+    slow: raw.slow ?? 0,
     corrode: raw.corrode ?? 0,
     garrisonPercent: raw.garrisonPercent ?? 0,
   };
@@ -501,6 +524,8 @@ export const UNITS: UnitType[] = [
     brace: 0,
     regen: 0,
     uncrushable: 0,
+    patch: 0,
+    rig: 0,
   },
 ];
 
@@ -526,6 +551,7 @@ function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][
     sight: b.sight ?? COMBAT.fog.buildingSight,
     garrison: b.garrison ?? 0,
     scrubTiles: b.scrubTiles ?? 0,
+    replaces: -1, // below
   });
 }
 
@@ -556,6 +582,8 @@ function addUnitType(raw: RawFaction, f: number, u: RawFaction['units'][number])
     brace: u.brace ?? 0,
     regen: u.regen ?? 0,
     uncrushable: u.uncrushable ?? 0,
+    patch: u.patch ?? 0,
+    rig: u.rig ?? 0,
   });
 }
 
@@ -605,6 +633,7 @@ addLater(2);
 addFaction(RAW_FACTIONS[3]!);
 addLater(3);
 addLater(4);
+addLater(5);
 for (const fac of FACTIONS) fac.hq = BUILDINGS.findIndex((b) => b.faction === fac.index && b.role === 'hq');
 
 // What each building needs and trains, by id (the faction's own, or the test tank).
@@ -620,6 +649,7 @@ RAW_FACTIONS.forEach((raw, f) => {
   for (const b of raw.buildings) {
     const t = BUILDINGS[typeOf(b.id)]!;
     t.requires = needs(b.id, b.requires);
+    if (b.replaces) t.replaces = needs(b.id, [b.replaces])[0]!;
     t.trains = (b.trains ?? []).map((id) => {
       const u = UNITS.findIndex((x) => x.id === id && (x.faction === f || x.faction === -1));
       if (u < 0) throw new Error(`${raw.id}.${b.id} trains unknown ${id}`);
@@ -634,9 +664,15 @@ export const RANK_VETERAN = 1;
 export const RANK_ELITE = 2;
 export const RANK_NAMES = ['', 'Veteran', 'Elite'] as const;
 
-/** Full hit points of a unit type at a rank. */
-export function fullHp(type: number, rank: number): number {
-  return Math.trunc((UNITS[type]!.hp * COMBAT.veterancy.hpPercent[rank]!) / 100);
+/** Numbers in COMBAT.upgrades, and bits in Player.upgrades. */
+export const UPGRADE_ARMOR = 0;
+export const UPGRADE_SPEED = 1;
+export const UPGRADE_FIRE = 2;
+
+/** Full hit points of a unit type at a rank, with or without Plated Armor. */
+export function fullHp(type: number, rank: number, plated = false): number {
+  const hp = Math.trunc((UNITS[type]!.hp * COMBAT.veterancy.hpPercent[rank]!) / 100);
+  return plated ? Math.trunc((hp * (100 + COMBAT.upgrades[UPGRADE_ARMOR]!.percent)) / 100) : hp;
 }
 
 /** Whether a unit can go inside a building that takes a garrison: soldiers with a gun (not charges). */

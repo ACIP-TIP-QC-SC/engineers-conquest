@@ -109,6 +109,31 @@
         "speed": 768,
         "splash": 1536
       }
+    },
+    {
+      "id": "concretePumper",
+      "name": "Concrete Pumper",
+      "later": 5,
+      "requires": ["materialsTestingLab"],
+      "role": "tank",
+      "sight": 9,
+      "look": "artillery",
+      "armor": "light",
+      "cost": 900,
+      "hp": 480,
+      "speed": 170,
+      "radius": 820,
+      "turn": 128,
+      "patch": 25,
+      "weapon": {
+        "type": "explosive",
+        "damage": 14,
+        "range": 5120,
+        "reload": 20,
+        "speed": 8192,
+        "cone": 420,
+        "slow": 75
+      }
     }
   ],
   "buildings": [
@@ -212,7 +237,8 @@
       "trains": [
         "dumpHauler",
         "compactor",
-        "rockfallLauncher"
+        "rockfallLauncher",
+        "concretePumper"
       ]
     },
     {
@@ -369,6 +395,19 @@
         "speed": 2048,
         "splash": 768
       }
+    },
+    {
+      "id": "thickWall",
+      "name": "Thick Wall",
+      "role": "wall",
+      "later": 5,
+      "size": [1, 1],
+      "cost": 48,
+      "power": 0,
+      "hp": 780,
+      "tier": 2,
+      "requires": ["materialsTestingLab"],
+      "replaces": "concreteWall"
     }
   ]
 }
