@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Updated 2026-12-23 at v0.23.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
+Updated 2026-12-23 at v0.24.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
 
 Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
@@ -731,7 +731,13 @@ Measured for v0.14.0 on the build computer, 500 against 500 on Canyon Crossing w
 - [x] Claude: Phase 5, part 1: the computer opponent with four levels (v0.22.0)
 - [x] Claude: Phase 5, part 2: special units, flank attacks and raids on harvesters (v0.23.0)
 - [ ] You: the end-of-Phase-4 test
-- [ ] Claude: plan and build Phase 6 (art, sound, polish)
+- [x] Claude: Phase 6, part 1: detailed models for all units (v0.24.0)
+- [ ] Claude: Phase 6, part 2: textured ground, water, city and scenery (v0.25.0)
+- [ ] Claude: Phase 6, part 3: detailed buildings (v0.26.0)
+- [ ] Claude: Phase 6, part 4: fire, smoke and weapon effects (v0.27.0)
+- [ ] Claude: Phase 6, part 5: sound effects, music and voice lines (v0.28.0)
+- [ ] Claude: Phase 6, part 6: interface polish and the speed check (v0.29.0)
+- [ ] You and Claude: Phase 7, tuning together
 
 ## Phase 5 plan: the computer opponent (2026-12-23, under the owner's approval in advance)
 
@@ -745,6 +751,22 @@ Measured for v0.14.0 on the build computer, 500 against 500 on Canyon Crossing w
 | Attacks | Waves of a set worth that grow with each wave; Expert waits for a big army. Everything defends when the base is attacked |
 | Part 2 (v0.23.0) | EMP Van, Fume Carrier, Tunnel Boring Machine, Sky Crane and Pillbox garrisons; attacks on the flank from Hard on; raids on harvesters by Expert; soldiers leave gas |
 | Checks | Computers play each other on all maps and factions: each level beats the one below it, matches end in 15 to 30 minutes, rules stay under 24 ms |
+
+## Phase 6 plan: art, sound and polish (2026-12-23, under the owner's approval in advance)
+
+**Goal:** the finished look and sound, at 60 fps on the iPad 10th gen, all made by the game's own code.
+
+| Part | How it works |
+| --- | --- |
+| Models | Built in code from blocks, wheels, tracks and barrels (`src/render/kit.ts`), so there are no files to download and nothing of anyone else's. Each kind of unit is one or two draw calls. 300 to 1,500 triangles each, about half from far away |
+| Surfaces | Sixteen small pictures painted by code (`src/render/skins.ts`): panels, treads, glass, concrete, brick, rust and so on, with how much each shines |
+| Movement | Wheels, tracks, legs, rotors and drills are turned by the graphics chip, which costs the main processor nothing |
+| Ground | Painted textures for grass, sand, snow, rock, dirt and road that blend into each other; moving water; trees, bushes, ruins, lamps and wrecks beside the paths |
+| Light | Warm sun, cool shade, shadows fitted to the view |
+| Buildings | All of them with their own models, turning parts, smoke when damaged, and scaffolding while going up |
+| Effects | Muzzle flashes, tracers, fire, smoke, sparks, dust behind vehicles, scorch marks |
+| Sound | Effects and music made by code on the iPad; voice lines with placeholder audio until the owner records them |
+| Checks | Every unit and building has a model within its budget; the 1,000-unit speed test on the iPad after the last part |
 
 ## Appendix A: faction design (approved)
 

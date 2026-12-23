@@ -3,9 +3,17 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.23.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.24.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.24.0: detailed units (about 10 minutes; buildings and ground get their finished look in the next releases)
+
+- [ ] **24-1 Look:** Battle lab, 5 of several units of your faction, view close. *Every unit is easy to recognize. Which ones don't look right to you?*
+- [ ] **24-2 Movement:** send them around. *Wheels roll, tracks run, mechs and soldiers walk, rotors turn, and nothing slides or shakes.*
+- [ ] **24-3 Size:** *Are soldiers large enough to see and tap in the normal view? They are drawn a quarter larger than before.*
+- [ ] **24-4 Colours:** in a four-player match, *can you still tell at a glance whose units are whose?*
+- [ ] **24-5 Speed:** repeat the 1,000-unit speed test (14-1) and note the frame rate. *Target: 60 fps. If it is lower, try Menu > Stress panel > Unit detail: Simple, and note that number too.*
 
 ### v0.23.0: the computer's tactics (look for these in the matches of v0.22.0; no extra matches needed)
 

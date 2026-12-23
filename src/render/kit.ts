@@ -1,0 +1,475 @@
+import * as THREE from 'three';
+import { SKIN, skins, type Skin } from './skins';
+
+/**
+ * A kit for building models in code. A model is put together from blocks, wheels, tracks,
+ * barrels and so on; the kit melts them into one shape with one material, so that all
+ * units of a kind are one draw call. Models face +x, stand on y = 0, and are measured in tiles.
+ *
+ * Moving parts move in the graphics chip: each corner knows what it hangs on (`rig`),
+ * and each unit says how far it has driven, whether it moves, and how far its gun has kicked back.
+ */
+
+/** How a part moves: not at all, turning wheel, running track, stepping leg, rotor about the upright, drill about +x, or kicking back with the gun. */
+const RIG_NONE = 0;
+const RIG_WHEEL = 1;
+const RIG_TRACK = 2;
+const RIG_LEG = 3;
+const RIG_ROTOR = 4;
+const RIG_DRILL = 5;
+const RIG_RECOIL = 6;
+
+type Rig = readonly [kind: number, a: number, b: number, c: number];
+
+/** What a part is painted: the unit's own colour, its owner's, or a colour of its own. */
+export type Paint = 'body' | 'trim' | number;
+
+export interface Look {
+  /** 'body' when left out. */
+  paint?: Paint;
+  skin?: Skin;
+  /** Brighter or darker than its colour. */
+  shade?: number;
+  /** It gives light. */
+  glow?: boolean;
+  /** Left out of the simple version, drawn from far away. */
+  fine?: boolean;
+  /** Turned about x, y and z (radians) round its own middle. */
+  turn?: readonly [number, number, number];
+  /** Pictures per tile, or 'fit' for one over the whole face. */
+  scale?: number | 'fit';
+  rig?: Rig;
+}
+
+export const STEEL = 0x8b9096;
+export const DARK = 0x3a3d42;
+export const BLACK = 0x1c1d20;
+export const RUBBER = 0x2a2a2c;
+export const GLASS = 0x35506a;
+export const HAZARD = 0xe8b32a;
+export const RUST = 0x8a5638;
+export const SKINTONE = 0xc99a72;
+export const CONCRETE = 0xa8a59c;
+export const BRASS = 0xc9a24a;
+export const COPPER = 0xb8703c;
+export const LIGHT = 0xffe9b0;
+
+const tmpColour = new THREE.Color();
+
+export class Kit {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly skin: number[] = [];
+  private readonly paint: number[] = [];
+  private readonly rig: number[] = [];
+  /** Everything added is moved and mirrored by this. */
+  private frame = new THREE.Matrix4();
+
+  /** With `simple`, parts marked fine are left out. */
+  constructor(readonly simple = false) {}
+
+  /** Adds what `make` builds, moved to (x, y, z) and turned about the upright. */
+  at(x: number, y: number, z: number, make: () => void, turn = 0, scale = 1): this {
+    const old = this.frame;
+    this.frame = old.clone().multiply(new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z)).scale(new THREE.Vector3(scale, scale, scale));
+    make();
+    this.frame = old;
+    return this;
+  }
+
+  /** Twice: once on each side (z and -z). `side` is 1 and -1. */
+  both(make: (side: 1 | -1) => void): this {
+    make(1);
+    make(-1);
+    return this;
+  }
+
+  /** A block `w` long (x), `h` tall (y) and `d` wide (z), its middle at (x, y, z). */
+  box(w: number, h: number, d: number, x: number, y: number, z: number, look: Look = {}): this {
+    return this.block(w, h, d, w, d, 0, x, y, z, look);
+  }
+
+  /** A block whose top is `tw` by `td` and shifted by `shift` along x: slopes, wedges, turrets. */
+  block(w: number, h: number, d: number, tw: number, td: number, shift: number, x: number, y: number, z: number, look: Look = {}): this {
+    const [a, b, c] = [w / 2, h / 2, d / 2];
+    const [ta, tc] = [tw / 2, td / 2];
+    // Corners: bottom four, then top four, going round.
+    const p = [[-a, -b, -c], [a, -b, -c], [a, -b, c], [-a, -b, c], [-ta + shift, b, -tc], [ta + shift, b, -tc], [ta + shift, b, tc], [-ta + shift, b, tc]] as const;
+    const out: number[] = [];
+    for (const [i, j, k, l] of [[4, 7, 6, 5], [1, 5, 6, 2], [0, 3, 7, 4], [3, 2, 6, 7], [0, 4, 5, 1], [0, 1, 2, 3]] as const) out.push(...p[i], ...p[j], ...p[k], ...p[i], ...p[k], ...p[l]);
+    return this.flat(out, x, y, z, look);
+  }
+
+  /** A round part: radius `r0` at the bottom, `r1` at the top, standing up unless turned. */
+  tube(r0: number, r1: number, h: number, x: number, y: number, z: number, look: Look = {}, sides = 10, open = false): this {
+    const g = new THREE.CylinderGeometry(r1, r0, h, this.simple ? Math.max(5, sides >> 1) : sides, 1, open);
+    return this.add(g, x, y, z, look);
+  }
+
+  /** A round part lying along x. */
+  pipe(r0: number, r1: number, long: number, x: number, y: number, z: number, look: Look = {}, sides = 10): this {
+    const g = new THREE.CylinderGeometry(r1, r0, long, this.simple ? Math.max(5, sides >> 1) : sides).rotateZ(-Math.PI / 2);
+    return this.add(g, x, y, z, look);
+  }
+
+  ball(r: number, x: number, y: number, z: number, look: Look = {}, squash = 1, sides = 10): this {
+    const n = this.simple ? Math.max(5, sides >> 1) : sides;
+    return this.add(new THREE.SphereGeometry(r, n, Math.max(3, n >> 1)).scale(1, squash, 1), x, y, z, look);
+  }
+
+  /** An uneven lump with flat faces: rocks, treetops, bushes. `seed` picks its shape. */
+  lump(r: number, x: number, y: number, z: number, look: Look = {}, squash = 1, seed = 0): this {
+    if (this.simple && look.fine) return this;
+    const g = new THREE.IcosahedronGeometry(r, this.simple ? 0 : 1);
+    const p = g.getAttribute('position').array as Float32Array;
+    for (let k = 0; k < p.length; k += 3) {
+      // The same corner of neighbouring faces moves the same way.
+      const at = Math.round((p[k]! / r) * 50) * 73 + Math.round((p[k + 1]! / r) * 50) * 179 + Math.round((p[k + 2]! / r) * 50) * 283 + seed * 997;
+      const n = 1 + (Math.abs(Math.sin(at * 12.9898) * 43758.5453) % 1) * 0.42 - 0.24;
+      p[k]! *= n;
+      p[k + 1]! *= n * squash;
+      p[k + 2]! *= n;
+    }
+    return this.flat([...p], x, y, z, look);
+  }
+
+  /** Half a ball, flat side down. */
+  dome(r: number, x: number, y: number, z: number, look: Look = {}, squash = 1, sides = 12): this {
+    const n = this.simple ? Math.max(6, sides >> 1) : sides;
+    return this.add(new THREE.SphereGeometry(r, n, Math.max(2, n >> 2), 0, Math.PI * 2, 0, Math.PI / 2).scale(1, squash, 1), x, y, z, look);
+  }
+
+  ring(r: number, thick: number, x: number, y: number, z: number, look: Look = {}, sides = 14): this {
+    const n = this.simple ? Math.max(6, sides >> 1) : sides;
+    return this.add(new THREE.TorusGeometry(r, thick, this.simple ? 3 : 5, n).rotateX(Math.PI / 2), x, y, z, look);
+  }
+
+  /** A straight rod from one spot to another. */
+  rod(a: readonly [number, number, number], b: readonly [number, number, number], thick: number, look: Look = {}): this {
+    const from = new THREE.Vector3(...a);
+    const way = new THREE.Vector3(...b).sub(from);
+    const g = new THREE.CylinderGeometry(thick, thick, way.length(), this.simple ? 3 : 5);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()));
+    const mid = from.addScaledVector(way, 0.5);
+    return this.add(g, mid.x, mid.y, mid.z, look);
+  }
+
+  /** A wheel of radius `r`, `wide` across, that rolls. */
+  wheel(r: number, wide: number, x: number, z: number, y = r, look: Look = {}): this {
+    const rig: Rig = [RIG_WHEEL, x, y, r];
+    const n = this.simple ? 7 : 12;
+    const tyre = new THREE.CylinderGeometry(r, r, wide, n, 1, true).rotateX(Math.PI / 2);
+    this.add(tyre, x, y, z, { paint: RUBBER, skin: 'track', scale: 1.6, ...look, rig });
+    const face = new THREE.CircleGeometry(r, n);
+    this.add(face, x, y, z + wide / 2, { paint: STEEL, skin: 'hub', scale: 'fit', rig });
+    if (!this.simple) this.add(new THREE.CircleGeometry(r, n).rotateY(Math.PI), x, y, z - wide / 2, { paint: STEEL, skin: 'hub', scale: 'fit', rig });
+    return this;
+  }
+
+  /** Tracks on both sides: a running belt round wheels, `long` over all, `tall` high, `wide` across, their middles `z` from the middle line. */
+  tracks(long: number, tall: number, wide: number, z: number, x = 0, wheels = 5): this {
+    const r = tall / 2;
+    const straight = long / 2 - r;
+    const round = this.simple ? 3 : 6;
+    // Round the outside, starting at the bottom rear, forward, up and back.
+    const rim: [number, number][] = [];
+    for (let k = 0; k <= round; k++) rim.push([straight + Math.sin((k / round) * Math.PI) * r, r - Math.cos((k / round) * Math.PI) * r]);
+    for (let k = 0; k <= round; k++) rim.push([-straight - Math.sin((k / round) * Math.PI) * r, r + Math.cos((k / round) * Math.PI) * r]);
+    return this.both((side) => {
+      const cz = z * side;
+      let along = 0;
+      rim.forEach(([ax, ay], k) => {
+        const [bx, by] = rim[(k + 1) % rim.length]!;
+        const len = Math.hypot(bx - ax, by - ay);
+        const n = [(by - ay) / len, -(bx - ax) / len, 0];
+        const corner = (px: number, py: number, pz: number, u: number, v: number): void => {
+          this.push(px + x, py, pz, n[0]!, n[1]!, 0, u, v, 'track', { paint: DARK, shade: 1.25, rig: [RIG_TRACK, 0, 0, 1.5] });
+        };
+        const [z0, z1] = [cz - wide / 2, cz + wide / 2];
+        const [u0, u1] = [along * 1.5, (along + len) * 1.5];
+        corner(ax, ay, z0, u0, 0);
+        corner(bx, by, z1, u1, 1);
+        corner(ax, ay, z1, u0, 1);
+        corner(ax, ay, z0, u0, 0);
+        corner(bx, by, z0, u1, 0);
+        corner(bx, by, z1, u1, 1);
+        along += len;
+      });
+      // The side of the running gear, with its wheels.
+      const plate: number[] = [];
+      const outer = cz + (side * wide) / 2;
+      for (let k = 1; k + 1 < rim.length; k++) {
+        const [a, b, c] = [rim[0]!, rim[k]!, rim[k + 1]!];
+        const tri = [a, b, c].map(([px, py]) => [px, py, 0]);
+        if (side < 0) tri.reverse();
+        plate.push(...tri.flat());
+      }
+      this.flat(plate, x, 0, outer - side * 0.02, { paint: BLACK });
+      const each = (straight * 2) / Math.max(1, wheels - 1);
+      for (let k = 0; k < wheels; k++) {
+        const wx = x - straight + each * k;
+        const wr = Math.min(r * 0.78, each * 0.47);
+        const face = new THREE.CircleGeometry(wr, this.simple ? 6 : 12);
+        if (side < 0) face.rotateY(Math.PI);
+        this.add(face, wx, wr + tall * 0.08, outer + side * 0.015, { paint: STEEL, skin: 'hub', scale: 'fit', rig: [RIG_WHEEL, wx, wr + tall * 0.08, wr] });
+      }
+    });
+  }
+
+  /** Looks for a leg that swings about its hip at (x, y); `phase` 0 or 1 for left and right, `reach` how far it swings (radians). */
+  static leg(x: number, y: number, phase: number, reach = 0.5): Rig {
+    return [RIG_LEG, x, y, (phase + 0.001) * Math.PI + Math.round(reach * 100) * 10];
+  }
+
+  /** Spins about the upright through (x, z), `turns` a second. */
+  static rotor(x: number, z: number, turns: number): Rig {
+    return [RIG_ROTOR, x, z, turns];
+  }
+
+  /** Spins about the line along x at height y. */
+  static drill(y: number, turns: number): Rig {
+    return [RIG_DRILL, y, 0, turns];
+  }
+
+  /** Kicks back when it fires. */
+  static readonly recoil: Rig = [RIG_RECOIL, 0, 0, 0];
+
+  /** Any other shape. */
+  add(g: THREE.BufferGeometry, x: number, y: number, z: number, look: Look = {}): this {
+    if (this.simple && look.fine) return this;
+    const shape = g.index ? g.toNonIndexed() : g;
+    const p = shape.getAttribute('position').array;
+    const n = shape.getAttribute('normal').array;
+    this.lay(p, n, x, y, z, look);
+    return this;
+  }
+
+  /** Flat faces: three corners each. */
+  private flat(p: number[], x: number, y: number, z: number, look: Look): this {
+    if (this.simple && look.fine) return this;
+    const n: number[] = [];
+    for (let k = 0; k < p.length; k += 9) {
+      const [ux, uy, uz] = [p[k + 3]! - p[k]!, p[k + 4]! - p[k + 1]!, p[k + 5]! - p[k + 2]!];
+      const [vx, vy, vz] = [p[k + 6]! - p[k]!, p[k + 7]! - p[k + 1]!, p[k + 8]! - p[k + 2]!];
+      const c = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      const l = Math.hypot(c[0]!, c[1]!, c[2]!) || 1;
+      for (let q = 0; q < 3; q++) n.push(c[0]! / l, c[1]! / l, c[2]! / l);
+    }
+    this.lay(p, n, x, y, z, look);
+    return this;
+  }
+
+  private lay(p: ArrayLike<number>, n: ArrayLike<number>, x: number, y: number, z: number, look: Look): void {
+    const spin = new THREE.Matrix4();
+    if (look.turn) spin.makeRotationFromEuler(new THREE.Euler(...look.turn));
+    const skin = look.skin ?? 'panel';
+    const size = [0, 1, 2].map((a) => {
+      let [lo, hi] = [Infinity, -Infinity];
+      for (let k = a; k < p.length; k += 3) [lo, hi] = [Math.min(lo, p[k]!), Math.max(hi, p[k]!)];
+      return [lo, hi - lo || 1] as const;
+    });
+    const v = new THREE.Vector3();
+    const m = new THREE.Vector3();
+    for (let t = 0; t < p.length; t += 9) {
+      // The picture is laid on from the side each face looks to most.
+      const face = [0, 1, 2].map((a) => Math.abs(n[t + a]! + n[t + 3 + a]! + n[t + 6 + a]!));
+      const main = face[1]! >= face[0]! && face[1]! >= face[2]! ? 1 : face[0]! >= face[2]! ? 0 : 2;
+      const [ua, va] = main === 1 ? [0, 2] : main === 0 ? [2, 1] : [0, 1];
+      for (let k = t; k < t + 9; k += 3) {
+        v.set(p[k]!, p[k + 1]!, p[k + 2]!).applyMatrix4(spin);
+        m.set(n[k]!, n[k + 1]!, n[k + 2]!).transformDirection(spin);
+        const fit = look.scale === 'fit';
+        const uv = [ua, va].map((a) => (fit ? (p[k + a]! - size[a]![0]) / size[a]![1] : (p[k + a]! - size[a]![0]) * ((look.scale as number | undefined) ?? 1)));
+        this.push(v.x + x, v.y + y, v.z + z, m.x, m.y, m.z, uv[0]!, uv[1]!, skin, look);
+      }
+    }
+  }
+
+  private push(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, skin: Skin, look: Look): void {
+    const p = new THREE.Vector3(x, y, z).applyMatrix4(this.frame);
+    const n = new THREE.Vector3(nx, ny, nz).transformDirection(this.frame);
+    this.pos.push(p.x, p.y, p.z);
+    this.nor.push(n.x, n.y, n.z);
+    this.skin.push(u, v, SKIN[skin]);
+    const { paint = 'body', shade = 1, glow = false } = look;
+    const code = (paint === 'body' ? 1 : paint === 'trim' ? 2 : 0) + (glow ? 4 : 0);
+    if (typeof paint === 'number') tmpColour.set(paint).multiplyScalar(shade);
+    else tmpColour.setRGB(shade, shade, shade);
+    this.paint.push(tmpColour.r, tmpColour.g, tmpColour.b, code);
+    let [kind, a, b, c] = look.rig ?? [RIG_NONE, 0, 0, 0];
+    if (kind !== RIG_NONE && kind !== RIG_TRACK && kind !== RIG_RECOIL) {
+      // What it turns about moves along with the frame.
+      const pivot = new THREE.Vector3(kind === RIG_DRILL ? 0 : a, kind === RIG_ROTOR ? 0 : kind === RIG_DRILL ? a : b, kind === RIG_ROTOR ? b : 0).applyMatrix4(this.frame);
+      if (kind === RIG_ROTOR) [a, b] = [pivot.x, pivot.z];
+      else if (kind === RIG_DRILL) a = pivot.y;
+      else [a, b] = [pivot.x, pivot.y];
+      if (kind === RIG_WHEEL) c *= this.frame.getMaxScaleOnAxis();
+    }
+    this.rig.push(kind, a, b, c);
+  }
+
+  get triangles(): number {
+    return this.pos.length / 9;
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('skin', new THREE.Float32BufferAttribute(this.skin, 3));
+    g.setAttribute('paint', new THREE.Float32BufferAttribute(this.paint, 4));
+    g.setAttribute('rig', new THREE.Float32BufferAttribute(this.rig, 4));
+    return g;
+  }
+}
+
+const VERTEX_HEAD = /* glsl */ `
+attribute vec3 skin;
+attribute vec4 paint;
+attribute vec4 rig;
+attribute vec3 iTrim;
+attribute vec3 iMove;
+uniform float uTime;
+varying vec3 vSkin;
+varying vec3 vTint;
+varying float vGlow;
+varying float vLow;
+`;
+
+/** Moves a corner as its rig says; iMove is how far the unit has driven, how much it is on the move (0..1), and its gun's kick. */
+const VERTEX_RIG = /* glsl */ `
+#include <begin_vertex>
+vSkin = skin;
+float kind = rig.x;
+if (kind > 0.5) {
+  if (kind < 1.5) {
+    float a = -iMove.x / rig.w;
+    vec2 q = transformed.xy - rig.yz;
+    transformed.xy = rig.yz + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  } else if (kind < 2.5) {
+    vSkin.x += iMove.x * rig.w;
+  } else if (kind < 3.5) {
+    float reach = floor(rig.w / 10.0) / 100.0;
+    float a = sin(iMove.x * 4.2 + mod(rig.w, 10.0)) * reach * iMove.y;
+    vec2 q = transformed.xy - rig.yz;
+    transformed.xy = rig.yz + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+    transformed.y += max(0.0, a * 0.12);
+  } else if (kind < 4.5) {
+    float a = uTime * rig.w * 6.2831853;
+    vec2 q = transformed.xz - rig.yz;
+    transformed.xz = rig.yz + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  } else if (kind < 5.5) {
+    float a = uTime * rig.w * 6.2831853;
+    vec2 q = vec2(transformed.y - rig.y, transformed.z);
+    transformed.yz = vec2(rig.y, 0.0) + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  } else {
+    transformed.x -= iMove.z;
+  }
+}
+float code = mod(paint.a, 4.0);
+vTint = code < 0.5 ? paint.rgb : paint.rgb * (code < 1.5 ? instanceColor : iTrim);
+// Painted metal is a little dull, and dusty lower down.
+if (code > 0.5) {
+  vTint = mix(vec3(dot(vTint, vec3(0.3, 0.55, 0.15))), vTint, 0.93);
+  vTint = mix(vTint, vec3(0.3, 0.25, 0.18), 0.2 * (1.0 - smoothstep(0.1, 1.0, position.y)) * step(paint.a, 3.5));
+}
+vGlow = step(3.5, paint.a);
+// Darker toward the ground, where less of the sky reaches.
+vLow = 0.62 + 0.38 * smoothstep(0.0, 0.75, position.y);
+`;
+
+const FRAGMENT_HEAD = /* glsl */ `
+uniform mediump sampler2DArray uSkins;
+varying vec3 vSkin;
+varying vec3 vTint;
+varying float vGlow;
+varying float vLow;
+`;
+
+/** The time all rotors and drills turn by, in seconds. */
+export const kitTime = { value: 0 };
+
+/** The one material of all models. */
+export function kitMaterial(): THREE.MeshPhongMaterial {
+  const m = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x9a9488, shininess: 38 });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uSkins = { value: skins() };
+    shader.uniforms.uTime = kitTime;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`).replace('#include <begin_vertex>', VERTEX_RIG);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${FRAGMENT_HEAD}`)
+      .replace('#include <color_fragment>', 'vec4 surface = texture(uSkins, vec3(vSkin.xy, floor(vSkin.z + 0.5)));\ndiffuseColor.rgb = vTint * surface.rgb * vLow * (1.0 - vGlow);')
+      .replace('#include <specularmap_fragment>', 'float specularStrength = surface.a * vLow;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vTint * surface.rgb * vGlow * 1.5;');
+  };
+  m.customProgramCacheKey = () => 'kit';
+  return m;
+}
+
+/** All units (or buildings) of one kind: each with its place, its colours and how it moves. */
+export class ModelMesh {
+  readonly mesh: THREE.InstancedMesh;
+  private trims!: THREE.InstancedBufferAttribute;
+  private moves!: THREE.InstancedBufferAttribute;
+  count = 0;
+
+  constructor(
+    private readonly full: THREE.BufferGeometry,
+    private readonly simple: THREE.BufferGeometry,
+    material: THREE.Material,
+    room = 16,
+  ) {
+    this.mesh = new THREE.InstancedMesh(full, material, room);
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    this.mesh.visible = false;
+    this.grow(room);
+  }
+
+  /** Makes room for at least `count`, keeping what is there. */
+  private grow(count: number): void {
+    const old = this.mesh.instanceMatrix.array as Float32Array;
+    const colours = this.mesh.instanceColor?.array as Float32Array | undefined;
+    const [trims, moves] = [this.trims?.array as Float32Array | undefined, this.moves?.array as Float32Array | undefined];
+    if (this.trims) this.mesh.dispose();
+    const make = (size: number, from?: Float32Array): THREE.InstancedBufferAttribute => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage);
+      if (from) (a.array as Float32Array).set(from.subarray(0, count * size));
+      return a;
+    };
+    this.mesh.instanceMatrix = make(16, old);
+    this.mesh.instanceColor = make(3, colours);
+    this.trims = make(3, trims);
+    this.moves = make(3, moves);
+    for (const g of [this.full, this.simple]) {
+      g.setAttribute('iTrim', this.trims);
+      g.setAttribute('iMove', this.moves);
+    }
+  }
+
+  begin(simple: boolean): void {
+    this.count = 0;
+    this.mesh.geometry = simple ? this.simple : this.full;
+  }
+
+  /** A place for one more: the array its matrix goes into, and where. */
+  next(colour: THREE.Color, trim: THREE.Color, driven = 0, moving = 0, kick = 0): [Float32Array, number] {
+    if (this.count >= this.mesh.instanceMatrix.count) this.grow(this.count * 2);
+    const k = this.count++;
+    colour.toArray(this.mesh.instanceColor!.array as Float32Array, k * 3);
+    trim.toArray(this.trims.array as Float32Array, k * 3);
+    (this.moves.array as Float32Array).set([driven, moving, kick], k * 3);
+    return [this.mesh.instanceMatrix.array as Float32Array, k];
+  }
+
+  end(): void {
+    this.mesh.count = this.count;
+    this.mesh.visible = this.count > 0;
+    if (this.count === 0) return;
+    for (const a of [this.mesh.instanceMatrix, this.mesh.instanceColor!, this.trims, this.moves]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.count * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+}

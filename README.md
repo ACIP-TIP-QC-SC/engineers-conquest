@@ -4,7 +4,7 @@ An original, free, fully offline real-time strategy game for **iPad (10th genera
 It is a web app: open the link once in Safari, add it to the Home Screen, and it
 plays in Airplane Mode from then on. No App Store, no Mac, no account, no payments.
 
-**Status (v0.23.0):** all four factions (Civil, Mechanical, Electrical, Chemical) play from Tier 1 to Tier 3, with aircraft and a Capstone superweapon each,
+**Status (v0.24.0):** all four factions (Civil, Mechanical, Electrical, Chemical) play from Tier 1 to Tier 3, with aircraft and a Capstone superweapon each,
 on five maps with plateaus, bridges and fog of war, two of them for four players (2 v 2 or free for all). The
 computer opponent has four levels, from Easy to Expert; see `docs/01-HANDOFF.md`.
 

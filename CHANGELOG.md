@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.24.0: detailed units (art, part 1)
+
+- **All 36 units have their own detailed model** instead of plain boxes: road rollers with a steel drum, a dump truck
+  full of scrap, a cement mixer with a turning drum, walking mechs, coil tanks, tankers, drones and masked soldiers.
+- **They move:** wheels roll, tracks run, legs walk, rotors and the drill turn, and guns kick back.
+- **Surfaces:** painted panels, vents, treads, glass, rust and hazard stripes, with shine and dust.
+- **Sharper shadows:** they are fitted to what you see, so they are finest close up.
+- **Menu > Stress panel > Unit detail:** Full or Simple. From far away units are always drawn in the simple version.
+- Units outside the view aren't drawn at all. No rules changed, and saved matches still load.
+
 ## 0.23.0: the computer opponent, part 2 (tactics)
 
 - **Attacks from two sides:** Hard and Expert send their quickest units round the flank while the rest come straight.

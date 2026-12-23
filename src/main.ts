@@ -148,6 +148,8 @@ interface Settings {
   units: number;
   scale: number;
   shadows: boolean;
+  /** Units with all their small parts; off for slower devices. */
+  detail: boolean;
   /** Battery saver: draw every other frame. */
   fps30: boolean;
   /** Show the measurement panel during play. */
@@ -174,6 +176,7 @@ const settings: Settings = {
   units: 300,
   scale: 2,
   shadows: true,
+  detail: true,
   fps30: false,
   hud: false,
   commands: true,
@@ -238,6 +241,7 @@ function describeScreen(): string {
 const scene = new BattleScene(canvas);
 scene.setPixelScale(settings.scale);
 scene.setShadows(settings.shadows);
+scene.setSimple(!settings.detail);
 const hud = new Hud($('#hud'));
 const perf = new PerfMonitor();
 const run = new StressRun(storage());
@@ -856,13 +860,15 @@ requestAnimationFrame(loop);
 const unitButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-units]')];
 const scaleButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-scale]')];
 const shadowButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-shadows]')];
+const detailButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-detail]')];
 
 function refreshButtons(): void {
   for (const b of unitButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.units) === settings.units));
   for (const b of scaleButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.scale) === settings.scale));
   for (const b of shadowButtons) b.setAttribute('aria-pressed', String((b.dataset.shadows === 'on') === settings.shadows));
+  for (const b of detailButtons) b.setAttribute('aria-pressed', String((b.dataset.detail === 'on') === settings.detail));
   const busy = run.running;
-  for (const b of [...unitButtons, ...scaleButtons, ...shadowButtons, repeatBtn, lastBtn]) b.disabled = busy;
+  for (const b of [...unitButtons, ...scaleButtons, ...shadowButtons, ...detailButtons, repeatBtn, lastBtn]) b.disabled = busy;
   runBtn.textContent = busy ? 'Stop test' : runLabel;
   runBtn.classList.toggle('primary', !busy);
   document.body.dataset.runStatus = run.record?.status ?? 'idle';
@@ -888,6 +894,14 @@ for (const b of shadowButtons) {
   b.addEventListener('click', () => {
     settings.shadows = b.dataset.shadows === 'on';
     scene.setShadows(settings.shadows);
+    saveSettings();
+    refreshButtons();
+  });
+}
+for (const b of detailButtons) {
+  b.addEventListener('click', () => {
+    settings.detail = b.dataset.detail === 'on';
+    scene.setSimple(!settings.detail);
     saveSettings();
     refreshButtons();
   });
