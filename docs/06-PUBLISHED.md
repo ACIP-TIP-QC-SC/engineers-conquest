@@ -7,6 +7,8 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.18.0 | 2026-12-23 09:44 | Tier 2, part 2: the Concrete Pumper, Thick Walls, wrecks, the Recovery Rig, and Machine Shop research. Also put v0.17.0 live |
+| 0.17.0 | 2026-12-23 09:44 (with 0.18.0) | Tier 2, part 1: artillery, heavy defenses, the EMP Van, the Capacitor Bank, the Corroder and the Catalyzed Bruiser |
 | 0.16.0 | 2026-12-23 09:19 | Timber Valley, the second map for four players; from minute 25 of a four-player match the computers attack with all they have. Also put v0.15.0 live |
 | 0.15.0 | 2026-12-23 09:19 (with 0.16.0) | Four-player matches against the computer on Canyon Crossing: 2 v 2 with an ally, or free for all |
 | 0.14.0 | 2026-12-23 08:41 | The 1,000-unit speed test in the Battle lab, on the new Canyon Crossing map; the frame rate after every Battle lab fight; faster rules in very large battles |
