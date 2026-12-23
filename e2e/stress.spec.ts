@@ -44,6 +44,8 @@ test('tank count, resolution and shadow buttons work', async ({ page }) => {
 });
 
 test('a short test run records windows and reports every check', async ({ page, context, browserName }) => {
+  // Its own waits add up to more than the usual 30 seconds on a slow build computer.
+  test.setTimeout(60_000);
   if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('./?mode=play&testMinutes=0.1&units=100');
   await expect.poll(() => tick(page), { timeout: 10_000 }).toBeGreaterThan(5);
