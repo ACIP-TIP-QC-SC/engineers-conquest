@@ -39,6 +39,9 @@ import {
   QUEUE_GROUPS,
   FIELD_STRIDE,
   PLAYER_STRIDE,
+  PS_BACKUP,
+  PS_SURGE,
+  PS_SURGE_COOL,
   isVehicle,
   drawnInLines,
   gridSurplus,
@@ -52,6 +55,7 @@ import {
   PLACE_OK,
   canPlace,
   lockReason,
+  unitNeeds,
   type PlaceWorld,
   type PlacedBuilding,
 } from './sim/placement';
@@ -741,6 +745,10 @@ const host: ControlsHost = {
     const room = b && b.owner === 0 && b.state === B_DONE ? BUILDINGS[b.type]!.garrison : 0;
     return room > 0 ? { inside: bval(id, BS_INSIDE), room } : null;
   },
+  surgeWait(id) {
+    const b = placed[id];
+    return b && b.owner === 0 && b.state === B_DONE && BUILDINGS[b.type]!.role === 'bank' ? (playerBuf[PS_SURGE_COOL] ?? 0) : null;
+  },
   soldier: (u) => canGarrison(typeOf(u)),
   carrier(u) {
     const room = mode === 'match' ? (UNITS[typeOf(u)]?.carries ?? 0) : 0;
@@ -1152,7 +1160,8 @@ function refreshEconomy(): void {
   const used = playerBuf[3]!;
   $('#scrap').textContent = `Scrap ${scrap.toLocaleString('en-US')}`;
   const faster = FACTIONS[matchFaction]!.gridSurplus ? gridSurplus(made - used) : 0;
-  $('#power-text').textContent = `Power ${used} / ${made}${faster ? ` · fire +${faster}%` : ''}`;
+  const [surge, backup] = [PS_SURGE, PS_BACKUP].map((k) => Math.ceil(playerBuf[k]! / 15));
+  $('#power-text').textContent = `Power ${used} / ${made}${faster ? ` · fire +${faster}%` : ''}${surge ? ` · Surge ${surge} s` : used > made && backup ? ` · backup ${backup} s` : ''}`;
   const meter = $('#power .meter i');
   meter.style.width = `${made > 0 ? Math.min(100, (used / made) * 100) : used > 0 ? 100 : 0}%`;
   econEl.classList.toggle('low', used > made);
@@ -1170,6 +1179,7 @@ function airOnly(weapon: number): boolean {
 function purpose(t: (typeof BUILDINGS)[number]): string {
   if (t.scrubTiles) return ' · minimap, and clears enemy gas near it';
   if (t.role === 'repair' && FACTIONS[t.faction]!.decon) return ' · repairs vehicles near it and washes acid off';
+  if (t.role === 'bank') return ' · backup power for defenses, and Surge';
   return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.role === 'fence' ? ' · live fence to the next pylon' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
 }
 
@@ -1245,6 +1255,12 @@ function queuedAt(id: number, u: number): number {
 
 /** Queues unit `u` at the building that trains it with the shortest queue. */
 function queueUnit(u: number): void {
+  const needs = unitNeeds({ buildings: placed }, 0, u);
+  if (needs >= 0) {
+    toast(`Needs ${BUILDINGS[needs]!.name}`);
+    sound.play('cancel');
+    return;
+  }
   const at = producersOf(u)
     .filter((id) => queuedAt(id, u) < ECONOMY.queueLength)
     .sort((a, b) => bval(a, BS_QUEUE_LEN) - bval(b, BS_QUEUE_LEN) || a - b)[0];
@@ -1265,7 +1281,7 @@ function refreshUnitCards(): void {
     for (const u of t.trains) if (!units.includes(u)) units.push(u);
   }
   const queued = (u: number): number => producersOf(u).reduce((n, id) => n + queuedAt(id, u), 0);
-  const key = 'units:' + units.map((u) => `${u}:${producersOf(u).length}:${queued(u)}`).join(',');
+  const key = 'units:' + units.map((u) => `${u}:${producersOf(u).length}:${queued(u)}:${unitNeeds({ buildings: placed }, 0, u)}`).join(',');
   if (cardsEl.dataset.key === key) return;
   cardsEl.dataset.key = key;
   cardsEl.replaceChildren(
@@ -1275,13 +1291,16 @@ function refreshUnitCards(): void {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.unit = t.id;
-      b.classList.toggle('locked', makers.length === 0);
+      const needs = unitNeeds({ buildings: placed }, 0, u);
+      b.classList.toggle('locked', makers.length === 0 || needs >= 0);
       b.innerHTML = `<strong></strong><span class="cost"></span><span class="why"></span><span class="count"></span>`;
       b.querySelector('strong')!.textContent = t.name;
       b.querySelector('.cost')!.textContent = `${t.cost} Scrap · ${Math.ceil(t.cost / 60)} s`;
       if (makers.length === 0) {
         const where = BUILDINGS.filter((x) => x.faction === matchFaction && x.trains.includes(u)).map((x) => x.name);
         b.querySelector('.why')!.textContent = `Needs ${where.join(' or ')}`;
+      } else if (needs >= 0) {
+        b.querySelector('.why')!.textContent = `Needs ${BUILDINGS[needs]!.name}`;
       }
       const n = queued(u);
       b.querySelector('.count')!.textContent = n ? `${n} queued` : '';
@@ -1331,7 +1350,7 @@ function refreshBuildingPanel(): void {
   if (training) {
     const qlen = bval(id, BS_QUEUE_LEN);
     const slots = $('#bp-queue');
-    const key = `${id}:` + Array.from({ length: 2 * QUEUE_GROUPS }, (_, k) => bval(id, BS_QUEUE + k)).join(',');
+    const key = `${id}:` + Array.from({ length: 2 * QUEUE_GROUPS }, (_, k) => bval(id, BS_QUEUE + k)).join(',') + ':' + t.trains.map((u) => unitNeeds({ buildings: placed }, 0, u)).join(',');
     if (slots.dataset.key !== key) {
       slots.dataset.key = key;
       slots.replaceChildren(
@@ -1359,7 +1378,14 @@ function refreshBuildingPanel(): void {
           btn.dataset.unit = UNITS[u]!.id;
           btn.textContent = `${UNITS[u]!.name}\n${UNITS[u]!.cost}`;
           btn.style.whiteSpace = 'pre-line';
+          const needs = unitNeeds({ buildings: placed }, 0, u);
+          btn.classList.toggle('locked', needs >= 0);
           btn.addEventListener('click', () => {
+            if (needs >= 0) {
+              toast(`Needs ${BUILDINGS[needs]!.name}`);
+              sound.play('cancel');
+              return;
+            }
             if (queuedAt(id, u) >= ECONOMY.queueLength) {
               toast(`${ECONOMY.queueLength} ${UNITS[u]!.name} is the most in one queue`);
               sound.play('cancel');
@@ -1709,7 +1735,7 @@ const abilityBtn = commandButtons.find((b) => b.dataset.cmd === 'ability')!;
 function refreshAbility(): void {
   const a = controls.ability();
   const kind = a && controls.selection.length ? controls.selection.map((u) => host.abilityOf!(u)).find((k) => k) : undefined;
-  const full = kind === 'charge' ? CHARGE_TICKS : COMBAT[kind || 'digIn'].cooldownTicks;
+  const full = a?.label === 'Surge' ? COMBAT.bank.cooldownTicks : kind === 'charge' ? CHARGE_TICKS : COMBAT[kind || 'digIn'].cooldownTicks;
   const text = !a ? 'Ability' : a.wait > 0 ? `${a.label} ${Math.ceil(a.wait / 15)} s` : a.label;
   setText(abilityBtn, text);
   const off = !a;
@@ -2052,7 +2078,7 @@ for (let side = 0; side < 2; side++) {
 
 /** The units a side can field in the lab (no harvesters). */
 function labUnits(faction: number): number[] {
-  return UNITS.filter((u) => u.faction === faction && (u.weapon >= 0 || u.carries > 0) && u.role !== 'harvester').map((u) => u.index);
+  return UNITS.filter((u) => u.faction === faction && u.role !== 'harvester').map((u) => u.index);
 }
 
 function labTotal(side: number): number {

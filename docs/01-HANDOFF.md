@@ -1,6 +1,6 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.16.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.17.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
@@ -8,8 +8,8 @@ Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.16.0. Read this fil
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
 | Then | Step 4A2, battle systems (v0.9.0, with the owner's changes in v0.9.1 and v0.9.2): checked, all passed. Step 4A3a, terrain and the new Map 1 (v0.10.0): checked, passed; match length left as it is. v0.10.1: any number of buildings is drawn. Step 4A3b, bridges, Desert Lake and Island City (v0.11.0): published, not checked by the owner yet |
-| Now | v0.16.0, Timber Valley and the all-out push from minute 25: the four-player step is done. Before it v0.15.0 (four-player matches on Canyon Crossing), v0.14.0 (the 1,000-unit speed test), v0.13.0 (Chemical) and v0.12.0 (Electrical). The owner has not tested these yet |
-| Next task | 4C: Tier 2 for all four factions, with aircraft |
+| Now | v0.17.0, the first part of Tier 2: artillery, heavy defenses, EMP Van, Capacitor Bank, Corroder and Catalyzed Bruiser. Before it v0.16.0, Timber Valley and the all-out push from minute 25: the four-player step is done. Before it v0.15.0 (four-player matches on Canyon Crossing), v0.14.0 (the 1,000-unit speed test), v0.13.0 (Chemical) and v0.12.0 (Electrical). The owner has not tested these yet |
+| Next task | 4C, part 2 (v0.18.0): Concrete Pumper, Recovery Rig and wrecks, Machine Shop upgrades, Thick Wall. Then part 3 (v0.19.0): aircraft |
 | Approval | The owner approved Phases 4, 5 and 6 in advance (2026-12-23): plan, build and publish without asking. Stop before Phase 7, which is done together. Nothing that costs money |
 | Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (`docs/06-PUBLISHED.md` lists every version that went live) |
 | Working branch | `claude/project-thread-226uvf` |
@@ -110,7 +110,7 @@ It is a web app (PWA) that installs from Safari to the Home Screen of an iPad 10
 
 ## What is in the repository now
 
-Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2, the speed test (v0.14.0) and four-player matches (v0.15.0 and v0.16.0):
+Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2, the speed test (v0.14.0) and four-player matches (v0.15.0 and v0.16.0) and Tier 2, part 1 (v0.17.0):
 
 | Part | What it does |
 | --- | --- |
@@ -167,7 +167,7 @@ Never publish while the owner says a timed test is running. Keep versions small 
 
 ### 1. The owner's iPad results
 
-Not checked yet, all possible in v0.16.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
+Not checked yet, all possible in v0.17.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
 
 - **Main menu:** pick Electrical for yourself and any faction for the computer, then New match.
 - **Lightning:** Battle lab, Arc Rovers against a crowd of Rivetmen. Bolts jump from one to the next.
@@ -188,6 +188,8 @@ Step 4B2 (Chemical, v0.13.0) is built. The design wants Civil to beat Electrical
 | Chemical against Electrical | Chemical by 33 | Even |
 
 Chemical is too strong against Electrical in the open; Fence Pylons, which stop soldiers, and Arc Towers aren't in that measurement. It is weak in small fights and strong in large ones. Civil still loses to Electrical in the open where the design wants it to win. The owner has been asked to judge both. Results depend on the army mix, so measure several.
+
+Tier 2, part 1 (v0.17.0), measured the same way against a Tier 1 army of equal Scrap, for tuning in Phase 7: Bruiser mixes come out even against Civil and Mechanical and win clearly against Electrical; Corroder mixes come out about even; mixes with artillery lose a little in the open, where range doesn't count for much (artillery is for defenses). An army with EMP Vans loses in the open unless the vans are used well. Choices: artillery has no minimum range; the Bruiser's fists have a splash of half a tile and it takes 75% of Ballistic damage, because without that it lost to everything but Electrical.
 
 Choices made while building, open to change: acid grenades corrode but leave no gas; Stim costs no HP; soldiers in a destroyed Fume Carrier get out with half their HP; passengers don't fire; the repair building is called Decon Bay.
 

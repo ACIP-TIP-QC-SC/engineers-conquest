@@ -1,4 +1,4 @@
-import { BUILDINGS, ECONOMY, FACTIONS, type FieldDef } from './catalog';
+import { BUILDINGS, ECONOMY, FACTIONS, UNITS, type FieldDef } from './catalog';
 import { NO_BUILD_BRIDGE, NO_BUILD_SLOPE } from './terrain';
 
 /**
@@ -70,6 +70,11 @@ export function lockReason(w: PlaceWorld, owner: number, faction: number, type: 
     if (n >= t.max) return PLACE_LIMIT;
   }
   return PLACE_OK;
+}
+
+/** The first building `owner` still needs before unit type `u` can be ordered, or -1. */
+export function unitNeeds(w: Pick<PlaceWorld, 'buildings'>, owner: number, u: number): number {
+  return UNITS[u]!.requires.find((need) => !w.buildings.some((b) => b.owner === owner && b.type === need && b.state === B_DONE)) ?? -1;
 }
 
 /** Gap in whole tiles between two rectangles (0 when they touch or overlap). */

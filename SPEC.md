@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.16.0)
+# Engineer's Conquest: game rules as built (v0.17.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -68,8 +68,10 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - Trains fighting units without stopping. The first wave comes after 4 minutes, then one every 3 minutes: 4 units first, 4 more each time.
 - Attacks the nearest enemy base it knows of. With four players each computer does so on its own, allies included.
 - With four players, from minute 25 every unit it has attacks, and new ones as soon as they are trained. Matches between four computers end after 18 to 30 minutes on both maps.
+- Keeps three harvesters from minute 3.
+- From minute 7 it builds its minimap tower and then its Tier 2 lab (with a power plant first where they need it), and trains the fighting units the lab unlocks.
 - Repairs its damaged buildings and pays for it.
-- Does not rebuild lost buildings, replace lost harvesters or build a repair building.
+- Does not rebuild lost buildings or build a repair building, defenses, an EMP Van or a Capacitor Bank.
 
 ## Factions built so far
 
@@ -84,14 +86,15 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Batching Plant | 1 | 3 × 3 | 1440 | -20 | 1560 | Generator Yard | Comes with one harvester |
 | Quarry Pit | 1 | 3 × 3 | 800 | -10 | 1040 | Batching Plant | +150 Scrap a minute, at most 3 |
 | Worker Camp | 1 | 3 × 2 | 320 | -10 | 1040 | Generator Yard | Trains Hardhat, Demolition Crew |
-| Heavy Equipment Depot | 1 | 4 × 3 | 1440 | -25 | 1950 | Batching Plant | Trains Dump Hauler, Compactor |
+| Heavy Equipment Depot | 1 | 4 × 3 | 1440 | -25 | 1950 | Batching Plant | Trains Dump Hauler, Compactor, Rockfall Launcher |
 | Survey Tower | 1 | 2 × 2 | 640 | -40 | 1040 | Batching Plant | Turns on the minimap |
 | Pillbox | 1 | 2 × 2 | 400 | 0 | 1170 | Worker Camp | Ballistic 18, range 7, every 0.7 s |
 | Flak Nest | 1 | 2 × 2 | 560 | -20 | 910 | Worker Camp | Flak 30, range 9, every 1.0 s, aircraft only |
 | Concrete Wall | 1 | 1 × 1 | 24 | 0 | 390 | Generator Yard |  |
-| Materials Testing Lab | 2 | 3 × 3 | 1200 | -50 | 1560 | Heavy Equipment Depot, Survey Tower | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
-| Structural Research Center | 3 | 3 × 3 | 1600 | -100 | 1560 | Materials Testing Lab | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Materials Testing Lab | 2 | 3 × 3 | 1200 | -50 | 1560 | Heavy Equipment Depot, Survey Tower | Unlocks Rockfall Launcher, Bastion Cannon |
+| Structural Research Center | 3 | 3 × 3 | 1600 | -100 | 1560 | Materials Testing Lab | Unlocks nothing yet (Tier 3 comes in 4D) |
 | Motor Pool | 1 | 3 × 3 | 800 | -30 | 1300 | Heavy Equipment Depot | Mends vehicles near it |
+| Bastion Cannon | 2 | 2 × 2 | 960 | -40 | 1690 | Materials Testing Lab | Explosive 170, range 13, every 3.5 s, splash 0.8 |
 
 | Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -99,6 +102,8 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Hardhat | 130 | 125 | infantry | 1.8 | Ballistic 12, range 5, every 1.0 s |  |
 | Demolition Crew | 440 | 140 | infantry | 2.1 | Explosive 600, range 1, every 6.0 s, buildings only, blows after 5 s |  |
 | Compactor | 1200 | 1200 | heavy | 2.5 | Explosive 110, range 7, every 2.8 s, splash 0.5 |  |
+| Rockfall Launcher | 1300 | 450 | light | 1.8 | Explosive 170, range 11, every 5.0 s, splash 1.5 | Artillery |
+
 
 ### Mechanical Engineering
 
@@ -108,14 +113,15 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Combustion Plant | 1 | 2 × 2 | 600 | +100 | 750 | None |  |
 | Salvage Mill | 1 | 3 × 3 | 1800 | -20 | 1200 | Combustion Plant | Comes with one harvester |
 | Fitters' Barracks | 1 | 3 × 2 | 400 | -10 | 800 | Combustion Plant | Trains Rivetman, Exo Trooper |
-| Fabrication Bay | 1 | 4 × 3 | 1800 | -30 | 1500 | Salvage Mill | Trains Scrap Crawler, Strider, Bulwark |
+| Fabrication Bay | 1 | 4 × 3 | 1800 | -30 | 1500 | Salvage Mill | Trains Scrap Crawler, Strider, Bulwark, Hammerfall Walker |
 | Gyro Tower | 1 | 2 × 2 | 800 | -40 | 800 | Salvage Mill | Turns on the minimap |
 | Rotary Cannon Turret | 1 | 2 × 2 | 600 | -15 | 900 | Fitters' Barracks | Ballistic 12, range 7, every 0.3 s |
 | Flak Turret | 1 | 2 × 2 | 700 | -20 | 700 | Fitters' Barracks | Flak 30, range 9, every 1.0 s, aircraft only |
 | Steel Plate Wall | 1 | 1 × 1 | 30 | 0 | 300 | Combustion Plant |  |
-| Machine Shop | 2 | 3 × 3 | 1500 | -50 | 1200 | Fabrication Bay, Gyro Tower | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
-| Proving Grounds | 3 | 3 × 3 | 2000 | -100 | 1200 | Machine Shop | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Machine Shop | 2 | 3 × 3 | 1500 | -50 | 1200 | Fabrication Bay, Gyro Tower | Unlocks Hammerfall Walker, Twin Howitzer Turret |
+| Proving Grounds | 3 | 3 × 3 | 2000 | -100 | 1200 | Machine Shop | Unlocks nothing yet (Tier 3 comes in 4D) |
 | Repair Gantry | 1 | 3 × 3 | 1000 | -30 | 1250 | Fabrication Bay | Mends vehicles near it |
+| Twin Howitzer Turret | 2 | 2 × 2 | 1100 | -35 | 1200 | Machine Shop | Explosive 90, range 9, every 1.6 s, splash 0.6 |
 
 | Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -124,6 +130,8 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Exo Trooper | 350 | 200 | infantry | 1.3 | Explosive 40, range 5, every 2.0 s | Takes 75% of Ballistic damage |
 | Strider | 600 | 500 | light | 4.0 | Ballistic 20, range 6, every 0.4 s, also aircraft at 50% |  |
 | Bulwark | 1000 | 1050 | heavy | 2.3 | Explosive 95, range 7, every 2.7 s, splash 0.5 |  |
+| Hammerfall Walker | 1300 | 520 | light | 2.0 | Explosive 150, range 11, every 4.1 s, splash 1.2 | Artillery; stands still 1.3 s before it fires; Overdrive |
+
 
 ### Electrical Engineering
 
@@ -133,14 +141,15 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Turbine Plant | 1 | 2 × 2 | 600 | +150 | 750 | None |  |
 | Smelter | 1 | 3 × 3 | 1800 | -20 | 1200 | Turbine Plant | Comes with one harvester |
 | Lineworker Depot | 1 | 3 × 2 | 400 | -10 | 800 | Turbine Plant | Trains Volt Rifleman, Coilgunner |
-| Motor Works | 1 | 4 × 3 | 1800 | -30 | 1500 | Smelter | Trains Induction Hauler, Arc Rover, Stormcoil Tank |
+| Motor Works | 1 | 4 × 3 | 1800 | -30 | 1500 | Smelter | Trains Induction Hauler, Arc Rover, Stormcoil Tank, EMP Van |
 | Signal Mast | 1 | 2 × 2 | 800 | -40 | 800 | Smelter | Turns on the minimap |
 | Fence Pylon | 1 | 1 × 1 | 100 | -5 | 300 | Turbine Plant | Live fence to the next pylon, up to 5 tiles away |
 | Arc Tower | 1 | 2 × 2 | 800 | -75 | 900 | Lineworker Depot | Electric 60, range 7, every 1.5 s, jumps to 2 more |
 | Spark Gap AA | 1 | 2 × 2 | 700 | -30 | 700 | Lineworker Depot | Flak 30, range 9, every 1.0 s, aircraft only |
-| Power Electronics Lab | 2 | 3 × 3 | 1500 | -50 | 1200 | Motor Works, Signal Mast | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
-| High-Voltage Lab | 3 | 3 × 3 | 2000 | -100 | 1200 | Power Electronics Lab | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Power Electronics Lab | 2 | 3 × 3 | 1500 | -50 | 1200 | Motor Works, Signal Mast | Unlocks EMP Van, Capacitor Bank |
+| High-Voltage Lab | 3 | 3 × 3 | 2000 | -100 | 1200 | Power Electronics Lab | Unlocks nothing yet (Tier 3 comes in 4D) |
 | Rewind Shop | 1 | 3 × 3 | 1000 | -30 | 1250 | Motor Works | Mends vehicles near it |
+| Capacitor Bank | 2 | 2 × 2 | 1000 | 0 | 900 | Power Electronics Lab | Backup power for defenses; Surge |
 
 | Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -149,6 +158,8 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Coilgunner | 400 | 130 | infantry | 1.5 | Electric 70, range 8, every 3.0 s |  |
 | Arc Rover | 600 | 430 | light | 4.2 | Electric 22, range 5, every 0.8 s, jumps to 2 more |  |
 | Stormcoil Tank | 1000 | 920 | heavy | 2.4 | Electric 70, range 6.5, every 2.7 s, jumps to 1 more |  |
+| EMP Van | 900 | 430 | light | 3.5 | None | Pulse |
+
 
 ### Chemical Engineering
 
@@ -157,14 +168,14 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Process Control Center | 1 | 4 × 4 | Start | 0 | 2400 | None | HQ. Losing it loses the match |
 | Biogas Digester | 1 | 2 × 2 | 500 | +100 | 600 | None |  |
 | Leach Refinery | 1 | 3 × 3 | 1800 | -20 | 960 | Biogas Digester | Comes with one harvester |
-| Muster Hall | 1 | 3 × 2 | 300 | -10 | 640 | Biogas Digester | Trains Masked Trooper, Sprayer, Acid Grenadier, Stim Runner |
-| Tanker Depot | 1 | 4 × 3 | 1600 | -30 | 1200 | Leach Refinery | Trains Slurry Tanker, Fume Carrier |
+| Muster Hall | 1 | 3 × 2 | 300 | -10 | 640 | Biogas Digester | Trains Masked Trooper, Sprayer, Acid Grenadier, Stim Runner, Catalyzed Bruiser |
+| Tanker Depot | 1 | 4 × 3 | 1600 | -30 | 1200 | Leach Refinery | Trains Slurry Tanker, Fume Carrier, Corroder, Canister Mortar Truck |
 | Scrubber Tower | 1 | 2 × 2 | 800 | -40 | 640 | Leach Refinery | Turns on the minimap; clears enemy gas within 6 tiles |
 | Vapor Sprayer | 1 | 2 × 2 | 600 | -15 | 720 | Muster Hall | Chemical 26, range 6, every 1.0 s, sprays a cone and leaves gas |
 | Flare Stack | 1 | 2 × 2 | 700 | -20 | 560 | Muster Hall | Flak 30, range 9, every 1.0 s, aircraft only |
 | Chain-link Fence | 1 | 1 × 1 | 20 | 0 | 160 | Biogas Digester |  |
-| Synthesis Lab | 2 | 3 × 3 | 1500 | -50 | 960 | Tanker Depot, Scrubber Tower | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
-| Catalyst Vats | 3 | 3 × 3 | 2000 | -100 | 960 | Synthesis Lab | Unlocks nothing yet (Tier 2 units come in 4C, Tier 3 in 4D) |
+| Synthesis Lab | 2 | 3 × 3 | 1500 | -50 | 960 | Tanker Depot, Scrubber Tower | Unlocks Catalyzed Bruiser, Corroder, Canister Mortar Truck |
+| Catalyst Vats | 3 | 3 × 3 | 2000 | -100 | 960 | Synthesis Lab | Unlocks nothing yet (Tier 3 comes in 4D) |
 | Decon Bay | 1 | 3 × 3 | 1000 | -30 | 1000 | Tanker Depot | Mends vehicles near it; washes off Corrode and clears enemy gas |
 
 | Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
@@ -175,6 +186,9 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Acid Grenadier | 300 | 125 | infantry | 1.7 | Chemical 74, range 6, every 2.4 s, splash 0.6 | Corrodes what it hits |
 | Stim Runner | 150 | 105 | infantry | 2.9 | Ballistic 5, range 4.5, every 0.3 s | Stim |
 | Fume Carrier | 700 | 520 | light | 3.8 | None | Carries 5 soldiers; gas trail |
+| Catalyzed Bruiser | 600 | 345 | infantry | 2.3 | Explosive 85, range 1.5, every 1.1 s, splash 0.5 | Takes 75% of Ballistic damage; heals 1.5% a second; can't be run over |
+| Corroder | 1000 | 950 | heavy | 2.4 | Chemical 130, range 6.5, every 2.7 s, splash 0.5 | Corrodes what it hits |
+| Canister Mortar Truck | 1000 | 400 | light | 2.2 | Chemical 60, range 10, every 4.4 s, splash 1 | Artillery; each shell leaves gas for 8 s |
 
 ## Battle systems
 
@@ -186,18 +200,24 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 - **Abilities (Ability button):**
   - Hardhats dig in: damage taken is divided by 1.5, they still fire but don't move. Any order to move gets them up, and so does the button once all selected are dug in. Stop and Guard leave them dug in. 2 seconds between uses.
   - Demolition Crews go and charge the nearest known enemy building within 12 tiles (not walls).
-  - Striders and Bulwarks go into Overdrive: 30% faster and quicker to fire for 8 seconds, while it wears off 20% of full HP bit by bit (never below 1 HP). 30 seconds between uses. Not when they have 20% or less left.
+  - Striders, Bulwarks and Hammerfall Walkers go into Overdrive: 30% faster and quicker to fire for 8 seconds, while it wears off 20% of full HP bit by bit (never below 1 HP). 30 seconds between uses. Not when they have 20% or less left.
   - Stim Runners take Stim: 50% faster for 6 seconds, at no cost. 20 seconds between uses.
   - Fume Carriers leave a trail of gas behind them for 8 seconds. 30 seconds between uses.
+  - EMP Vans send out a pulse: enemy vehicles, mechs, harvesters and defenses within 4 tiles neither move nor fire for 6 seconds. Soldiers aren't affected. 30 seconds between uses.
+- **Tier 2:** a unit that needs a lab can be ordered only while that lab stands. What was ordered before stays in the queue.
+- **Artillery:** outranges every Tier 1 defense and sees as far as it fires. Its shells take about a second to land, so moving targets are often missed. Mountains and city blocks stop them. No minimum range.
+- **Brace (Hammerfall Walker):** after moving it stands still for 1.3 seconds before it fires.
+- **Catalyzed Bruiser:** heals 1.5% of full HP a second anywhere, even in a fight.
+- **Capacitor Bank (Electrical):** while power is short, it keeps defenses at full rate for up to 30 seconds, even with no power at all; it fills up again in 2 minutes of enough power. Several banks don't add up. Surge (tap the bank, then Ability) makes all your defenses fire 50% faster for 20 seconds, once every 3 minutes.
 - **Garrisons:** 12 soldiers with guns (no Demolition Crews) in a Pillbox (Civil). The other three factions have no garrison. The building is marked blue while the selected soldiers are on their way. Inside they can't be hit, selected or seen; they fire from its walls at their own range and earn ranks. Ability with the building selected lets them out; they also step out unhurt when it is sold or destroyed.
 - **Field Maintenance (Mechanical):** vehicles, mechs, harvesters and turrets get 1.5% of full HP back a second, free, up to full HP, once they have neither fired nor taken damage for 10 seconds. It stops as soon as they do either. Overdrive counts as damage. It adds to the Repair Gantry.
 - **Chain lightning (Electrical):** a hit jumps from the target to the nearest enemy within 2.5 tiles for half the damage, and on from there, never to the same unit twice; how many times is in the tables. It jumps from a building to units, never to a building, and not through rock. A miss doesn't jump. The Coilgunner's long shot doesn't chain.
 - **Grid Surplus (Electrical):** every 50 spare power makes defenses that use power fire 5% faster, up to 25%. It follows the power at once, up or down.
 - **Fence Pylons (Electrical):** finished pylons of one side in a straight line, up to 5 tiles apart with nothing built and no rock between them, link up while that side makes any power. Enemy soldiers can't pass. Enemy vehicles can, but take 50 Electric damage (before armor) every 5 updates while on a fence tile. The owner's units pass freely. Without fog, both sides' soldiers plan their routes round every fence. The other side learns of a fence, and of its going on or off, only when it sees the pylons. Units attack pylons like any building; the computer breaks one when a fence shuts its soldiers out.
-- **Gas (Chemical):** sprays and gas trails leave clouds that last 5 seconds. Each soldier standing in enemy gas loses 10 HP a second, whatever the number of clouds; digging in doesn't help. Vehicles, mechs and buildings are safe, and so are soldiers inside something. All Chemical soldiers wear masks, so gas does nothing between two Chemical sides. A new cloud on an old one makes it last its full time again. Your own gas never hurts you. It doesn't lie on rock, and shows only where you see.
+- **Gas (Chemical):** sprays and gas trails leave clouds that last 5 seconds, a Canister Mortar's shells clouds of 8 seconds. Each soldier standing in enemy gas loses 10 HP a second, whatever the number of clouds; digging in doesn't help. Vehicles, mechs and buildings are safe, and so are soldiers inside something. All Chemical soldiers wear masks, so gas does nothing between two Chemical sides. A new cloud on an old one makes it last its full time again. Your own gas never hurts you. It doesn't lie on rock, and shows only where you see.
 - **Sprays (Chemical):** the Sprayer and the Vapor Sprayer hit every enemy in a cone of 45 degrees out to their full range, at full damage. With Force fire, friends too.
 - **Emptying a garrison (Chemical):** when a Sprayer hits a building with soldiers inside, one of them takes three times the damage, on top of what the building takes.
-- **Corrode (Chemical):** a unit or building hit by an Acid Grenadier takes 25% more damage from everything for 10 seconds. Another hit starts the time again; it never adds up. It shows in yellow.
+- **Corrode (Chemical):** a unit or building hit by an Acid Grenadier or a Corroder takes 25% more damage from everything for 10 seconds. Another hit starts the time again; it never adds up. It shows in yellow.
 - **Scrubber Tower (Chemical):** with enough power, clears enemy gas within 6 tiles.
 - **Decon Bay (Chemical):** besides mending vehicles, it washes Corrode off its side's units and clears enemy gas within 9 tiles, as long as the side makes any power.
 - **Faster training (Chemical):** the Muster Hall trains soldiers 25% faster, for the same price.
@@ -217,4 +237,4 @@ A match saves itself every minute and when you leave the app. One save, on the i
 
 ## Not built yet
 
-Tier 2 and aircraft (4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+The rest of Tier 2 (Concrete Pumper, Recovery Rig and wrecks, Machine Shop upgrades, Thick Wall, aircraft: 4C); Tier 3 and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).

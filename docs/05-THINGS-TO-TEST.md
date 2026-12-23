@@ -3,9 +3,18 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.16.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.17.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.17.0: Tier 2, part 1 (about 15 minutes)
+
+- [ ] **17-1 Artillery:** Battle lab, Civil with 5 Rockfall Launchers and 10 Hardhats against 20 Rivetmen, enemy attacks. *They fire from far away, with their barrels up. Do the same as Mechanical with Hammerfall Walkers: they stop for a moment before they fire.*
+- [ ] **17-2 EMP Van:** Battle lab, Electrical with 1 EMP Van against 5 Bulwarks, enemy holds, fog of war off. Drive the van close, select it, tap Pulse. *Blue lightning all round; the Bulwarks go dark, spark, and do nothing for 6 seconds.*
+- [ ] **17-3 Chemical:** Battle lab, Catalyzed Bruisers, Corroders and Canister Mortar Trucks against any army. *Bruisers are big, run in and hit; what Corroders hit turns yellow; mortar shells leave gas.*
+- [ ] **17-4 The lab:** in a match, Build, Units. *Tier 2 units say which lab they need. Once it stands, you can train them.*
+- [ ] **17-5 Capacitor Bank:** in a match as Electrical, build one (after the Power Electronics Lab), tap it, tap Surge. *"Surge" counts down next to Power, and your Arc Towers fire faster.*
+- [ ] **17-6 The computer:** play a match past minute 12. *It sends Tier 2 units too. Is it too hard now?*
 
 ### v0.16.0: Timber Valley (about 5 minutes, without the full match)
 

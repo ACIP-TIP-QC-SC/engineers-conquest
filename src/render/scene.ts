@@ -25,6 +25,7 @@ import { B_DONE, B_RISING } from '../sim/placement';
 import {
   EV_DESTROYED,
   EV_FIRED,
+  EV_PULSE,
   EVENT_STRIDE,
   FLAG_ALIVE,
   FLAG_OWNER_SHIFT,
@@ -32,6 +33,7 @@ import {
   FLAG_TYPE_SHIFT,
   GAS_STRIDE,
   STATE_CORRODED,
+  STATE_OFF,
   STATE_DUG,
   STATE_INSIDE,
   STATE_LOAD_SHIFT,
@@ -91,6 +93,7 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   defense: 1.0,
   lab: 2.2,
   repair: 0.7,
+  bank: 1.4,
   fence: 1.5,
   wall: 1.0,
 };
@@ -163,6 +166,13 @@ const FOG_STEP = 14;
 const OVERDRIVE_GLOW = new THREE.Color(0xff6a1a);
 const STIM_GLOW = new THREE.Color(0xff4fd8);
 const GAS_TRAIL_GLOW = new THREE.Color(0xe8ff4a);
+/** Switched off by a pulse. */
+const SWITCHED_OFF = new THREE.Color(0x20242c);
+/** Bolts drawn outward for a pulse. */
+const PULSE_BOLTS = 12;
+const PULSE_MS = 500;
+/** How often a switched-off unit throws a spark. */
+const SPARK_EVERY_MS = 450;
 /** Units and buildings eaten by acid. */
 const CORRODED = new THREE.Color(0xeaf02a);
 /** Gas lies between these two greens. */
@@ -218,6 +228,8 @@ interface Bolt {
   by: number;
   bz: number;
   start: number;
+  /** How long it shows, when not BOLT_MS. */
+  life?: number;
 }
 
 interface Burst {
@@ -300,6 +312,8 @@ export class BattleScene {
   private readonly lastFire = new Float64Array(MAX_UNITS).fill(-1e9);
   private shellList: Shell[] = [];
   private boltList: Bolt[] = [];
+  /** The last spark thrown by each switched-off unit (its number in time). */
+  private readonly sparks = new Int32Array(MAX_UNITS);
   /** Lightning, and the wires of live fences. */
   private readonly bolts: THREE.InstancedMesh;
   private readonly wires: THREE.InstancedMesh;
@@ -739,6 +753,7 @@ export class BattleScene {
       if (rising) this.col.lerp(SCAFFOLD, buf[o + BS_WORKING]! & 4 ? 0.55 : 0.7);
       else this.col.multiplyScalar(0.8);
       if (buf[o + BS_WORKING]! & 16) this.col.lerp(CORRODED, 0.55);
+      if (buf[o + BS_WORKING]! & 32) this.col.lerp(SWITCHED_OFF, 0.7);
       // A building your selected units were told to attack glows red; one they are going into, blue.
       const aimed = this.aimedBuildings.has(id) ? TARGET_RED : this.enteredBuildings.has(id) ? ENTER_BLUE : null;
       if (aimed) {
@@ -804,10 +819,10 @@ export class BattleScene {
         writeColour(hfc, nh, this.col);
         nh++;
       }
-      if (!rising && (t.role === 'power' || t.role === 'radar' || t.role === 'refinery' || t.role === 'repair')) {
+      if (!rising && (t.role === 'power' || t.role === 'radar' || t.role === 'refinery' || t.role === 'repair' || t.role === 'bank')) {
         const tall = t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : t.role === 'repair' ? 1.5 : 1.0;
         const thick = t.role === 'radar' ? 0.18 : t.role === 'repair' ? 0.3 : 0.55;
-        const count = t.role === 'power' || t.role === 'repair' ? 2 : 1;
+        const count = t.role === 'power' || t.role === 'repair' || t.role === 'bank' ? 2 : 1;
         for (let k = 0; k < count; k++) {
           const ox = count === 2 ? (k === 0 ? -0.35 : 0.35) * t.w * 0.5 : 0;
           this.tmp.makeScale(thick, tall, thick).setPosition(cx + ox, base + height, cz - h * 0.15).toArray(stack, ns * 16);
@@ -1023,14 +1038,24 @@ export class BattleScene {
           this.boltList.push({ ax: sx, ay: from + up, az: sy, bx: ex, by: to + 0.45, bz: ey, start: now });
         } else if (fired && fired.cone > 0) {
           this.spray(sx, from + (unit < 0 ? 1.4 : 0.55), sy, ex, to + 0.4, ey, fired.cone * ANGLE_TO_RAD, now);
+        } else if (fired && fired.melee > 0) {
+          // A blow, not a shot: only the hit shows.
+          this.blastList.push({ x: ex, y: ey, z: to + 0.5, start: now, size: 0.3 });
         } else if (charge) this.shellList.push({ sx: ex, sy: ey, ex, ey, from: to, to, start: now, dur: events[e + 6]! * TICK_MS });
         else this.shellList.push({ sx, sy, ex, ey, from, to, start: now, dur: events[e + 6]! * TICK_MS });
         // Acid bursts into green drops where it lands.
         if (fired && fired.corrode > 0) this.splash(ex, to, ey, now + events[e + 6]! * TICK_MS);
-        if (!fired || fired.cone === 0) this.flashList.push({ x: sx, y: sy, z: from + (unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03), start: now });
+        if (!fired || (fired.cone === 0 && !fired.melee)) this.flashList.push({ x: sx, y: sy, z: from + (unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03), start: now });
       } else if (type === EV_ARC) {
         const [ax, az, bx, bz] = [1, 2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         this.boltList.push({ ax, ay: this.heightAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + 0.45, bz, start: now });
+      } else if (type === EV_PULSE) {
+        const [x, z, r] = [2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number];
+        const y = this.heightAt(x, z) + 0.6;
+        for (let k = 0; k < PULSE_BOLTS; k++) {
+          const a = (k / PULSE_BOLTS) * 2 * Math.PI;
+          this.boltList.push({ ax: x, ay: y, az: z, bx: x + Math.cos(a) * r, by: y, bz: z + Math.sin(a) * r, start: now, life: PULSE_MS });
+        }
       } else if (type === EV_DESTROYED) {
         const small = this.factions && UNITS[events[e + 4]!]?.look === 'infantry';
         const x = events[e + 2]! / SUB;
@@ -1155,8 +1180,17 @@ export class BattleScene {
       const faction = type?.faction ?? -1;
       this.unitColour(faction, team, body);
       if (state & STATE_CORRODED) body.lerp(CORRODED, 0.55);
+      if (state & STATE_OFF) body.lerp(SWITCHED_OFF, 0.7);
       if (state & STATE_OVERDRIVE) body.lerp(type?.ability === 'stim' ? STIM_GLOW : type?.ability === 'gasTrail' ? GAS_TRAIL_GLOW : OVERDRIVE_GLOW, 0.55);
       const trim = this.playerColours[team] ?? FACTION_TRIMS[faction] ?? TEAM_COLOURS[team ? 1 : 0]!;
+      if (state & STATE_OFF) {
+        const beat = Math.floor(now / SPARK_EVERY_MS + i * 0.37);
+        if (beat !== this.sparks[i]) {
+          this.sparks[i] = beat;
+          const a = beat * 2.4;
+          this.boltList.push({ ax: x, ay: g + 1.1, az: y, bx: x + Math.cos(a) * 0.7, by: g + 0.4, bz: y + Math.sin(a) * 0.7, start: now });
+        }
+      }
       if (type && type.look === 'carrier') {
         // A chassis like a harvester's, with two gas tanks on its back.
         if (nc < MAX_IN_MATCH) {
@@ -1181,10 +1215,11 @@ export class BattleScene {
         // Soldiers face where they aim.
         if (ns < MAX_IN_MATCH) {
           const ta = turret * ANGLE_TO_RAD;
-          const big = type.radius > 260 ? 1.25 : 1;
+          const big = type.radius > 320 ? 1.7 : type.radius > 260 ? 1.25 : 1;
           writeYawScaled(sm, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
           writeYawScaled(em, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
-          writeYawScaled(rm, ns, Math.cos(ta), Math.sin(ta), x, g, y, big);
+          // Fists need no rifle.
+          writeYawScaled(rm, ns, Math.cos(ta), Math.sin(ta), x, g, y, WEAPONS[type.weapon]?.melee ? 0 : big);
           writeColour(smc, ns, body);
           writeColour(emc, ns, trim);
           if (state & STATE_DUG) writeYaw(dm, nd++, 1, 0, x, g, y, slopeX, slopeZ);
@@ -1192,7 +1227,9 @@ export class BattleScene {
         }
         continue;
       }
-      const lift = type && type.look === 'mech' ? 0.55 : 0;
+      const lift = type && (type.look === 'mech' || type.look === 'artilleryMech') ? 0.55 : 0;
+      // Artillery points its barrel at the sky.
+      const raise = state & STATE_OFF ? -0.15 : type && (type.look === 'artillery' || type.look === 'artilleryMech') ? 0.6 : 0;
       if (lift && nl < MAX_IN_MATCH) {
         writeYaw(lm, nl, Math.cos(ha), Math.sin(ha), x, g, y);
         nl++;
@@ -1204,7 +1241,7 @@ export class BattleScene {
       writeYaw(tu, k, tcos, tsin, x, g + lift, y, slopeX, slopeZ);
       const age = now - this.lastFire[i]!;
       const recoil = age < RECOIL_MS ? RECOIL_DIST * (1 - age / RECOIL_MS) : 0;
-      writeYaw(b, k, tcos, tsin, x - tcos * recoil, g + lift, y - tsin * recoil, slopeX, slopeZ);
+      writeYaw(b, k, tcos, tsin, x - tcos * recoil, g + lift - raise * TURRET_Y * 0.4, y - tsin * recoil, slopeX + raise * tcos, slopeZ + raise * tsin);
       writeColour(hc, k, body);
       writeColour(tc, k, this.factions ? trim : body);
       writeColour(bc, k, body);
@@ -1414,12 +1451,12 @@ export class BattleScene {
     this.shells.instanceMatrix.needsUpdate = true;
 
     // Lightning: jagged pieces from end to end, taking a new shape every few moments.
-    this.boltList = this.boltList.filter((s) => now - s.start < BOLT_MS).slice(-MAX_BOLTS);
+    this.boltList = this.boltList.filter((s) => now - s.start < (s.life ?? BOLT_MS)).slice(-MAX_BOLTS);
     const zz = this.bolts.instanceMatrix.array as Float32Array;
     k = 0;
     for (const s of this.boltList) {
       const shape = Math.floor(now / BOLT_FLICKER_MS) * 7.3 + s.ax * 3.1 + s.bz * 5.7;
-      const thick = 0.13 * (1 - (0.6 * (now - s.start)) / BOLT_MS);
+      const thick = 0.13 * (1 - (0.6 * (now - s.start)) / (s.life ?? BOLT_MS));
       const len = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
       let [px, py, pz] = [s.ax, s.ay, s.az];
       for (let part = 1; part <= BOLT_PARTS; part++) {

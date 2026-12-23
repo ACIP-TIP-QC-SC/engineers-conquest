@@ -86,6 +86,29 @@
         "speed": 1536,
         "splash": 512
       }
+    },
+    {
+      "id": "rockfallLauncher",
+      "name": "Rockfall Launcher",
+      "later": 4,
+      "requires": ["materialsTestingLab"],
+      "role": "tank",
+      "sight": 12,
+      "look": "artillery",
+      "armor": "light",
+      "cost": 1300,
+      "hp": 450,
+      "speed": 120,
+      "radius": 820,
+      "turn": 64,
+      "weapon": {
+        "type": "explosive",
+        "damage": 170,
+        "range": 11264,
+        "reload": 75,
+        "speed": 768,
+        "splash": 1536
+      }
     }
   ],
   "buildings": [
@@ -188,7 +211,8 @@
       ],
       "trains": [
         "dumpHauler",
-        "compactor"
+        "compactor",
+        "rockfallLauncher"
       ]
     },
     {
@@ -324,6 +348,27 @@
       "requires": [
         "heavyEquipmentDepot"
       ]
+    },
+    {
+      "id": "bastionCannon",
+      "name": "Bastion Cannon",
+      "role": "defense",
+      "later": 4,
+      "size": [2, 2],
+      "cost": 960,
+      "power": -40,
+      "hp": 1690,
+      "tier": 2,
+      "requires": ["materialsTestingLab"],
+      "sight": 15,
+      "weapon": {
+        "type": "explosive",
+        "damage": 170,
+        "range": 13312,
+        "reload": 52,
+        "speed": 2048,
+        "splash": 768
+      }
     }
   ]
 }

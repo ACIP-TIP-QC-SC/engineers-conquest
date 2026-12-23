@@ -96,6 +96,8 @@ export interface ControlsHost {
   dugIn?(unit: number): boolean;
   /** Soldiers inside the player's building and how many fit, or null when it takes none. */
   garrison?(building: number): { inside: number; room: number } | null;
+  /** For a Capacitor Bank of the player's: updates until its next Surge; null for other buildings. */
+  surgeWait?(building: number): number | null;
   /** Soldiers in the player's carrier and how many fit, or null when the unit takes none. */
   carrier?(unit: number): { inside: number; room: number } | null;
   /** Whether a unit is a soldier that can climb into a carrier. */
@@ -749,6 +751,8 @@ export class Controls {
   /** What the Ability button does for the selection, or null for nothing. */
   ability(): AbilityButton | null {
     if (this.building >= 0) {
+      const wait = this.host.surgeWait?.(this.building) ?? null;
+      if (wait !== null) return { label: 'Surge', ready: wait === 0, wait };
       const g = this.host.garrison?.(this.building);
       return g ? { label: 'Unload', ready: g.inside > 0, wait: 0 } : null;
     }
@@ -769,7 +773,9 @@ export class Controls {
               ? 'Stim'
               : kind === 'gasTrail'
                 ? 'Gas trail'
-                : 'Ability';
+                : kind === 'emp'
+                  ? 'Pulse'
+                  : 'Ability';
     const waits = able.map((u) => this.host.abilityWait?.(u) ?? 0).filter((w) => w >= 0);
     const wait = waits.length ? Math.min(...waits) : 0;
     return { label, ready: waits.length > 0 && wait === 0, wait };
@@ -789,7 +795,7 @@ export class Controls {
       return;
     }
     this.clearMode();
-    if (this.building >= 0) this.host.send({ kind: CMD_UNLOAD, units: [], target: this.building });
+    if (this.building >= 0) this.host.send({ kind: a.label === 'Surge' ? CMD_ABILITY : CMD_UNLOAD, units: [], target: this.building });
     else this.host.send({ kind: CMD_ABILITY, units: this.sel.filter((u) => this.host.abilityOf?.(u)) });
     this.host.sound('order');
   }

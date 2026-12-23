@@ -84,7 +84,7 @@ function spotFor(w: World, type: number): [number, number] {
 function addFake(w: World, type: number, tx: number, ty: number): void {
   const b = w.base!;
   const t = BUILDINGS[type]!;
-  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, ghostFor: 0, mState: 0, mProgress: 0, mHp: 0, mAim: 0, link: 0, linkSeen: 0, corroded: 0 });
+  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, ghostFor: 0, mState: 0, mProgress: 0, mHp: 0, mAim: 0, link: 0, linkSeen: 0, corroded: 0, off: 0 });
 }
 
 /** Places `type` near the HQ; returns the building's number. */
@@ -595,7 +595,8 @@ describe('repair buildings mend vehicles', () => {
     // Numbers in saves since 0.8.6. New types go behind these.
     expect([id('motorPool'), id('repairGantry'), id('mainSubstation')]).toEqual([23, 24, 25]);
     expect(BUILDINGS.slice(25, 37).every((b) => b.faction === FACTION_ELECTRICAL)).toBe(true);
-    expect(BUILDINGS.slice(37).every((b) => b.faction === FACTION_CHEMICAL)).toBe(true);
+    expect(BUILDINGS.slice(37, 49).every((b) => b.faction === FACTION_CHEMICAL)).toBe(true);
+    expect(BUILDINGS.slice(49).map((b) => b.id)).toEqual(['bastionCannon', 'twinHowitzerTurret', 'capacitorBank']);
     expect([UNITS.findIndex((u) => u.id === 'bulwark'), UNITS.findIndex((u) => u.id === 'inductionHauler')]).toEqual([9, 10]);
   });
 });
@@ -609,9 +610,11 @@ describe('the catalog', () => {
       ['lineworkerDepot', 'motorWorks', 'fencePylon', ['voltRifleman', 'coilgunner'], ['inductionHauler', 'arcRover', 'stormcoilTank']],
       ['musterHall', 'tankerDepot', 'chainLinkFence', ['maskedTrooper', 'sprayer', 'acidGrenadier', 'stimRunner'], ['slurryTanker', 'fumeCarrier']],
     ] as const) {
-      expect(BUILDINGS[id(camp)]!.trains).toEqual(infantry.map(unitId));
+      // Tier 1; what needs a lab comes after.
+      const first = (trains: number[]): number[] => trains.filter((u) => UNITS[u]!.requires.length === 0);
+      expect(first(BUILDINGS[id(camp)]!.trains)).toEqual(infantry.map(unitId));
       expect(BUILDINGS.find((b) => b.role === 'hq' && b.faction === BUILDINGS[id(camp)]!.faction)!.trains).toEqual([]);
-      expect(BUILDINGS[id(depot)]!.trains).toEqual(vehicles.map(unitId));
+      expect(first(BUILDINGS[id(depot)]!.trains)).toEqual(vehicles.map(unitId));
       // The Phase 1 test tank is no longer made in matches.
       expect(BUILDINGS.some((b) => b.trains.includes(0))).toBe(false);
       const w = BUILDINGS[id(wall)]!;

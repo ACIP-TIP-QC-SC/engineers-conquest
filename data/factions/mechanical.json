@@ -109,6 +109,31 @@
         "speed": 1536,
         "splash": 512
       }
+    },
+    {
+      "id": "hammerfallWalker",
+      "name": "Hammerfall Walker",
+      "later": 4,
+      "requires": ["machineShop"],
+      "ability": "overdrive",
+      "role": "tank",
+      "sight": 12,
+      "look": "artilleryMech",
+      "armor": "light",
+      "cost": 1300,
+      "hp": 520,
+      "speed": 135,
+      "radius": 760,
+      "turn": 96,
+      "brace": 20,
+      "weapon": {
+        "type": "explosive",
+        "damage": 150,
+        "range": 11264,
+        "reload": 62,
+        "speed": 768,
+        "splash": 1280
+      }
     }
   ],
   "buildings": [
@@ -195,7 +220,8 @@
       "trains": [
         "scrapCrawler",
         "strider",
-        "bulwark"
+        "bulwark",
+        "hammerfallWalker"
       ]
     },
     {
@@ -330,6 +356,27 @@
       "requires": [
         "fabricationBay"
       ]
+    },
+    {
+      "id": "twinHowitzerTurret",
+      "name": "Twin Howitzer Turret",
+      "role": "defense",
+      "later": 4,
+      "size": [2, 2],
+      "cost": 1100,
+      "power": -35,
+      "hp": 1200,
+      "tier": 2,
+      "requires": ["machineShop"],
+      "sight": 12,
+      "weapon": {
+        "type": "explosive",
+        "damage": 90,
+        "range": 9216,
+        "reload": 24,
+        "speed": 2048,
+        "splash": 640
+      }
     }
   ]
 }

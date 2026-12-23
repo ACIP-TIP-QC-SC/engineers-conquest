@@ -126,6 +126,82 @@
       "turn": 128,
       "carries": 5,
       "ability": "gasTrail"
+    },
+    {
+      "id": "catalyzedBruiser",
+      "name": "Catalyzed Bruiser",
+      "later": 4,
+      "requires": ["synthesisLab"],
+      "role": "tank",
+      "sight": 8,
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 600,
+      "hp": 345,
+      "speed": 160,
+      "radius": 360,
+      "turn": 512,
+      "regen": 15,
+      "ballisticTaken": 75,
+      "uncrushable": 1,
+      "weapon": {
+        "type": "explosive",
+        "damage": 85,
+        "range": 1536,
+        "reload": 16,
+        "speed": 16384,
+        "splash": 512,
+        "melee": 1
+      }
+    },
+    {
+      "id": "corroder",
+      "name": "Corroder",
+      "later": 4,
+      "requires": ["synthesisLab"],
+      "role": "tank",
+      "sight": 9,
+      "look": "tank",
+      "armor": "heavy",
+      "cost": 1000,
+      "hp": 950,
+      "speed": 165,
+      "radius": 820,
+      "turn": 128,
+      "weapon": {
+        "type": "chemical",
+        "damage": 130,
+        "range": 6656,
+        "reload": 40,
+        "speed": 1536,
+        "splash": 512,
+        "corrode": 1
+      }
+    },
+    {
+      "id": "canisterMortarTruck",
+      "name": "Canister Mortar Truck",
+      "later": 4,
+      "requires": ["synthesisLab"],
+      "role": "tank",
+      "sight": 11,
+      "look": "artillery",
+      "armor": "light",
+      "cost": 1000,
+      "hp": 400,
+      "speed": 150,
+      "radius": 800,
+      "turn": 64,
+      "weapon": {
+        "type": "chemical",
+        "damage": 60,
+        "range": 10240,
+        "reload": 66,
+        "speed": 768,
+        "splash": 1024,
+        "gas": 1536,
+        "gasTicks": 120
+      }
     }
   ],
   "buildings": [
@@ -177,7 +253,7 @@
       "hp": 640,
       "tier": 1,
       "requires": ["biogasDigester"],
-      "trains": ["maskedTrooper", "sprayer", "acidGrenadier", "stimRunner"]
+      "trains": ["maskedTrooper", "sprayer", "acidGrenadier", "stimRunner", "catalyzedBruiser"]
     },
     {
       "id": "tankerDepot",
@@ -190,7 +266,7 @@
       "hp": 1200,
       "tier": 1,
       "requires": ["leachRefinery"],
-      "trains": ["slurryTanker", "fumeCarrier"]
+      "trains": ["slurryTanker", "fumeCarrier", "corroder", "canisterMortarTruck"]
     },
     {
       "id": "scrubberTower",

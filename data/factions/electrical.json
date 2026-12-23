@@ -105,6 +105,22 @@
         "reload": 40,
         "chain": 1
       }
+    },
+    {
+      "id": "empVan",
+      "name": "EMP Van",
+      "later": 4,
+      "requires": ["powerElectronicsLab"],
+      "role": "tank",
+      "sight": 9,
+      "look": "carrier",
+      "armor": "light",
+      "cost": 900,
+      "hp": 430,
+      "speed": 240,
+      "radius": 760,
+      "turn": 128,
+      "ability": "emp"
     }
   ],
   "buildings": [
@@ -169,7 +185,7 @@
       "hp": 1500,
       "tier": 1,
       "requires": ["smelter"],
-      "trains": ["inductionHauler", "arcRover", "stormcoilTank"]
+      "trains": ["inductionHauler", "arcRover", "stormcoilTank", "empVan"]
     },
     {
       "id": "signalMast",
@@ -274,6 +290,18 @@
       "hp": 1250,
       "tier": 1,
       "requires": ["motorWorks"]
+    },
+    {
+      "id": "capacitorBank",
+      "name": "Capacitor Bank",
+      "role": "bank",
+      "later": 4,
+      "size": [2, 2],
+      "cost": 1000,
+      "power": 0,
+      "hp": 900,
+      "tier": 2,
+      "requires": ["powerElectronicsLab"]
     }
   ]
 }

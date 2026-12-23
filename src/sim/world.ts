@@ -84,8 +84,10 @@ export const STATE_INSIDE = 16;
 /** Mending itself (Field Maintenance). */
 export const STATE_MENDING = 32;
 export const STATE_CORRODED = 64;
+/** Switched off by a pulse: it doesn't move or fire. */
+export const STATE_OFF = 128;
 /** How many soldiers a carrier holds sits in the state bits from here up. */
-export const STATE_LOAD_SHIFT = 8;
+export const STATE_LOAD_SHIFT = 12;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
 /** Not one of the player's own units: an enemy's or an ally's. */
@@ -106,6 +108,9 @@ export const EV_ATTACKED = 3;
 // Events 4 to 10 are the base's (base.ts).
 /** [EV_PROMOTED, unit, unit type, team, rank, 0, 0] */
 export const EV_PROMOTED = 11;
+// 12 and 13 are the base's.
+/** [EV_PULSE, unit, x, y, radius, 0, 0]: an EMP Van's pulse. */
+export const EV_PULSE = 14;
 
 /** In `inside`: aboard unit `inside - ABOARD` rather than in a building. */
 export const ABOARD = 1 << 20;
@@ -320,6 +325,8 @@ export class World {
   readonly inside: Int32Array;
   /** The update until which each unit is corroded and takes more damage. */
   readonly corroded: Int32Array;
+  /** The update until which a pulse keeps each unit switched off. */
+  readonly off: Int32Array;
   /** Gas: the update until which each side's gas lies on each tile (side 0's tiles first), 0 for none. */
   readonly gas: Int32Array;
   /** The places in `gas` that aren't 0. Not saved: read off `gas` again. */
@@ -483,6 +490,7 @@ export class World {
     this.fought = new Int32Array(n);
     this.inside = new Int32Array(n).fill(-1);
     this.corroded = new Int32Array(n);
+    this.off = new Int32Array(n);
     this.gas = new Int32Array(mode === 'match' ? this.sideOf.length * cells : 0);
     this.onMap = new Uint8Array(n);
     this.rolling = new Int32Array(n);
@@ -981,7 +989,7 @@ export class World {
     for (let i = 0; i < this.count; i++) {
       if (!this.alive[i]) continue;
       const w = UNITS[this.utype[i]!]!.weapon;
-      if (w < 0 || this.inside[i]! >= ABOARD) continue;
+      if (w < 0 || this.inside[i]! >= ABOARD || this.off[i]! > this.tick) continue;
       if (this.inside[i]! >= 0) this.combatInside(i, WEAPONS[w]!);
       else this.combatUnit(i, WEAPONS[w]!);
     }
@@ -1181,6 +1189,8 @@ export class World {
     const type = UNITS[this.utype[i]!]!;
     this.turret[i] = A.turnToward(this.turret[i]!, ax, type.turn);
     if (this.reload[i]! > 0) this.reload[i]!--;
+    // On the move its legs are up; it braces again once it stands.
+    if (type.brace > 0 && this.rolling[i]! >= COMBAT.crush.minSpeed) this.reload[i] = Math.max(this.reload[i]!, type.brace);
     if (inRange && this.reload[i] === 0) {
       const off = A.diff(this.turret[i]!, ax);
       if (off <= COMBAT.aimTolerance && off >= -COMBAT.aimTolerance) {
@@ -1304,8 +1314,8 @@ export class World {
   // ---- gas and Corrode ----------------------------------------------------------
 
   /** A cloud of player `team`'s gas round (x, y). Gas already there stays as long as the new. */
-  layGas(team: number, x: Fixed, y: Fixed, radius: number): void {
-    const until = this.tick + COMBAT.gas.ticks;
+  layGas(team: number, x: Fixed, y: Fixed, radius: number, ticks = COMBAT.gas.ticks): void {
+    const until = this.tick + ticks;
     const { stops } = this.map.ground;
     this.eachTileNear(x, y, radius, (c) => {
       if (!stops[c]) this.setGas(team * this.cells + c, until);
@@ -1425,6 +1435,7 @@ export class World {
       if (this.hp[i]! >= full) continue;
       let tenths = COMBAT.veterancy.healPercentPerSecond[this.rank[i]!]! * 10;
       if (this.maintained(i)) tenths += COMBAT.maintenance.tenthsPerSecond;
+      tenths += UNITS[this.utype[i]!]!.regen;
       if (tenths > 0) this.hp[i] = Math.min(full, this.hp[i]! + Math.max(1, Math.trunc((full * tenths) / 1000)));
     }
   }
@@ -1448,7 +1459,8 @@ export class World {
       UNITS[this.utype[i]!]!.crush === 1 &&
       !this.standing[i] &&
       this.foes(this.team[i]!, this.team[j]!) &&
-      UNITS[this.utype[j]!]!.armor === ARMOR_INFANTRY
+      UNITS[this.utype[j]!]!.armor === ARMOR_INFANTRY &&
+      !UNITS[this.utype[j]!]!.uncrushable
     );
   }
 
@@ -1503,6 +1515,11 @@ export class World {
       this.drive[u] = COMBAT.overdrive.ticks;
       this.cool[u] = COMBAT.overdrive.cooldownTicks;
     }
+    for (const u of of('emp')) {
+      if (this.cool[u]! > 0 || this.off[u]! > this.tick) continue;
+      this.pulse(u);
+      this.cool[u] = COMBAT.emp.cooldownTicks;
+    }
     for (const name of ['stim', 'gasTrail'] as const) {
       for (const u of of(name)) {
         if (this.cool[u]! > 0) continue;
@@ -1510,6 +1527,18 @@ export class World {
         this.cool[u] = COMBAT[name].cooldownTicks;
       }
     }
+  }
+
+  /** Unit u's pulse: enemy vehicles and defenses round it go off for a while. */
+  private pulse(u: number): void {
+    const { radius, ticks } = COMBAT.emp;
+    const until = this.tick + ticks;
+    for (let j = 0; j < this.count; j++) {
+      if (!this.alive[j] || this.inside[j]! >= 0 || !this.foes(this.team[j]!, this.team[u]!) || !isVehicle(this.utype[j]!)) continue;
+      if (F.distance(this.x[u]!, this.y[u]!, this.x[j]!, this.y[j]!) <= radius) this.off[j] = until;
+    }
+    this.base!.switchOff(this.team[u]!, this.x[u]!, this.y[u]!, radius, until);
+    this.emit(EV_PULSE, u, this.x[u]!, this.y[u]!, radius, 0, 0);
   }
 
   /** What unit i should fire at: what it can hit from here first, then (within `radius` of (cx, cy)) what it can reach. */
@@ -1643,7 +1672,7 @@ export class World {
         }
         if (w.splash > 0) this.splash(x, y, w, team, direct, this.shellSource[s]!, boost);
       }
-      if (w.gas > 0) this.layGas(team, x, y, w.gas);
+      if (w.gas > 0) this.layGas(team, x, y, w.gas, w.gasTicks);
       // Remove by moving the last shell into this slot.
       const last = --this.shellCount;
       this.shellImpact[s] = this.shellImpact[last]!;
@@ -2012,6 +2041,10 @@ export class World {
       this.base?.command(cmd, units);
       return;
     }
+    if (cmd.kind === CMD_ABILITY && cmd.target !== undefined) {
+      this.base?.startSurge(cmd.target);
+      return;
+    }
     if (units.length === 0) return;
     units.sort((a, b) => a - b);
 
@@ -2153,6 +2186,7 @@ export class World {
       this.fought[i] = this.tick;
       this.inside[i] = -1;
       this.corroded[i] = 0;
+      this.off[i] = 0;
       this.alive[i] = 1;
       this.team[i] = team;
       this.squadOf[i] = -1;
@@ -2994,7 +3028,7 @@ export class World {
     const x = this.x[i]!;
     const y = this.y[i]!;
     const near = (this.rangeOf(i) * 7) >> 3; // close enough to fire with a margin
-    if (this.dug[i]) return 0;
+    if (this.dug[i] || this.off[i]! > this.tick) return 0;
     switch (o) {
       case ORDER_ENTER:
         return this.base ? this.base.steerEnter(i) : 0;
@@ -3301,6 +3335,7 @@ export class World {
         (this.inside[i]! >= 0 ? STATE_INSIDE : 0) |
         (this.base && this.alive[i] && this.hp[i]! < this.maxHp(i) && this.maintained(i) ? STATE_MENDING : 0) |
         (this.corroded[i]! > this.tick ? STATE_CORRODED : 0) |
+        (this.off[i]! > this.tick ? STATE_OFF : 0) |
         (viewer < 0 || this.team[i] === viewer ? (aboard.get(i) ?? 0) << STATE_LOAD_SHIFT : 0);
       out[o + U_COOL] = this.cool[i]!;
     }
@@ -3323,6 +3358,9 @@ export class World {
         }
         case EV_ARC:
           ok = this.sees(viewer, a, all[e + 2]!) || this.sees(viewer, all[e + 3]!, all[e + 4]!);
+          break;
+        case EV_PULSE:
+          ok = this.sees(viewer, all[e + 2]!, all[e + 3]!);
           break;
         case EV_DESTROYED:
           ok = all[e + 5] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
@@ -3454,6 +3492,7 @@ export class World {
         mix(this.inside[i]!);
         // Left out while there is none, so saves from before 0.13.0 still check out.
         if (this.corroded[i]! > this.tick) mix(this.corroded[i]!);
+        if (this.off[i]! > this.tick) mix(this.off[i]!);
       }
       if (this.gasSum) mix(this.gasSum);
       for (let s = 0; s < this.shellCount; s++) {

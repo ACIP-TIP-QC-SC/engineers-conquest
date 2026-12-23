@@ -34,7 +34,9 @@ import {
   PLACE_OK,
   PLACE_UNREACHABLE,
   canPlace,
+  lockReason,
   type PlaceWorld,
+  unitNeeds,
 } from './placement';
 import { ABOARD, World, type MatchSetup } from './world';
 import { SMALL, type TileMap } from './map';
@@ -95,6 +97,8 @@ export interface Building {
   linkSeen: number;
   /** The update until which it is corroded and takes more damage. */
   corroded: number;
+  /** The update until which a pulse keeps this defense switched off. */
+  off: number;
 }
 
 export interface Player {
@@ -111,6 +115,10 @@ export interface Player {
   bKilled: number;
   /** With more than two players: 1 once their HQ fell. What they had left then goes too. */
   out: number;
+  /** Capacitor Bank: updates of backup used up, updates of Surge left, and until the next Surge. */
+  bankUsed: number;
+  surge: number;
+  surgeCool: number;
 }
 
 export interface Field extends FieldDef {
@@ -170,7 +178,7 @@ export const BS_STATE = 4;
 /** Build progress, 0..1000. */
 export const BS_PROGRESS = 5;
 export const BS_HP = 6;
-/** 1 while it goes up, 2 while it is being repaired, plus 4 when it moved on in the last update, plus 8 while paused, plus 16 while corroded. */
+/** 1 while it goes up, 2 while it is being repaired, plus 4 when it moved on in the last update, plus 8 while paused, plus 16 while corroded, plus 32 while a pulse keeps it off. */
 export const BS_WORKING = 7;
 /**
  * Units in the queue, then up to QUEUE_GROUPS pairs of unit type (-1 when empty)
@@ -196,7 +204,7 @@ export const BS_LINK = 30;
  * used, then the results: units trained, lost and destroyed, buildings lost
  * and destroyed.
  */
-export const PLAYER_STRIDE = 10;
+export const PLAYER_STRIDE = 13;
 export const PS_BUILT = 4;
 export const PS_LOST = 5;
 export const PS_KILLED = 6;
@@ -204,6 +212,10 @@ export const PS_BLOST = 7;
 export const PS_BKILLED = 8;
 /** 1 once the player's HQ fell in a match of more than two. */
 export const PS_OUT = 9;
+/** Capacitor Bank: updates of backup left, updates of Surge left, and until the next Surge. */
+export const PS_BACKUP = 10;
+export const PS_SURGE = 11;
+export const PS_SURGE_COOL = 12;
 /** Values per salvage field in a snapshot: x, y, radius (tiles), amount, max. */
 export const FIELD_STRIDE = 5;
 
@@ -287,6 +299,9 @@ export class Base {
       bLost: 0,
       bKilled: 0,
       out: 0,
+      bankUsed: 0,
+      surge: 0,
+      surgeCool: 0,
     }));
     this.fields = map.fields.map((f) => ({ ...f, max: f.amount }));
     this.place = { width: map.width, height: map.height, noBuild: map.ground.noBuild, buildings: this.buildings, fields: this.fields };
@@ -322,7 +337,7 @@ export class Base {
     const [ex, ey] = map.hq[p]!;
     const roles: BuildingRole[] = ['power', 'refinery', 'barracks', 'power', 'factory', 'defense'];
     // A faction whose factory makes nothing that fights yet gets a second barracks.
-    const makesFighters = BUILDINGS.some((b) => b.faction === fac.index && b.role === 'factory' && b.trains.some((u) => UNITS[u]!.weapon >= 0));
+    const makesFighters = BUILDINGS.some((b) => b.faction === fac.index && b.role === 'factory' && b.trains.some((u) => UNITS[u]!.weapon >= 0 && UNITS[u]!.requires.length === 0));
     if (!makesFighters) roles.push('barracks');
     for (const role of roles) {
       const t = BUILDINGS.find(
@@ -434,7 +449,7 @@ export class Base {
     unpack(this, arrays);
     s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
     this.buildings.length = 0;
-    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, corroded: b.corroded ?? 0, queue: [...b.queue] });
+    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, corroded: b.corroded ?? 0, off: b.off ?? 0, queue: [...b.queue] });
     s.fields.forEach(([amount, max], k) => {
       this.fields[k]!.amount = amount;
       this.fields[k]!.max = max;
@@ -486,6 +501,7 @@ export class Base {
       link: 0,
       linkSeen: 0,
       corroded: 0,
+      off: 0,
     });
     this.world.map.setFootprint(tx, ty, t.w, t.h, id);
     return id;
@@ -672,6 +688,35 @@ export class Base {
     return p.powerUsed > p.powerMade;
   }
 
+  private hasBank(owner: number): boolean {
+    return this.buildings.some((b) => b.owner === owner && b.state === B_DONE && BUILDINGS[b.type]!.role === 'bank');
+  }
+
+  /** Whether player `owner`'s Capacitor Bank carries its defenses through the power shortage. */
+  private onBackup(owner: number): boolean {
+    return this.players[owner]!.bankUsed < COMBAT.bank.backupTicks && this.lowPower(owner) && this.hasBank(owner);
+  }
+
+  /** Banks run down while power is short and fill up again after. */
+  private updateBanks(): void {
+    this.players.forEach((p, k) => {
+      if (p.surge > 0) p.surge--;
+      if (p.surgeCool > 0) p.surgeCool--;
+      if (this.onBackup(k)) p.bankUsed++;
+      else if (p.bankUsed > 0 && !this.lowPower(k) && this.world.tick % COMBAT.bank.refillTicks === 0) p.bankUsed--;
+    });
+  }
+
+  /** Capacitor Bank `id` lets go of its charge: its owner's defenses fire faster for a while. */
+  startSurge(id: number): void {
+    const b = this.ownDone(id);
+    if (!b || BUILDINGS[b.type]!.role !== 'bank') return;
+    const p = this.players[b.owner]!;
+    if (p.surgeCool > 0) return;
+    p.surge = COMBAT.bank.surgeTicks;
+    p.surgeCool = COMBAT.bank.cooldownTicks;
+  }
+
   /** How much faster side `owner`'s powered defenses fire thanks to spare power, in percent (Grid Surplus). */
   surplusPercent(owner: number): number {
     const p = this.players[owner]!;
@@ -691,6 +736,7 @@ export class Base {
       else for (let p = 1; p < this.players.length; p++) if (tick % 15 === (3 + 4 * p) % 15 && !this.players[p]!.out) this.updateComputer(p);
     }
     this.clearFallen();
+    this.updateBanks();
     this.updateConstruction();
     this.updateProduction();
     if (tick % 15 === 7) {
@@ -1179,6 +1225,7 @@ export class Base {
   /** Defenses aim and fire. Below full power they fire at half rate; with no power at all, powered ones stop. */
   updateDefenses(): void {
     const w = this.world;
+    const backup = this.players.map((_, k) => this.onBackup(k));
     for (let id = 0; id < this.buildings.length; id++) {
       const b = this.buildings[id]!;
       if (b.state !== B_DONE) continue;
@@ -1187,7 +1234,7 @@ export class Base {
       const weapon = WEAPONS[t.weapon]!;
       const p = this.players[b.owner]!;
       const powered = t.power < 0;
-      if (powered && p.powerMade === 0) {
+      if ((powered && p.powerMade === 0 && !backup[b.owner]) || b.off > w.tick) {
         b.target = -1;
         continue;
       }
@@ -1213,13 +1260,20 @@ export class Base {
         const sy = cy + ((A.sin(b.aim) * out) >> 10);
         w.launch(sx, sy, w.x[tgt]!, w.y[tgt]!, tgt, weapon, b.owner, 0, -1 - id);
         b.fought = w.tick;
-        b.reload = !powered
-          ? weapon.reload
-          : this.lowPower(b.owner)
-            ? weapon.reload * 2
-            : Math.trunc((weapon.reload * 100) / (100 + this.surplusPercent(b.owner)));
+        const surge = p.surge > 0 ? COMBAT.bank.surgePercent : 0;
+        const slowed = powered && this.lowPower(b.owner) && !backup[b.owner];
+        b.reload = Math.trunc((weapon.reload * (slowed ? 200 : 100)) / (100 + surge + (powered ? this.surplusPercent(b.owner) : 0)));
       }
     }
+  }
+
+  /** Defenses of player `by`'s enemies within `radius` of (x, y) go off until update `until`. */
+  switchOff(by: number, x: Fixed, y: Fixed, radius: number, until: number): void {
+    this.buildings.forEach((b, id) => {
+      if (b.state !== B_DONE || BUILDINGS[b.type]!.role !== 'defense' || !this.world.foes(by, b.owner)) return;
+      const [px, py] = this.nearestPoint(id, x, y);
+      if (F.distance(px, py, x, y) <= radius) b.off = until;
+    });
   }
 
   /** A force-fired shot landed at (x, y): it damages the building there, whoever owns it. */
@@ -1322,11 +1376,41 @@ export class Base {
 
   // ---- the scripted opponent (a stand-in until Phase 5) -------------------------
 
+  /** Computer player p's factory makes harvesters until there are enough of them. */
+  private moreHarvesters(p: number): void {
+    const w = this.world;
+    const { harvester } = FACTIONS[this.players[p]!.faction]!;
+    const makers = this.buildings.filter((b) => b.owner === p && b.state === B_DONE && BUILDINGS[b.type]!.trains.includes(harvester));
+    if (makers.length === 0 || makers.some((b) => b.queue.includes(harvester))) return;
+    let have = 0;
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && w.team[i] === p && w.utype[i] === harvester) have++;
+    // Behind the one being made, whose Scrap is partly paid.
+    if (have < COMBAT.opponent.harvesters) makers[0]!.queue.splice(1, 0, harvester);
+  }
+
+  /** Computer player p puts up its minimap tower and then its Tier 2 lab, one at a time, with a power plant first where they need it. */
+  private techUp(p: number): void {
+    const own = this.buildings.filter((b) => b.owner === p && b.state !== B_GONE);
+    if (own.some((b) => b.state === B_RISING)) return;
+    const { faction, powerMade, powerUsed } = this.players[p]!;
+    const next = BUILDINGS.find(
+      (t) => t.faction === faction && (t.role === 'radar' || (t.role === 'lab' && t.tier === 2)) && !own.some((b) => b.type === t.index) && lockReason(this.place, p, faction, t.index) === PLACE_OK,
+    );
+    if (!next) return;
+    const plant = BUILDINGS.find((t) => t.faction === faction && t.role === 'power')!;
+    const t = powerMade < powerUsed - next.power ? plant : next;
+    const [hx, hy] = this.map.hq[p]!;
+    const spot = this.findSpot(p, t.index, hx, hy);
+    if (!spot) return;
+    this.addBuilding(t.index, p, spot[0], spot[1], B_RISING);
+    this.mapChanged(p);
+  }
+
   /**
    * Computer player `p` keeps its barracks and factory busy with a fixed mix of its
    * faction's fighting units, gathers them in front of its base, and sends them
    * at the nearest enemy base in waves that grow each time. It repairs damaged buildings,
-   * but rebuilds nothing.
+   * and puts up a Tier 2 lab after a while, but rebuilds nothing else.
    */
   private updateComputer(p: number): void {
     const w = this.world;
@@ -1335,13 +1419,15 @@ export class Base {
     for (const b of this.buildings) {
       if (b.owner === p && b.state === B_DONE && b.hp < BUILDINGS[b.type]!.hp) b.repairing = 1;
       if (b.owner !== p || b.state !== B_DONE || b.queue.length > 0) continue;
-      const fighters = BUILDINGS[b.type]!.trains.filter((u) => UNITS[u]!.weapon >= 0);
+      const fighters = BUILDINGS[b.type]!.trains.filter((u) => UNITS[u]!.weapon >= 0 && unitNeeds(this, p, u) < 0);
       if (fighters.length === 0) continue;
       // The first unit listed three times as often as each of the others.
       const mix = [fighters[0]!, fighters[0]!, fighters[0]!, ...fighters.slice(1)];
       b.queue.push(mix[b.aiNext % mix.length]!);
       b.aiNext++;
     }
+    if (w.tick >= COMBAT.opponent.techTicks) this.techUp(p);
+    if (w.tick >= COMBAT.opponent.harvesterTicks) this.moreHarvesters(p);
     const goal = this.computerTarget(p, gatherX, gatherY);
     const at = goal >= 0 ? this.middleOf(goal) : null;
     let breach = -1; // units near each other break the same wall
@@ -1548,7 +1634,7 @@ export class Base {
       case CMD_QUEUE: {
         const b = this.ownDone(cmd.target);
         const u = cmd.unit ?? -1;
-        if (!b || !BUILDINGS[b.type]!.trains.includes(u)) return;
+        if (!b || !BUILDINGS[b.type]!.trains.includes(u) || unitNeeds(this, 0, u) >= 0) return;
         const has = b.queue.filter((q) => q === u).length;
         const add = Math.min(wholeCount(cmd.count), ECONOMY.queueLength - has);
         // More of a type already waiting joins the others of its type.
@@ -1878,7 +1964,7 @@ export class Base {
       out[o + BS_STATE] = b.state;
       out[o + BS_PROGRESS] = this.progressOf(b);
       out[o + BS_HP] = b.hp;
-      out[o + BS_WORKING] = (b.state === B_RISING ? 1 : b.repairing ? 2 : 0) + (b.working ? 4 : 0) + (b.paused ? 8 : 0) + (b.corroded > w.tick ? 16 : 0);
+      out[o + BS_WORKING] = (b.state === B_RISING ? 1 : b.repairing ? 2 : 0) + (b.working ? 4 : 0) + (b.paused ? 8 : 0) + (b.corroded > w.tick ? 16 : 0) + (b.off > w.tick ? 32 : 0);
       out[o + BS_QUEUE_LEN] = b.queue.length;
       for (let k = 0; k < QUEUE_GROUPS; k++) out[o + BS_QUEUE + 2 * k] = -1;
       const kinds = [...new Set(b.queue)].slice(0, QUEUE_GROUPS);
@@ -1909,6 +1995,9 @@ export class Base {
       out[k * PLAYER_STRIDE + PS_BLOST] = p.bLost;
       out[k * PLAYER_STRIDE + PS_BKILLED] = p.bKilled;
       out[k * PLAYER_STRIDE + PS_OUT] = p.out;
+      out[k * PLAYER_STRIDE + PS_BACKUP] = this.hasBank(k) ? COMBAT.bank.backupTicks - p.bankUsed : 0;
+      out[k * PLAYER_STRIDE + PS_SURGE] = p.surge;
+      out[k * PLAYER_STRIDE + PS_SURGE_COOL] = p.surgeCool;
     });
     return out;
   }
@@ -1934,6 +2023,7 @@ export class Base {
       mix(p.bLost);
       mix(p.bKilled);
       if (p.out) mix(1); // left out while 0, so saves from before 0.15.0 still check out
+      if (p.bankUsed || p.surge || p.surgeCool) for (const v of [p.bankUsed, p.surge, p.surgeCool]) mix(v); // the same for 0.17.0
     }
     mix(this.winner);
     for (let p = 1; p < this.players.length; p++) {
@@ -1972,6 +2062,7 @@ export class Base {
       if (b.ghostFor) mix(b.ghostFor);
       if (b.link || b.linkSeen) mix(b.link * 64 + b.linkSeen);
       if (b.corroded > this.world.tick) mix(b.corroded);
+      if (b.off > this.world.tick) mix(b.off);
       if (b.paused) mix(1); // left out while 0, so saves from 0.9.0 still check out
     }
     for (const f of this.fields) mix(f.amount);

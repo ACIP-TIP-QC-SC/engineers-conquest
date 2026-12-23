@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.17.0: Tier 2, part 1
+
+- **Tier 2 labs now unlock things.** Cards say which lab is still needed.
+- **Civil:** Rockfall Launcher (artillery) and Bastion Cannon (the longest-reaching defense).
+- **Mechanical:** Hammerfall Walker (artillery mech that braces before it fires) and Twin Howitzer Turret.
+- **Electrical:** EMP Van (Pulse switches off enemy vehicles, mechs and defenses near it for 6 seconds) and
+  Capacitor Bank (30 seconds of backup power for defenses, and Surge: defenses fire 50% faster for 20 seconds).
+- **Chemical:** Catalyzed Bruiser (heals by itself, can't be run over), Corroder (a tank whose acid corrodes)
+  and Canister Mortar Truck (artillery whose shells leave gas for 8 seconds).
+- **The computer** keeps three harvesters, builds its Tier 2 lab after minute 7 and trains what it unlocks.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.16.0: Timber Valley
 
 - **Timber Valley**, the second map for four players: a tall pine valley with a river across the middle,

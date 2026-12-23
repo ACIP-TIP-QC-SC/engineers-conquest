@@ -97,13 +97,28 @@
     "delayTicks": 150,
     "tenthsPerSecond": 15
   },
+  "emp": {
+    "radius": 4096,
+    "ticks": 90,
+    "cooldownTicks": 450
+  },
+  "bank": {
+    "backupTicks": 450,
+    "refillTicks": 4,
+    "surgePercent": 50,
+    "surgeTicks": 300,
+    "cooldownTicks": 2700
+  },
   "opponent": {
     "firstWaveTicks": 3600,
     "waveTicks": 2700,
     "waveBase": 4,
     "waveGrowth": 4,
     "gatherTiles": 9,
-    "allOutTicks": 22500
+    "allOutTicks": 22500,
+    "techTicks": 6300,
+    "harvesterTicks": 2700,
+    "harvesters": 3
   },
   "fall": {
     "buildingsPerTick": 1,
