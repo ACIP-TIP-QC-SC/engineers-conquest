@@ -69,6 +69,8 @@ export interface SnapshotMessage {
   gas?: Int32Array;
   /** Match mode, while any wreck is in sight: WRECK_STRIDE values a wreck (world.ts). */
   wrecks?: Int32Array;
+  /** Match mode, while any Capstone strike is under way: STRIKE_STRIDE values a strike (strikes.ts). */
+  strikes?: Int32Array;
 }
 
 export interface SavedMessage {

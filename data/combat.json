@@ -133,6 +133,13 @@
     "radius": 2048,
     "stunTicks": 30
   },
+  "strikes": {
+    "chargeTicks": 5400,
+    "delayTicks": 60,
+    "leastWorth": 900,
+    "hqWorth": 3000,
+    "hqPercent": 50
+  },
   "landingTiles": 3,
   "slowPercent": 50,
   "patchRadius": 3584,
@@ -162,7 +169,8 @@
     "harvesterTicks": 2700,
     "harvesters": 3,
     "antiAir": 4,
-    "topTicks": 10800
+    "topTicks": 10800,
+    "capstoneTicks": 14400
   },
   "fall": {
     "buildingsPerTick": 1,

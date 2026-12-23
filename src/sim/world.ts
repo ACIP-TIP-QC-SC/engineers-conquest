@@ -163,6 +163,8 @@ export interface MatchSetup {
    * see and don't hurt each other. Left out: two players, [0, 1].
    */
   sides?: number[];
+  /** 0 for a match without Capstones. Left out: with them. */
+  capstones?: number;
   /** 1 for fog of war, 0 for none. Left out: on in a base match, off in the Battle lab. */
   fog?: number;
 }
@@ -2034,6 +2036,11 @@ export class World {
     }
   }
 
+  /** Unit j takes a Capstone's damage, whatever its armor. */
+  strikeUnit(j: number, dmg: number, by: number): void {
+    this.wound(j, dmg, by, -1);
+  }
+
   /** Where vehicle or mech j was destroyed, its wreck lies for a while. */
   private leaveWreck(j: number): void {
     // Nor from an aircraft shot down over rock, water or a building.
@@ -2320,7 +2327,9 @@ export class World {
       return;
     }
     if (cmd.kind === CMD_ABILITY && cmd.target !== undefined) {
-      this.base?.startSurge(cmd.target);
+      // A Capstone's strike needs a spot, a Capacitor Bank's Surge has none.
+      if (cmd.x !== undefined && cmd.y !== undefined) this.base?.commandStrike(cmd.target, this.clampX(cmd.x), this.clampY(cmd.y));
+      else this.base?.startSurge(cmd.target);
       return;
     }
     if (units.length === 0) return;

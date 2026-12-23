@@ -23,6 +23,8 @@ export interface MinimapState {
   buildings: readonly MinimapBuilding[];
   /** Units: each player's colour and their positions in tiles (x, y pairs), drawn from the last to the first. */
   units: readonly { colour: string; spots: readonly number[] }[];
+  /** Squares marked for Capstone strikes: top-left tile and size each. */
+  strikes?: readonly [number, number, number][];
   /** Corners of the view on the ground in tiles (x, y pairs), or empty. */
   view: readonly number[];
 }
@@ -117,6 +119,13 @@ export class Minimap {
       const { colour, spots } = state.units[p]!;
       ctx.fillStyle = colour;
       for (let i = 0; i + 1 < spots.length; i += 2) ctx.fillRect(spots[i]! - dot / 2, spots[i + 1]! - dot / 2, dot, dot);
+    }
+    for (const [x, y, n] of state.strikes ?? []) {
+      ctx.fillStyle = 'rgb(255 59 38 / 0.45)';
+      ctx.fillRect(x, y, n, n);
+      ctx.strokeStyle = '#ff3b26';
+      ctx.lineWidth = 2 / k;
+      ctx.strokeRect(x, y, n, n);
     }
     if (state.view.length === 8) {
       ctx.strokeStyle = '#ffffff';

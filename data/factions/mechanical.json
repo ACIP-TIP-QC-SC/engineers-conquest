@@ -457,6 +457,30 @@
         "speed": 2048,
         "splash": 640
       }
+    },
+    {
+      "id": "grandTrebuchet",
+      "name": "Grand Trebuchet",
+      "role": "capstone",
+      "later": 8,
+      "size": [4, 4],
+      "cost": 5000,
+      "power": -200,
+      "hp": 2000,
+      "tier": 3,
+      "max": 1,
+      "requires": ["provingGrounds"],
+      "strike": {
+        "kind": "slug",
+        "name": "Wrecking Slug",
+        "tiles": 3,
+        "structure": 4000,
+        "infantry": 4000,
+        "vehicles": 4000,
+        "staysTicks": 15,
+        "offTicks": 0,
+        "note": "flattens almost any building"
+      }
     }
   ]
 }

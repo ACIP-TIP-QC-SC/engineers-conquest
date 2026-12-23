@@ -405,7 +405,7 @@ describe('the Chemical side', () => {
       expect(hp(FACTION_CHEMICAL, role), role).toBe((hp(FACTION_MECHANICAL, role) * 4) / 5);
     }
     expect(FACTIONS[FACTION_CHEMICAL]!.masked).toBe(1);
-    expect(BUILDINGS.filter((b) => b.faction === FACTION_CHEMICAL)).toHaveLength(12);
+    expect(BUILDINGS.filter((b) => b.faction === FACTION_CHEMICAL)).toHaveLength(13);
   });
 
   it('as the computer: starts built up with a Vapor Sprayer and two barracks, trains and attacks', () => {

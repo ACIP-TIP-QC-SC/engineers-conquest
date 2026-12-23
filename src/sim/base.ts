@@ -43,6 +43,7 @@ import {
   type PlaceWorld,
   unitNeeds,
 } from './placement';
+import { FULL_CHARGE, EV_STRIKE, MAX_STRIKES, STRIKE_CHARGING, STRIKE_STRIDE, bestStrike, launchStrike, strikeWait, updateStrikes } from './strikes';
 import { ABOARD, EV_PATCH, World, type MatchSetup } from './world';
 import { SMALL, type TileMap } from './map';
 import { reveal } from './fog';
@@ -107,6 +108,8 @@ export interface Building {
   /** What it researches: a number in COMBAT.upgrades plus 1, or 0; and the hundredths of Scrap paid for it. */
   research: number;
   rSpent: number;
+  /** A Capstone's charge, up to FULL_CHARGE. */
+  charge: number;
 }
 
 export interface Player {
@@ -217,7 +220,7 @@ export const BS_RESEARCH_PROGRESS = 32;
  * used, then the results: units trained, lost and destroyed, buildings lost
  * and destroyed.
  */
-export const PLAYER_STRIDE = 14;
+export const PLAYER_STRIDE = 15;
 export const PS_BUILT = 4;
 export const PS_LOST = 5;
 export const PS_KILLED = 6;
@@ -231,6 +234,8 @@ export const PS_SURGE = 11;
 export const PS_SURGE_COOL = 12;
 /** Finished research, a bit each. */
 export const PS_UPGRADES = 13;
+/** Updates until the player's Capstone can strike, plus 1; 0 for a player without one. */
+export const PS_STRIKE = 14;
 /** Values per salvage field in a snapshot: x, y, radius (tiles), amount, max. */
 export const FIELD_STRIDE = 5;
 
@@ -291,6 +296,8 @@ export class Base {
   readonly aiGatherY: Int32Array;
   /** Which sides have a live fence on each tile, one bit a side (rebuilt from the pylons' links). */
   readonly fence: Uint8Array;
+  /** Capstone strikes under way (strikes.ts). */
+  readonly strikes = new Int32Array(MAX_STRIKES * STRIKE_STRIDE);
 
   constructor(world: World, map: MapDef, factions: readonly number[], setup: MatchSetup) {
     this.world = world;
@@ -325,7 +332,7 @@ export class Base {
       upgrades: 0,
     }));
     this.fields = map.fields.map((f) => ({ ...f, max: f.amount }));
-    this.place = { width: map.width, height: map.height, noBuild: map.ground.noBuild, buildings: this.buildings, fields: this.fields };
+    this.place = { width: map.width, height: map.height, noBuild: map.ground.noBuild, buildings: this.buildings, fields: this.fields, capstones: setup.capstones ?? 1 };
     if (lab) {
       this.startLab();
       return;
@@ -470,7 +477,7 @@ export class Base {
     unpack(this, arrays);
     s.players.forEach((p, k) => Object.assign(this.players[k]!, p));
     this.buildings.length = 0;
-    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, corroded: b.corroded ?? 0, off: b.off ?? 0, research: b.research ?? 0, rSpent: b.rSpent ?? 0, queue: [...b.queue] });
+    for (const b of s.buildings) this.buildings.push({ ...b, paused: b.paused ?? 0, ghostFor: b.ghostFor ?? 0, link: b.link ?? 0, linkSeen: b.linkSeen ?? 0, corroded: b.corroded ?? 0, off: b.off ?? 0, research: b.research ?? 0, rSpent: b.rSpent ?? 0, charge: b.charge ?? 0, queue: [...b.queue] });
     s.fields.forEach(([amount, max], k) => {
       this.fields[k]!.amount = amount;
       this.fields[k]!.max = max;
@@ -525,6 +532,7 @@ export class Base {
       off: 0,
       research: 0,
       rSpent: 0,
+      charge: 0,
     });
     this.world.map.setFootprint(tx, ty, t.w, t.h, id);
     return id;
@@ -691,7 +699,7 @@ export class Base {
     }
   }
 
-  private updatePower(): void {
+  updatePower(): void {
     for (const p of this.players) {
       p.powerMade = 0;
       p.powerUsed = 0;
@@ -700,6 +708,7 @@ export class Base {
       if (b.state !== B_DONE) continue;
       const power = BUILDINGS[b.type]!.power;
       const p = this.players[b.owner]!;
+      if (power > 0 && b.off > this.world.tick) continue; // blacked out
       if (power > 0) p.powerMade += power;
       else p.powerUsed -= power;
     }
@@ -740,6 +749,11 @@ export class Base {
     p.surgeCool = COMBAT.bank.cooldownTicks;
   }
 
+  /** The player's Capstone `id` strikes at (x, y). */
+  commandStrike(id: number, x: Fixed, y: Fixed): void {
+    if (this.ownDone(id)) launchStrike(this, id, x, y);
+  }
+
   /** How much faster side `owner`'s powered defenses fire thanks to spare power, in percent (Grid Surplus). */
   surplusPercent(owner: number): number {
     const p = this.players[owner]!;
@@ -759,6 +773,9 @@ export class Base {
       else for (let p = 1; p < this.players.length; p++) if (tick % 15 === (3 + 4 * p) % 15 && !this.players[p]!.out) this.updateComputer(p);
     }
     this.clearFallen();
+    updateStrikes(this);
+    // A blackout is over: the power plants run again.
+    if (this.buildings.some((b) => b.off === tick && b.state === B_DONE && BUILDINGS[b.type]!.role === 'power')) this.updatePower();
     this.updateBanks();
     this.updateConstruction();
     this.updateProduction();
@@ -1481,6 +1498,25 @@ export class Base {
       const [first] = this.garrisonOf(id);
       if (first !== undefined) w.hurtUnit(first, weapon, Math.trunc((percent * weapon.garrisonPercent) / 100), by, source);
     }
+    this.afterHit(id, by, source);
+  }
+
+  /** Building `id` takes a Capstone's damage, whatever it is made of. */
+  strikeBuilding(id: number, dmg: number, by: number): void {
+    const b = this.buildings[id]!;
+    if (b.state !== B_RISING && b.state !== B_DONE) return;
+    const t = BUILDINGS[b.type]!;
+    if (t.role === 'hq') dmg = Math.min(dmg, Math.trunc((t.hp * COMBAT.strikes.hqPercent) / 100));
+    b.hp -= b.corroded > this.world.tick ? Math.trunc((dmg * COMBAT.corrode.percent) / 100) : dmg;
+    b.fought = this.world.tick;
+    this.afterHit(id, by, -1);
+  }
+
+  /** Building `id` has just lost HP to side `by`: it may be gone. */
+  private afterHit(id: number, by: number, source: number): void {
+    const w = this.world;
+    const b = this.buildings[id]!;
+    const t = BUILDINGS[b.type]!;
     if (b.hp <= 0) {
       b.hp = 0;
       this.removeBuilding(id);
@@ -1586,13 +1622,13 @@ export class Base {
     this.mapChanged(p);
   }
 
-  /** Computer player p puts up its minimap tower, then its Tier 2 lab, and later its Tier 3 lab, one at a time, with a power plant first where they need it. */
+  /** Computer player p puts up its minimap tower, then its Tier 2 lab, later its Tier 3 lab, and then its Capstone, one at a time, with a power plant first where they need it. */
   private techUp(p: number): void {
     const own = this.buildings.filter((b) => b.owner === p && b.state !== B_GONE);
     if (own.some((b) => b.state === B_RISING)) return;
     const { faction, powerMade, powerUsed } = this.players[p]!;
     const next = BUILDINGS.find(
-      (t) => t.faction === faction && (t.role === 'radar' || (t.role === 'lab' && (t.tier === 2 || this.world.tick >= COMBAT.opponent.topTicks))) && !own.some((b) => b.type === t.index) && lockReason(this.place, p, faction, t.index) === PLACE_OK,
+      (t) => t.faction === faction && (t.role === 'radar' || (t.role === 'lab' && (t.tier === 2 || this.world.tick >= COMBAT.opponent.topTicks)) || (t.role === 'capstone' && this.world.tick >= COMBAT.opponent.capstoneTicks)) && !own.some((b) => b.type === t.index) && lockReason(this.place, p, faction, t.index) === PLACE_OK,
     );
     if (!next) return;
     const plant = BUILDINGS.find((t) => t.faction === faction && t.role === 'power')!;
@@ -1614,9 +1650,11 @@ export class Base {
     const w = this.world;
     const gatherX = this.aiGatherX[p]!;
     const gatherY = this.aiGatherY[p]!;
+    // While its Capstone goes up its factories wait, or there would never be Scrap enough.
+    const saving = this.buildings.some((b) => b.owner === p && b.state === B_RISING && BUILDINGS[b.type]!.strike);
     for (const b of this.buildings) {
       if (b.owner === p && b.state === B_DONE && b.hp < BUILDINGS[b.type]!.hp) b.repairing = 1;
-      if (b.owner !== p || b.state !== B_DONE || b.queue.length > 0) continue;
+      if (b.owner !== p || b.state !== B_DONE || b.queue.length > 0 || (saving && BUILDINGS[b.type]!.role === 'factory')) continue;
       const fighters = BUILDINGS[b.type]!.trains.filter((u) => UNITS[u]!.weapon >= 0 && unitNeeds(this, p, u) < 0);
       if (fighters.length === 0) continue;
       // The first unit listed three times as often as each of the others.
@@ -1629,6 +1667,11 @@ export class Base {
     const shop = this.buildings.find((b) => b.owner === p && b.state === B_DONE && !b.research && COMBAT.upgrades.some((_, k) => this.mayResearch(b, k)));
     if (shop) shop.research = 1 + COMBAT.upgrades.findIndex((_, k) => this.mayResearch(shop, k));
     if (w.tick >= COMBAT.opponent.harvesterTicks) this.moreHarvesters(p);
+    this.buildings.forEach((b, id) => {
+      if (b.owner !== p || b.state !== B_DONE || b.charge < FULL_CHARGE) return;
+      const at = bestStrike(this, p, BUILDINGS[b.type]!.strike!);
+      if (at) launchStrike(this, id, ...at);
+    });
     const goal = this.computerTarget(p, gatherX, gatherY);
     const at = goal >= 0 ? this.middleOf(goal) : null;
     let breach = -1; // units near each other break the same wall
@@ -1773,6 +1816,7 @@ export class Base {
     w.emit(EV_BUILT, id, b.type, b.owner, 0, 0, 0);
     // A refinery comes with a harvester.
     if (t.role === 'refinery') this.spawnHarvester(id);
+    if (t.strike) w.emit(EV_STRIKE, b.type, 0, 0, b.owner, STRIKE_CHARGING, id);
   }
 
   /** The spot just below the middle of a building's bottom edge, where harvesters unload. */
@@ -2262,6 +2306,7 @@ export class Base {
       out[k * PLAYER_STRIDE + PS_SURGE_COOL] = p.surgeCool;
       out[k * PLAYER_STRIDE + PS_UPGRADES] = p.upgrades;
     });
+    for (const b of this.buildings) if (b.state === B_DONE && BUILDINGS[b.type]!.strike) out[b.owner * PLAYER_STRIDE + PS_STRIKE] = 1 + strikeWait(this, b);
     return out;
   }
 
@@ -2328,8 +2373,10 @@ export class Base {
       if (b.corroded > this.world.tick) mix(b.corroded);
       if (b.off > this.world.tick) mix(b.off);
       if (b.research) mix(b.research * 1_000_000 + b.rSpent);
+      if (b.charge) mix(b.charge);
       if (b.paused) mix(1); // left out while 0, so saves from 0.9.0 still check out
     }
+    if (this.strikes.some((v) => v)) for (const v of this.strikes) mix(v);
     for (const f of this.fields) mix(f.amount);
     const w = this.world;
     for (let i = 0; i < w.unitCount; i++) {

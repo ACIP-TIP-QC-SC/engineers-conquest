@@ -98,6 +98,12 @@ export interface ControlsHost {
   garrison?(building: number): { inside: number; room: number } | null;
   /** For a Capacitor Bank of the player's: updates until its next Surge; null for other buildings. */
   surgeWait?(building: number): number | null;
+  /** For a finished Capstone of the player's: updates until it can strike, 0 when it is ready; null for other buildings. */
+  strikeWait?(building: number): number | null;
+  /** Starts aiming that Capstone's strike in the middle of the screen (startStrike). */
+  aimStrike?(building: number): void;
+  /** The top-left tile of the square Capstone type `type` hits when aimed at `spot`. */
+  strikeCorner?(type: number, spot: Spot): [number, number];
   /** Places taken in the player's carrier and how many it has, and the vehicles among its load; or null when the unit carries nobody. */
   carrier?(unit: number): { inside: number; room: number; vehicles: number } | null;
   /** Whether a unit can go into carrier `carrier`. */
@@ -119,12 +125,14 @@ export interface AbilityButton {
  * A building being placed: its type, top-left tile, and whether it fits there.
  * A wall is a line from (tx, ty) to (tx2, ty2): `cells` holds its tiles as x, y
  * pairs and `fits` says which of them may be built; `ok` when any may.
+ * Also a Capstone's strike being aimed: `strike` is the building, and (tx, ty) its square's top-left tile.
  */
 export interface Placement {
   type: number;
   tx: number;
   ty: number;
   ok: boolean;
+  strike?: number;
   wall?: boolean;
   tx2?: number;
   ty2?: number;
@@ -237,6 +245,17 @@ export class Controls {
     );
   }
 
+  /** Starts aiming the strike of the player's Capstone `building`, of catalog type `type`, at the ground spot `at`. */
+  startStrike(building: number, type: number, at: Spot): void {
+    const strike = BUILDINGS[type]?.strike;
+    if (!strike || this.host.strikeWait?.(building) !== 0) return;
+    this.clearMode();
+    this.building = -1;
+    this.placing = { type, tx: 0, ty: 0, ok: true, strike: building };
+    this.movePlacement(at);
+    this.host.say('Drag or tap to aim, then tap Strike');
+  }
+
   /** Sets a wall line from tile (x, y) towards tile (x2, y2) and checks each segment. */
   private setWall(x: number, y: number, x2: number, y2: number): void {
     const p = this.placing;
@@ -271,6 +290,12 @@ export class Controls {
       this.setWall(x, y, x, y);
       return;
     }
+    if (p.strike !== undefined) {
+      [p.tx, p.ty] = this.host.strikeCorner?.(p.type, at) ?? [0, 0];
+      this.host.showGhost?.({ ...p });
+      this.onChange();
+      return;
+    }
     const t = BUILDINGS[p.type]!;
     p.tx = Math.round(at.x / 1024 - t.w / 2);
     p.ty = Math.round(at.y / 1024 - t.h / 2);
@@ -283,6 +308,11 @@ export class Controls {
   refreshPlacement(): void {
     const p = this.placing;
     if (!p) return;
+    if (p.strike !== undefined) {
+      // The Capstone was destroyed or sold while aiming.
+      if (this.host.strikeWait?.(p.strike) !== 0) this.cancelPlacement();
+      return;
+    }
     if (p.wall) {
       const cells = p.cells ?? [];
       const same = (p.fits ?? []).every(
@@ -303,6 +333,15 @@ export class Controls {
   confirmPlacement(): boolean {
     const p = this.placing;
     if (!p) return false;
+    if (p.strike !== undefined) {
+      const half = BUILDINGS[p.type]!.strike!.tiles / 2;
+      const spot = { x: (p.tx + half) * 1024, y: (p.ty + half) * 1024 };
+      this.host.send({ kind: CMD_ABILITY, units: [], target: p.strike, ...spot });
+      this.host.marker(spot, 'force');
+      this.host.sound('order');
+      this.cancelPlacement(true);
+      return true;
+    }
     if (p.wall) {
       if (!p.ok) {
         this.host.say(PLACE_MESSAGES[this.host.canPlace?.(p.type, p.tx, p.ty) ?? PLACE_OK] ?? 'It cannot go there');
@@ -757,6 +796,8 @@ export class Controls {
     if (this.building >= 0) {
       const wait = this.host.surgeWait?.(this.building) ?? null;
       if (wait !== null) return { label: 'Surge', ready: wait === 0, wait };
+      const strike = this.host.strikeWait?.(this.building) ?? null;
+      if (strike !== null) return { label: 'Strike', ready: strike === 0, wait: strike };
       const g = this.host.garrison?.(this.building);
       return g ? { label: 'Unload', ready: g.inside > 0, wait: 0 } : null;
     }
@@ -810,6 +851,10 @@ export class Controls {
       return;
     }
     this.clearMode();
+    if (this.building >= 0 && a.label === 'Strike') {
+      this.host.aimStrike?.(this.building);
+      return;
+    }
     if (this.building < 0 && this.sel.some((u) => AIMED.has(this.host.abilityOf?.(u) ?? ''))) {
       this.tapMode = 'ability';
       this.host.say(a.label === 'Burrow' ? 'Tap where it comes up' : 'Tap where it goes');

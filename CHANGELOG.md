@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.21.0: Tier 3, part 2 (Capstones)
+
+- **Capstones:** each faction's great weapon, for 5,000 Scrap after the Tier 3 lab. It charges for
+  6 minutes while every player sees the countdown, then strikes any spot on the map. The square it will
+  hit is marked for 4 seconds, and it hurts the owner's own units and buildings too.
+- **Civil:** Pile Driver Array. Seismic Strike breaks buildings and leaves rubble that slows for 30 seconds.
+- **Mechanical:** Grand Trebuchet. Wrecking Slug flattens almost any building.
+- **Electrical:** Blackout Pulse Emitter. It switches off vehicles, aircraft, defenses and power plants for
+  20 seconds.
+- **Chemical:** Corrosion Plume Launcher. A cloud of acid for 30 seconds.
+- **An HQ** loses at most half of its health to one strike, so a Capstone alone never ends a match.
+- **New match** has a Capstones switch, On or Off.
+- **The computer** saves for its Capstone from minute 16 and uses it on your most valuable buildings.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.20.0: Tier 3, part 1 (elite units)
 
 - The Tier 3 labs now unlock one elite unit for each faction.

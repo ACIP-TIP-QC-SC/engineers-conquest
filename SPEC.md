@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.20.0)
+# Engineer's Conquest: game rules as built (v0.21.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -97,6 +97,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Bastion Cannon | 2 | 2 × 2 | 960 | -40 | 1690 | Materials Testing Lab | Explosive 170, range 13, every 3.5 s, splash 0.8 |
 | Thick Wall | 2 | 1 × 1 | 48 | 0 | 780 | Materials Testing Lab | Drawn over a Concrete Wall it thickens it at once for 24 |
 | Helipad | 2 | 3 × 3 | 480 | -20 | 1300 | Materials Testing Lab | Trains Sky Crane; hooks up its next Pillbox |
+| Pile Driver Array | 3 | 4 × 4 | 5000 | -200 | 2600 | Structural Research Center | Capstone: Seismic Strike |
 
 | Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -126,6 +127,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Proving Grounds | 3 | 3 × 3 | 2000 | -100 | 1200 | Machine Shop | Unlocks Colossus Walker |
 | Repair Gantry | 1 | 3 × 3 | 1000 | -30 | 1250 | Fabrication Bay | Mends vehicles near it |
 | Twin Howitzer Turret | 2 | 2 × 2 | 1100 | -35 | 1200 | Machine Shop | Explosive 90, range 9, every 1.6 s, splash 0.6 |
+| Grand Trebuchet | 3 | 4 × 4 | 5000 | -200 | 2000 | Proving Grounds | Capstone: Wrecking Slug |
 
 | Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -156,6 +158,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | High-Voltage Lab | 3 | 3 × 3 | 2000 | -100 | 1200 | Power Electronics Lab | Unlocks Railgun Carriage |
 | Rewind Shop | 1 | 3 × 3 | 1000 | -30 | 1250 | Motor Works | Mends vehicles near it |
 | Capacitor Bank | 2 | 2 × 2 | 1000 | 0 | 900 | Power Electronics Lab | Backup power for defenses; Surge |
+| Blackout Pulse Emitter | 3 | 4 × 4 | 5000 | -250 | 2000 | High-Voltage Lab | Capstone: Blackout Pulse |
 
 | Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -184,6 +187,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Chain-link Fence | 1 | 1 × 1 | 20 | 0 | 160 | Biogas Digester |  |
 | Synthesis Lab | 2 | 3 × 3 | 1500 | -50 | 960 | Tanker Depot, Scrubber Tower | Unlocks Catalyzed Bruiser, Corroder, Canister Mortar Truck, Crop Duster |
 | Catalyst Vats | 3 | 3 × 3 | 2000 | -100 | 960 | Synthesis Lab | Unlocks Apex Mutant; heals soldiers near it by 1% a second |
+| Corrosion Plume Launcher | 3 | 4 × 4 | 5000 | -200 | 1600 | Catalyst Vats | Capstone: Corrosion Plume |
 | Decon Bay | 1 | 3 × 3 | 1000 | -30 | 1000 | Tanker Depot | Mends vehicles near it; washes off Corrode and clears enemy gas |
 
 | Unit | Scrap | HP | Armor | Speed (tiles/s) | Weapon | Notes |
@@ -217,6 +221,11 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 - **Tier 2:** a unit that needs a lab can be ordered only while that lab stands. What was ordered before stays in the queue.
 - **Artillery:** outranges every Tier 1 defense and sees as far as it fires. Its shells take about a second to land, so moving targets are often missed. Mountains and city blocks stop them. No minimum range.
 - **Brace (Hammerfall Walker):** after moving it stands still for 1.3 seconds before it fires.
+- **Capstones:** one for each player, 5,000 Scrap, after the Tier 3 lab; the New match menu can leave them out. A finished one charges for 6 minutes, at half speed when its owner is short of power and not at all without any. Every player sees the time left. Its strike goes to any square of the map, explored or not; everybody sees the square for 4 seconds before it hits. Its damage ignores armor and hurts everyone in the square, the owner's own too. An HQ loses at most half of its full HP to one strike.
+  - **Seismic Strike (Civil):** 6 × 6 tiles, 2,000 to buildings, 600 to ground units, and rubble that halves the speed of ground units for 30 seconds.
+  - **Wrecking Slug (Mechanical):** 3 × 3 tiles, 4,000 to buildings and ground units.
+  - **Blackout Pulse (Electrical):** 10 × 10 tiles, 200 to everything, aircraft too; vehicles, mechs, aircraft, defenses and power plants are off for 20 seconds.
+  - **Corrosion Plume (Chemical):** 8 × 8 tiles for 30 seconds: each second 40 to soldiers without a mask and 15 to vehicles and buildings, and Corrode on all of them. Aircraft fly over it.
 - **Tunnel Boring Machine (Civil):** Burrow, then a tap: it goes under the ground with its load and comes up there 15 seconds later, wherever its player has explored, on a plateau too. Under the ground nobody can see or hit it; its owner sees earth stir at the spot, and in the last 3 seconds everybody who sees the spot does. Its load gets out by itself. Again after 40 seconds. A vehicle takes the room of four soldiers; no aircraft and no other carriers.
 - **Colossus Walker (Mechanical):** its flak finds its own targets, whatever the cannons do. On the move it destroys enemy soldiers and light vehicles it steps on, except Bruisers.
 - **Railgun Carriage (Electrical):** its beam goes on to its full range through every enemy unit on the line. Rock stops it, and it doesn't hurt friends, unless told to with Force fire.
@@ -261,4 +270,4 @@ A match saves itself every minute and when you leave the app. One save, on the i
 
 ## Not built yet
 
-The Capstones and Capstones (4D); the real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).
+The real opponent with four difficulty levels (Phase 5); finished art, music and voices (Phase 6).

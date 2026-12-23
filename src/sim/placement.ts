@@ -65,12 +65,14 @@ export interface PlaceWorld {
   noBuild: Uint8Array;
   buildings: readonly PlacedBuilding[];
   fields: readonly FieldDef[];
+  /** 0 in a match without Capstones. */
+  capstones?: number;
 }
 
 /** Why `owner` (playing `faction`) may not start building `type` now: PLACE_OK, PLACE_LOCKED, PLACE_LIMIT or PLACE_NOT_BUILDABLE. */
 export function lockReason(w: PlaceWorld, owner: number, faction: number, type: number): number {
   const t = BUILDINGS[type];
-  if (!t || t.faction !== faction || t.cost <= 0 || t.role === 'hq') return PLACE_NOT_BUILDABLE;
+  if (!t || t.faction !== faction || t.cost <= 0 || t.role === 'hq' || (t.role === 'capstone' && w.capstones === 0)) return PLACE_NOT_BUILDABLE;
   for (const need of t.requires) {
     if (!w.buildings.some((b) => b.owner === owner && b.type === need && b.state === B_DONE)) return PLACE_LOCKED;
   }

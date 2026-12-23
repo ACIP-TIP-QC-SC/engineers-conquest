@@ -3,6 +3,7 @@ import { PLAYER_TEAM, EVENT_STRIDE, UNIT_STRIDE, World, defaultSetup, matchConfi
 import { CONFIG } from './config';
 import { COMBAT, MAPS, unitCapOf } from './catalog';
 import { TICK_MS } from './protocol';
+import { writeStrikes } from './strikes';
 import type { FromWorker, ToWorker } from './protocol';
 import type { Command } from './commands';
 
@@ -118,6 +119,11 @@ function tick(): void {
     if (wrecks.length > 0) {
       message.wrecks = wrecks;
       transfer.push(wrecks.buffer);
+    }
+    const strikes = writeStrikes(world.base);
+    if (strikes.length > 0) {
+      message.strikes = strikes;
+      transfer.push(strikes.buffer);
     }
     transfer.push(message.buildings.buffer, message.players.buffer, message.fields.buffer);
     // The update just made was number tick - 1.

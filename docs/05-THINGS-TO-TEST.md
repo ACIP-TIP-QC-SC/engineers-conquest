@@ -3,9 +3,17 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.20.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.21.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.21.0: Tier 3, part 2, Capstones (about 20 minutes, one long match)
+
+- [ ] **21-1 Building one:** in a match against one computer, get to your Tier 3 lab and build the Capstone (5,000 Scrap, 4 power plants or so). *A countdown of 6 minutes appears at the top left.*
+- [ ] **21-2 Striking:** when it says ready, tap it, drag the orange square to the enemy base, then tap Strike. *The square turns red, 4 seconds later it hits, and the countdown starts again.*
+- [ ] **21-3 Look:** *Is the strike easy to see and big enough? Does the frame rate hold?*
+- [ ] **21-4 An HQ:** strike the enemy HQ. *It loses half of its health, no more. Is that right, or should one strike be able to win?*
+- [ ] **21-5 Without them:** in the New match menu, set Capstones to Off. *The Build list has no Capstone.*
 
 ### v0.20.0: Tier 3, part 1, elite units (about 15 minutes)
 

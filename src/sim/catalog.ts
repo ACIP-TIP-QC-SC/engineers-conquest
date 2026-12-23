@@ -32,6 +32,7 @@ export type BuildingRole =
   | 'fence'
   | 'bank'
   | 'pad'
+  | 'capstone'
   | 'wall';
 /** 'tank' is any fighting unit; its look says how it is drawn. */
 export type UnitRole = 'tank' | 'harvester';
@@ -97,6 +98,23 @@ export interface Weapon {
   garrisonPercent: number;
 }
 
+/** What a Capstone does to the square of tiles it hits (strikes.ts). */
+export interface Strike {
+  /** quake: leaves rubble that slows; slug: one blow; blackout: switches things off; plume: a cloud that hits once a second. */
+  kind: 'quake' | 'slug' | 'blackout' | 'plume';
+  name: string;
+  /** One side of the square. */
+  tiles: number;
+  /** Damage, whatever the armor: to buildings, soldiers, and vehicles (for the plume, each second). */
+  structure: number;
+  infantry: number;
+  vehicles: number;
+  /** How long rubble or cloud stays, and how long things stay switched off. */
+  staysTicks: number;
+  offTicks: number;
+  note: string;
+}
+
 export interface BuildingType {
   /** Index in BUILDINGS. */
   index: number;
@@ -128,6 +146,8 @@ export interface BuildingType {
   heals: number;
   /** The wall this one may be drawn over, to thicken it, or -1. */
   replaces: number;
+  /** A Capstone's strike, or null. */
+  strike: Strike | null;
 }
 
 export interface UnitType {
@@ -361,7 +381,7 @@ interface RawFaction {
     requires: string[];
     max?: number;
     /**
-     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0, 4 for 0.17.0, 5 for 0.18.0, 6 for 0.19.0, 7 for 0.20.0),
+     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0, 4 for 0.17.0, 5 for 0.18.0, 6 for 0.19.0, 7 for 0.20.0, 8 for 0.21.0),
      * so older saves keep their type numbers. Give anything new the next number.
      */
     later?: number;
@@ -371,6 +391,7 @@ interface RawFaction {
     replaces?: string;
     scrubTiles?: number;
     heals?: number;
+    strike?: Strike;
     weapon?: RawWeapon;
   }[];
 }
@@ -442,6 +463,8 @@ export interface Combat {
   burrow: { ticks: number; cooldownTicks: number; shakeTicks: number };
   /** Apex Mutant: how far it leaps (sub-tiles) and how long that takes, from how far away it leaps at a target of its own accord, and where it lands, how long enemy vehicles within `radius` are stunned. */
   leap: { range: number; ticks: number; cooldownTicks: number; from: number; radius: number; stunTicks: number };
+  /** Capstones: how long they charge, and the warning before a strike hits. A computer builds one from capstoneTicks on (opponent), and strikes where buildings worth more than leastWorth stand; an HQ counts as hqWorth. A strike takes at most hqPercent of an HQ's full HP, so that one alone never ends a match. */
+  strikes: { chargeTicks: number; delayTicks: number; leastWorth: number; hqWorth: number; hqPercent: number };
   /** How far from its spot a Sky Crane looks for ground to set its load down on, and a Tunnel Boring Machine or an Apex Mutant for ground to come out on (tiles). */
   landingTiles: number;
   /** How fast a slowed unit drives, in percent. */
@@ -468,7 +491,7 @@ export interface Combat {
   patrol: { leash: number; giveUpTicks: number };
   /** Field Maintenance: the wait after firing or taking damage, and how much of full HP it gives back a second, in tenths of a percent. */
   maintenance: { delayTicks: number; tenthsPerSecond: number };
-  opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number; allOutTicks: number; techTicks: number; harvesterTicks: number; harvesters: number; antiAir: number; topTicks: number };
+  opponent: { firstWaveTicks: number; waveTicks: number; waveBase: number; waveGrowth: number; gatherTiles: number; allOutTicks: number; techTicks: number; harvesterTicks: number; harvesters: number; antiAir: number; topTicks: number; capstoneTicks: number };
   /** How fast what is left of a player who is out goes. */
   fall: { buildingsPerTick: number; unitsPerTick: number };
   lab: { maxPerSide: number; startGapTiles: number; attackDelayTicks: number };
@@ -589,6 +612,7 @@ function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][
     scrubTiles: b.scrubTiles ?? 0,
     heals: b.heals ?? 0,
     replaces: -1, // below
+    strike: b.strike ?? null,
   });
 }
 
@@ -676,6 +700,7 @@ addLater(4);
 addLater(5);
 addLater(6);
 addLater(7);
+addLater(8);
 for (const fac of FACTIONS) fac.hq = BUILDINGS.findIndex((b) => b.faction === fac.index && b.role === 'hq');
 
 // What each building needs and trains, by id (the faction's own, or the test tank).

@@ -694,3 +694,52 @@ describe('Fume Carriers', () => {
     expect(s.c.ability()).toEqual({ label: 'Stim', ready: true, wait: 0 });
   });
 });
+
+describe('Capstones', () => {
+  const trebuchet = BUILDINGS.findIndex((b) => b.id === 'grandTrebuchet');
+  function capstone(wait: number | null) {
+    const s = setup();
+    const state = { wait };
+    const ghosts: (Placement | null)[] = [];
+    s.host.buildingAt = () => -1;
+    s.host.strikeWait = (id) => (id === 7 ? state.wait : null);
+    s.host.strikeCorner = (_type, spot) => [Math.floor(spot.x / 1024) - 1, Math.floor(spot.y / 1024) - 1];
+    s.host.aimStrike = (id) => s.c.startStrike(id, trebuchet, { x: 20 * 1024, y: 30 * 1024 });
+    s.host.showGhost = (g) => ghosts.push(g);
+    return { ...s, state, ghosts };
+  }
+
+  it('Ability on the building shows the time left, and aims when it is ready', () => {
+    const s = capstone(300);
+    s.c.selectBuilding(7);
+    expect(s.c.ability()).toEqual({ label: 'Strike', ready: false, wait: 300 });
+    s.c.button('ability', 0);
+    expect(s.c.placement).toBeNull();
+    s.state.wait = 0;
+    s.c.button('ability', 0);
+    expect(s.c.placement).toMatchObject({ strike: 7, type: trebuchet, tx: 19, ty: 29 });
+  });
+
+  it('a tap moves the square and Strike sends it to its middle', () => {
+    const s = capstone(0);
+    s.host.aimStrike!(7);
+    s.tap(1024, 512); // tile 10, 5
+    expect(s.c.placement).toMatchObject({ tx: 9, ty: 4 });
+    expect(s.sent).toEqual([]);
+    expect(s.c.confirmPlacement()).toBe(true);
+    expect(s.sent).toEqual([{ kind: CMD_ABILITY, units: [], target: 7, x: 10.5 * 1024, y: 5.5 * 1024 }]);
+    expect(s.c.placement).toBeNull();
+    expect(s.ghosts.at(-1)).toBeNull();
+  });
+
+  it('aiming stops when the Capstone is gone', () => {
+    const s = capstone(0);
+    s.host.aimStrike!(7);
+    s.c.refreshPlacement();
+    expect(s.c.placement).not.toBeNull();
+    s.state.wait = null;
+    s.c.refreshPlacement();
+    expect(s.c.placement).toBeNull();
+    expect(s.sent).toEqual([]);
+  });
+});

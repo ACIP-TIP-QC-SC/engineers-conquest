@@ -1,3 +1,4 @@
+import { EV_STRIKE, STRIKE_CHARGING, STRIKE_HIT, STRIKE_LAUNCHED, STRIKE_READY, STRIKE_STRIDE, strikeCorner } from './sim/strikes';
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
@@ -44,6 +45,7 @@ import {
   PLAYER_STRIDE,
   PS_BACKUP,
   PS_SURGE,
+  PS_STRIKE,
   PS_SURGE_COOL,
   PS_UPGRADES,
   isVehicle,
@@ -158,6 +160,8 @@ interface Settings {
   map: number;
   /** On a map for four: two against two, or everyone for themselves. */
   teams: boolean;
+  /** Whether players may build Capstones. */
+  capstones: boolean;
   /** On a map for four: the other players' factions, in the order blue (the ally in two against two), red, yellow. */
   others: number[];
 }
@@ -175,6 +179,7 @@ const settings: Settings = {
   enemy: -1,
   map: 0,
   teams: true,
+  capstones: true,
   others: [1, 2, 3],
 };
 try {
@@ -190,6 +195,7 @@ if (!FACTIONS[settings.faction]) settings.faction = 0;
 if (!FACTIONS[settings.enemy]) settings.enemy = settings.faction === 1 ? 0 : 1;
 if (!matchMaps().includes(settings.map)) settings.map = 0;
 settings.teams = settings.teams !== false;
+settings.capstones = settings.capstones !== false;
 settings.others = [0, 1, 2].map((k) => (FACTIONS[settings.others?.[k] ?? -1] ? settings.others[k]! : k + 1));
 
 /** Test length in minutes; ?testMinutes=0.2 gives a short run for checking the app. */
@@ -270,6 +276,8 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   lastSnapshotAt = now;
   scene.addEvents(msg.events, now);
   scene.setGas(msg.gas ?? null);
+  strikesNow = msg.strikes ?? null;
+  scene.setStrikes(strikesNow, msg.tick, now);
   scene.setWrecks(msg.wrecks ?? null, msg.tick);
   if (msg.fog) {
     fogBuf = msg.fog;
@@ -284,6 +292,7 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     scene.updateBuildings(buildingBuf);
     scene.updateFields(fieldBuf);
     refreshEconomy();
+    refreshCapstones();
     controls.refreshPlacement();
     for (let e = 0; e < msg.events.length; e += EVENT_STRIDE) matchEvent(msg.events, e, now);
     if (amOut() && !watching && msg.winner === WINNER_NONE) startWatching(); // a loaded match
@@ -318,6 +327,8 @@ let fieldBuf: Int32Array = new Int32Array(0);
 let fogBuf: Uint8Array = new Uint8Array(0);
 /** The buildings in the latest snapshot, as placement reads them. */
 const placed: PlacedBuilding[] = [];
+/** The Capstone strikes under way, or null. */
+let strikesNow: Int32Array | null = null;
 /** The map in play (the default one in the tank tests, which don't use it). */
 let map: MapDef = MAPS[0]!;
 let placeWorld: PlaceWorld = placeOn(map);
@@ -474,7 +485,7 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   minimap.setFog(null);
   placed.length = 0;
   map = MAPS[setup.map] ?? MAPS[0]!;
-  placeWorld = placeOn(map);
+  placeWorld = { ...placeOn(map), capstones: setup.capstones ?? 1 };
   scene.setMap(mode === 'match' ? map : null);
   scene.setFactions(mode === 'match' ? matchFactions : null, looks.map((l) => l.colour));
   buildEl.hidden = true;
@@ -758,6 +769,12 @@ const host: ControlsHost = {
     const b = placed[id];
     return b && b.owner === 0 && b.state === B_DONE && BUILDINGS[b.type]!.role === 'bank' ? (playerBuf[PS_SURGE_COOL] ?? 0) : null;
   },
+  strikeWait(id) {
+    const b = placed[id];
+    return b && b.owner === 0 && b.state === B_DONE && BUILDINGS[b.type]!.strike ? strikeTime(0) : null;
+  },
+  aimStrike,
+  strikeCorner: (type, spot) => strikeCorner(BUILDINGS[type]!.strike!, spot.x, spot.y, map.width, map.height),
   soldier: (u) => canGarrison(typeOf(u)),
   carrier(u) {
     const room = mode === 'match' ? (UNITS[typeOf(u)]?.carries ?? 0) : 0;
@@ -1181,6 +1198,56 @@ function refreshEconomy(): void {
   if (!buildEl.hidden) refreshCards();
 }
 
+const capstonesEl = $('#capstones');
+
+/** Updates until player `p`'s Capstone can strike, 0 when it is ready, or null without one. */
+function strikeTime(p: number): number | null {
+  const v = playerBuf[p * PLAYER_STRIDE + PS_STRIKE] ?? 0;
+  return v > 0 ? v - 1 : null;
+}
+
+/** Opens the aiming of your Capstone `id` with its square in the middle of the screen. */
+function aimStrike(id: number): void {
+  const b = placed[id];
+  if (!b) return;
+  const centre = scene.pick(scene.rig.viewWidth / 2, scene.rig.viewHeight / 2);
+  controls.startStrike(id, b.type, centre ? { x: centre.x * SUB, y: centre.z * SUB } : homeSpot());
+}
+
+/** A line for every player's Capstone: whose it is, what it does and how long until it can. Yours is a button. */
+function refreshCapstones(): void {
+  const owners = isLab() ? [] : looks.map((_, p) => p).filter((p) => strikeTime(p) !== null);
+  capstonesEl.hidden = owners.length === 0;
+  const key = owners.join();
+  if (capstonesEl.dataset.key !== key) {
+    capstonesEl.dataset.key = key;
+    capstonesEl.replaceChildren(
+      ...owners.map((p) => {
+        const row = document.createElement(p === 0 && !watching ? 'button' : 'span');
+        row.dataset.player = String(p);
+        row.style.setProperty('--who', looks[p]!.colour);
+        if (p === 0) {
+          row.addEventListener('click', () => {
+            const id = placed.findIndex((b) => b.owner === 0 && b.state === B_DONE && BUILDINGS[b.type]!.strike);
+            if (id < 0) return;
+            sound.unlock();
+            if (strikeTime(0) === 0) aimStrike(id);
+            else controls.selectBuilding(id);
+          });
+        }
+        return row;
+      }),
+    );
+  }
+  for (const row of capstonesEl.children as HTMLCollectionOf<HTMLElement>) {
+    const p = Number(row.dataset.player);
+    const wait = strikeTime(p)!;
+    const what = BUILDINGS.find((t) => t.faction === matchFactions[p] && t.strike)!.strike!.name;
+    setText(row, `${p === 0 ? '' : `${playerName(p)}: `}${what} ${wait === 0 ? (p === 0 ? 'ready: tap to aim' : 'ready') : clock(Math.ceil(wait / 15) * 1000)}`);
+    row.classList.toggle('ready', wait === 0);
+  }
+}
+
 /** Building cards for the player's faction, with what each still needs. */
 /** Whether a building's weapon can't hit anything on the ground. */
 function airOnly(weapon: number): boolean {
@@ -1193,6 +1260,7 @@ function purpose(t: (typeof BUILDINGS)[number]): string {
   if (t.role === 'repair' && FACTIONS[t.faction]!.decon) return ' · repairs vehicles near it and washes acid off';
   if (t.replaces >= 0) return ` · draw it over ${BUILDINGS[t.replaces]!.name}s to thicken them`;
   if (COMBAT.upgrades.some((u) => u.at === t.id)) return ' · researches upgrades';
+  if (t.strike) return ` · ${t.strike.name}: ${t.strike.note}`;
   if (t.heals) return ' · Tier 3, and heals soldiers near it';
   if (t.role === 'pad') return ' · builds Sky Cranes and hooks up their Pillboxes';
   if (t.role === 'bank') return ' · backup power for defenses, and Surge';
@@ -1207,7 +1275,7 @@ function refreshCards(): void {
     return;
   }
   const want = BUILDINGS.filter(
-    (t) => t.faction === matchFaction && t.role !== 'hq' && (t.role === 'defense' || drawnInLines(t.index)) === (buildTab === 'defense'),
+    (t) => t.faction === matchFaction && t.role !== 'hq' && (t.role !== 'capstone' || placeWorld.capstones !== 0) && (t.role === 'defense' || drawnInLines(t.index)) === (buildTab === 'defense'),
   );
   const key = want.map((t) => `${t.index}:${lockReason(placeWorld, 0, matchFaction, t.index)}`).join(',');
   if (cardsEl.dataset.key === key) return;
@@ -1536,6 +1604,11 @@ function drawMinimap(): void {
     minimap.draw({ dark, buildings: [], units: [], view: [] });
     return;
   }
+  const strikes: [number, number, number][] = [];
+  for (let o = 0; strikesNow && o < strikesNow.length; o += STRIKE_STRIDE) {
+    const n = BUILDINGS[strikesNow[o]!]!.strike!.tiles;
+    strikes.push([strikesNow[o + 2]! / SUB - n / 2, strikesNow[o + 3]! / SUB - n / 2, n]);
+  }
   const buildings = placed
     .filter((b) => b.state !== B_GONE)
     .map((b) => {
@@ -1562,7 +1635,7 @@ function drawMinimap(): void {
     const g = scene.rig.screenToGround(x, y);
     if (g) view.push(g.x, g.z);
   }
-  minimap.draw({ dark: '', buildings, units: looks.map((l, p) => ({ colour: l.colour, spots: spots[p]! })), view });
+  minimap.draw({ dark: '', buildings, units: looks.map((l, p) => ({ colour: l.colour, spots: spots[p]! })), strikes, view });
 }
 
 let minimapPointer = -1;
@@ -1625,6 +1698,8 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
   } else if (type === EV_BURROW && ev[e + 5] === 0 && ev[e + 4] === 2) {
     toast(`${UNITS[typeOf(ev[e + 1]!)]!.name} is up`);
     sound.play('group');
+  } else if (type === EV_STRIKE) {
+    strikeNews(BUILDINGS[ev[e + 1]!]!, ev[e + 4]!, ev[e + 5]!, { x: ev[e + 2]!, y: ev[e + 3]! }, now);
   } else if (type === EV_PLAYER_OUT) {
     playerOut(ev[e + 1]!);
   } else if (type === EV_BUILDING_LOST && isOut(ev[e + 3]!)) {
@@ -1635,6 +1710,22 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
   } else if (type === EV_BUILDING_LOST) {
     toast(`${isFoe(ev[e + 3]!) ? 'Enemy' : "Your ally's"} ${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
   }
+}
+
+/** Says what a player's Capstone is doing. Everybody is told. */
+function strikeNews(t: (typeof BUILDINGS)[number], player: number, phase: number, at: { x: number; y: number }, now: number): void {
+  const own = player === 0;
+  const whose = own ? 'Your' : player < looks.length && isFoe(player) && looks.length === 2 ? "The enemy's" : `${playerName(player)}'s`;
+  if (phase === STRIKE_CHARGING) {
+    if (!own) toast(`${whose} ${t.name} is charging`, 5000);
+  } else if (phase === STRIKE_READY) {
+    toast(`${whose} ${t.strike!.name} is ready`, 5000);
+  } else if (phase === STRIKE_LAUNCHED) {
+    toast(own ? `${t.strike!.name} on its way` : `${whose} ${t.strike!.name} is coming: leave the red square`, 4000);
+    // Last alert jumps to where it will hit.
+    if (!own) controls.attacked(at, now);
+  }
+  if (phase !== STRIKE_HIT) sound.play(own ? 'group' : 'alert');
 }
 
 /** A player's HQ fell in a match of four: says so, and when it is yours and your ally stands, you watch the rest. */
@@ -1797,7 +1888,7 @@ const abilityBtn = commandButtons.find((b) => b.dataset.cmd === 'ability')!;
 function refreshAbility(): void {
   const a = controls.ability();
   const kind = a && controls.selection.length ? controls.selection.map((u) => host.abilityOf!(u)).find((k) => k) : undefined;
-  const full = a?.label === 'Surge' ? COMBAT.bank.cooldownTicks : kind === 'charge' ? CHARGE_TICKS : COMBAT[kind || 'digIn'].cooldownTicks;
+  const full = a?.label === 'Surge' ? COMBAT.bank.cooldownTicks : a?.label === 'Strike' ? COMBAT.strikes.chargeTicks : kind === 'charge' ? CHARGE_TICKS : COMBAT[kind || 'digIn'].cooldownTicks;
   const text = !a ? 'Ability' : a.wait > 0 ? `${a.label} ${Math.ceil(a.wait / 15)} s` : a.label;
   setText(abilityBtn, text);
   const off = !a;
@@ -1858,7 +1949,11 @@ function refreshPlayUi(): void {
   placeBar.hidden = placing === null;
   if (placing) {
     const t = BUILDINGS[placing.type]!;
-    if (placing.wall) {
+    setText($('#place-ok'), placing.strike === undefined ? 'Place' : 'Strike');
+    if (placing.strike !== undefined) {
+      placeText.textContent = `${t.strike!.name}: ${t.strike!.tiles} x ${t.strike!.tiles} tiles, ${t.strike!.note}. Hurts your own too.`;
+      placeBar.classList.remove('bad');
+    } else if (placing.wall) {
       const n = placing.fits?.filter((f) => f).length ?? 0;
       const all = placing.fits?.length ?? 0;
       const why = canPlace(placeWorld, 0, matchFaction, placing.type, placing.tx, placing.ty);
@@ -2008,7 +2103,7 @@ $('#mm-start').addEventListener('click', () => {
   const sides = sidesOn(MAPS[settings.map]!, settings.teams);
   const factions = [settings.faction, settings.enemy];
   if (sides) slotsOf(sides).forEach((p, k) => (factions[p] = settings.others[k]!));
-  startWorld('match', undefined, { ...defaultSetup(), map: settings.map, ...(sides ? { sides } : {}) }, factions);
+  startWorld('match', undefined, { ...defaultSetup(), map: settings.map, capstones: settings.capstones ? 1 : 0, ...(sides ? { sides } : {}) }, factions);
   closeOverlays();
 });
 
@@ -2087,6 +2182,19 @@ for (const b of teamButtons) {
     refreshOpponents();
   });
 }
+
+const capstoneButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-capstones]')];
+function refreshCapstoneButtons(): void {
+  for (const b of capstoneButtons) b.setAttribute('aria-pressed', String((b.dataset.capstones === '1') === settings.capstones));
+}
+for (const b of capstoneButtons) {
+  b.addEventListener('click', () => {
+    settings.capstones = b.dataset.capstones === '1';
+    saveSettings();
+    refreshCapstoneButtons();
+  });
+}
+refreshCapstoneButtons();
 
 /** One opponent, or on a map for four, teams or not and a faction for each of the three others. */
 function refreshOpponents(): void {
@@ -2350,6 +2458,8 @@ hudEl.hidden = !settings.hud;
   aboard: (u: number) => (stateOf(u) >> STATE_LOAD_SHIFT) & STATE_LOAD,
   /** Tiles with gas drawn on them. */
   gasTiles: () => scene.gasShown,
+  /** Capstone strikes marked on the ground, with one being aimed. */
+  strikes: () => scene.strikesShown,
   /** Wrecks drawn. */
   wrecks: () => scene.wrecksShown,
   isLab: () => isLab(),

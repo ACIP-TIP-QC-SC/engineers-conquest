@@ -429,6 +429,30 @@
       "hp": 1000,
       "tier": 1,
       "requires": ["tankerDepot"]
+    },
+    {
+      "id": "corrosionPlumeLauncher",
+      "name": "Corrosion Plume Launcher",
+      "role": "capstone",
+      "later": 8,
+      "size": [4, 4],
+      "cost": 5000,
+      "power": -200,
+      "hp": 1600,
+      "tier": 3,
+      "max": 1,
+      "requires": ["catalystVats"],
+      "strike": {
+        "kind": "plume",
+        "name": "Corrosion Plume",
+        "tiles": 8,
+        "structure": 15,
+        "infantry": 40,
+        "vehicles": 15,
+        "staysTicks": 450,
+        "offTicks": 0,
+        "note": "a cloud of acid for 30 s"
+      }
     }
   ]
 }

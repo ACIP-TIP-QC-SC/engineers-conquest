@@ -1,6 +1,6 @@
 # Engineer's Conquest: project hand-off
 
-Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.20.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
+Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.21.0. Read this file first. Then `SPEC.md` (the rules as built), `docs/02-DEVELOPMENT-PLAN.md` (the full plan and design), `docs/03-HISTORY.md` (how it got here) and `docs/04-WORKING-NOTES.md` (lessons).
 
 ## Where the project stands
 
@@ -8,8 +8,8 @@ Hand-off 10 (in progress) · Last updated: 2026-12-23, at v0.20.0. Read this fil
 | --- | --- |
 | Done | Phase 0 (setup), Phase 1 (stress test: 500 tanks at 60 fps), Phase 2 (camera and controls), Phase 3 (base and economy), Phase 4 step 4A1 (combat for Civil and Mechanical, Tier 1) and the fixes after it (v0.8.0 to v0.8.6). The owner's checks passed up to v0.8.5 |
 | Then | Step 4A2, battle systems (v0.9.0, with the owner's changes in v0.9.1 and v0.9.2): checked, all passed. Step 4A3a, terrain and the new Map 1 (v0.10.0): checked, passed; match length left as it is. v0.10.1: any number of buildings is drawn. Step 4A3b, bridges, Desert Lake and Island City (v0.11.0): published, not checked by the owner yet |
-| Now | v0.20.0, the first part of Tier 3: one elite unit for each faction, and Catalyst Vats that heal. Before it v0.19.0, the third part of Tier 2: aircraft for all four factions, the Helipad, and artillery over rock. Before it v0.18.0, the second part: Concrete Pumper, Thick Wall, wrecks, Recovery Rig and Machine Shop research. Before it v0.17.0, the first part: artillery, heavy defenses, EMP Van, Capacitor Bank, Corroder and Catalyzed Bruiser. Before it v0.16.0, Timber Valley and the all-out push from minute 25: the four-player step is done. Before it v0.15.0 (four-player matches on Canyon Crossing), v0.14.0 (the 1,000-unit speed test), v0.13.0 (Chemical) and v0.12.0 (Electrical). The owner has not tested these yet |
-| Next task | 4D, part 2 (v0.21.0): the four Capstones |
+| Now | v0.21.0, the second part of Tier 3: the four Capstones, which completes Phase 4. Before it v0.20.0, the first part of Tier 3: one elite unit for each faction, and Catalyst Vats that heal. Before it v0.19.0, the third part of Tier 2: aircraft for all four factions, the Helipad, and artillery over rock. Before it v0.18.0, the second part: Concrete Pumper, Thick Wall, wrecks, Recovery Rig and Machine Shop research. Before it v0.17.0, the first part: artillery, heavy defenses, EMP Van, Capacitor Bank, Corroder and Catalyzed Bruiser. Before it v0.16.0, Timber Valley and the all-out push from minute 25: the four-player step is done. Before it v0.15.0 (four-player matches on Canyon Crossing), v0.14.0 (the 1,000-unit speed test), v0.13.0 (Chemical) and v0.12.0 (Electrical). The owner has not tested these yet |
+| Next task | Phase 5: the computer opponent, Easy, Moderate, Hard and Expert |
 | Approval | The owner approved Phases 4, 5 and 6 in advance (2026-12-23): plan, build and publish without asking. Stop before Phase 7, which is done together. Nothing that costs money |
 | Live app | https://acip-tip-qc-sc.github.io/engineers-conquest/ (`docs/06-PUBLISHED.md` lists every version that went live) |
 | Working branch | `claude/project-thread-226uvf` |
@@ -167,7 +167,7 @@ Never publish while the owner says a timed test is running. Keep versions small 
 
 ### 1. The owner's iPad results
 
-Not checked yet, all possible in v0.20.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
+Not checked yet, all possible in v0.21.0 (Menu > Stress panel shows the version). The full list is in `docs/05-THINGS-TO-TEST.md`:
 
 - **Main menu:** pick Electrical for yourself and any faction for the computer, then New match.
 - **Lightning:** Battle lab, Arc Rovers against a crowd of Rivetmen. Bolts jump from one to the next.
@@ -196,6 +196,8 @@ Tier 2, part 2 (v0.18.0): Civil armies with Concrete Pumpers come out about even
 Tier 2, part 3 (v0.19.0), a fifth of each army in aircraft, against Tier 1 armies of equal Scrap: Gyrocopter mixes from -0.3 (against Mechanical) to +0.25 (against Electrical), Static Drone mixes about as good as Stormcoil Tanks and clearly better against Gyrocopters, Crop Duster mixes about +0.2. (The numbers are the share of its own army the winner keeps.) Aircraft alone beat any army that can't fire at them and lose to 30 Striders or many Masked Troopers. Civil has no unit that hits aircraft, only the Flak Nest, as the design has it: to judge in Phase 7. Choices: aircraft hover and need no pad to rearm, except the Sky Crane for its Pillbox; an EMP Van doesn't reach aircraft (the Blackout Pulse will); the Pillbox is finished at once and paid in full.
 
 Tier 3, part 1 (v0.20.0), about a third of each army in the elite unit, against Tier 1 armies of equal Scrap: Colossus mixes 0 to +0.3, Railgun mixes 0 to +0.3, Apex mixes +0.1 against Civil, +0.35 against Mechanical and -0.25 against Electrical. Alone at equal Scrap each beats the faction tanks it meets, except Railgun Carriages against Stormcoil Tanks. Choices: the Apex Mutant also leaps by itself at what it attacks; the Tunnel Boring Machine's load gets out by itself, and everyone who sees the spot sees the ground shake for the last 3 seconds; the Colossus Walker has Overdrive, as every mech has.
+
+Capstones (v0.21.0): an HQ loses at most half of its HP to one strike. The approved numbers would let one Wrecking Slug (4,000) destroy any HQ (2,400 to 3,900 HP) and so end a match, because since 2026-12-22 losing the HQ loses. `hqPercent` in `data/combat.json`; 100 restores the plain numbers. The warning of 4 seconds is also our choice. The stand-in computer rarely gets a Capstone finished: by minute 20 the two salvage fields it uses are empty, and it doesn't open new ones until Phase 5.
 
 Choices made while building, open to change: acid grenades corrode but leave no gas; Stim costs no HP; soldiers in a destroyed Fume Carrier get out with half their HP; passengers don't fire; the repair building is called Decon Bay.
 

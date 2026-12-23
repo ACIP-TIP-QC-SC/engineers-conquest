@@ -1,3 +1,5 @@
+import { EV_STRIKE, STRIKE_HIT } from '../sim/strikes';
+import { StrikeMarks } from './strike-marks';
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
 import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
@@ -107,6 +109,7 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   pad: 0.5,
   fence: 1.5,
   wall: 1.0,
+  capstone: 3.2,
 };
 
 /** How tall a finished building of this role is drawn, in tiles. */
@@ -121,6 +124,8 @@ export function buildingHeight(t: BuildingType): number {
  */
 export interface Ghost {
   type: number;
+  /** Set for a Capstone's strike being aimed: its square is shown instead of the building. */
+  strike?: number;
   tx: number;
   ty: number;
   ok: boolean;
@@ -416,6 +421,7 @@ export class BattleScene {
   private enteredUnits: readonly number[] = [];
   private flashList: Burst[] = [];
   private blastList: Burst[] = [];
+  private readonly strikes: StrikeMarks;
   private width = 1;
   private height = 1;
   private pixelScale = 2;
@@ -659,6 +665,7 @@ export class BattleScene {
     this.bolts = this.instanced(beam, new THREE.MeshBasicMaterial({ color: 0x4fc3ff }), MAX_BOLTS * BOLT_PARTS, false);
     this.wires = this.instanced(beam.clone(), new THREE.MeshBasicMaterial({ color: 0x8fe6ff }), 64, false);
 
+    this.strikes = new StrikeMarks(this.scene, (x, z) => this.heightAt(x, z));
     const puff = puffTexture();
     const cloud = (opacity: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ map: puff, transparent: true, opacity, depthWrite: false });
     this.wrecks = this.instanced(hullGeo, new THREE.MeshLambertMaterial({ color: WRECK }), MAX_WRECKS, false);
@@ -995,8 +1002,8 @@ export class BattleScene {
         writeColour(hfc, nh, this.col);
         nh++;
       }
-      if (!rising && (t.role === 'power' || t.role === 'radar' || t.role === 'refinery' || t.role === 'repair' || t.role === 'bank')) {
-        const tall = t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : t.role === 'repair' ? 1.5 : 1.0;
+      if (!rising && (t.role === 'power' || t.role === 'radar' || t.role === 'refinery' || t.role === 'repair' || t.role === 'bank' || t.role === 'capstone')) {
+        const tall = t.role === 'capstone' ? 3.4 : t.role === 'radar' ? 2.6 : t.role === 'power' ? 1.6 : t.role === 'repair' ? 1.5 : 1.0;
         const thick = t.role === 'radar' ? 0.18 : t.role === 'repair' ? 0.3 : 0.55;
         const count = t.role === 'power' || t.role === 'repair' || t.role === 'bank' ? 2 : 1;
         for (let k = 0; k < count; k++) {
@@ -1066,7 +1073,9 @@ export class BattleScene {
 
   /** Shows or hides the see-through building used for placing, with its range if it fires. */
   setGhost(g: Ghost | null): void {
-    if (!g) {
+    const aimed = g && g.strike !== undefined ? BUILDINGS[g.type]!.strike : null;
+    this.strikes.setAim(g && aimed ? { tx: g.tx, ty: g.ty, tiles: aimed.tiles } : null);
+    if (!g || aimed) {
       this.ghostMesh.visible = false;
       this.rangeMark.visible = false;
       return;
@@ -1231,6 +1240,9 @@ export class BattleScene {
       } else if (type === EV_ARC) {
         const [ax, az, bx, bz] = [1, 2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         this.boltList.push({ ax, ay: this.heightAt(ax, az) + this.airAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + this.airAt(bx, bz) + 0.45, bz, start: now });
+      } else if (type === EV_STRIKE) {
+        const strike = events[e + 5] === STRIKE_HIT ? BUILDINGS[events[e + 1]!]?.strike : null;
+        if (strike) this.strikeHits(strike.kind, events[e + 2]! / SUB, events[e + 3]! / SUB, strike.tiles, now);
       } else if (type === EV_BURROW) {
         this.earth(events[e + 2]! / SUB, events[e + 3]! / SUB, events[e + 4] === 1 ? 0.7 : 1.3, now);
       } else if (type === EV_LEAP) {
@@ -1322,6 +1334,55 @@ export class BattleScene {
       const p = this.gasTiles.get(buf[o]!);
       if (p) p.goal = goal;
       else this.gasTiles.set(buf[o]!, { goal, now: 0 });
+    }
+  }
+
+  /** Capstone strikes under way (STRIKE_STRIDE values each) at rules update `tick`, or null for none. Call after setGas. */
+  setStrikes(buf: Int32Array | null, tick: number, now: number): void {
+    this.strikes.set(buf, tick, now);
+    // A plume is drawn like other gas, for everybody.
+    this.strikes.plumes(now, (tx, ty) => {
+      const c = ty * this.mapWidth + tx;
+      const p = this.gasTiles.get(c);
+      if (p) p.goal = 1;
+      else this.gasTiles.set(c, { goal: 1, now: 0 });
+    });
+  }
+
+  /** Strikes marked on the ground, with one being aimed. */
+  get strikesShown(): number {
+    return this.strikes.shown;
+  }
+
+  /** A Capstone's strike hits the square of `n` tiles round (x, z). */
+  private strikeHits(kind: string, x: number, z: number, n: number, now: number): void {
+    const y = this.heightAt(x, z);
+    if (kind === 'quake') {
+      // Pile after pile, from one corner to the other.
+      for (let k = 0; k < 16; k++) {
+        const [px, pz] = [x + ((k % 4) - 1.5) * (n / 4), z + (Math.floor(k / 4) - 1.5) * (n / 4)];
+        const start = now + ((k * 7) % 16) * 45;
+        this.earth(px, pz, 1.5, start);
+        this.blastList.push({ x: px, y: pz, z: this.heightAt(px, pz) + 0.4, start, size: 0.9 });
+      }
+    } else if (kind === 'slug') {
+      this.blastList.push({ x, y: z, z: y + 0.6, start: now, size: 3.2 });
+      for (let k = 0; k < 8; k++) this.earth(x + Math.cos(k * 0.785) * n * 0.55, z + Math.sin(k * 0.785) * n * 0.55, 1.6, now + 60);
+    } else if (kind === 'blackout') {
+      this.boltList.push({ ax: x, ay: y + 22, az: z, bx: x, by: y + 0.4, bz: z, start: now, life: PULSE_MS * 1.5 });
+      for (let ring = 0; ring < 3; ring++) {
+        for (let k = 0; k < PULSE_BOLTS; k++) {
+          const a = ((k + ring / 3) / PULSE_BOLTS) * 2 * Math.PI;
+          const far = (n / 2) * (0.6 + ring * 0.35);
+          this.boltList.push({ ax: x, ay: y + 0.8, az: z, bx: x + Math.cos(a) * far, by: y + 0.6, bz: z + Math.sin(a) * far, start: now + ring * 140, life: PULSE_MS });
+        }
+      }
+    } else {
+      for (let k = 0; k < 24; k++) {
+        const a = k * 2.4;
+        const r = (n / 2) * Math.sqrt((k + 1) / 24);
+        this.puffList.push({ ax: x, ay: y + 3, az: z, bx: x + Math.cos(a) * r, by: y + 0.8, bz: z + Math.sin(a) * r, start: now + k * 15, life: EARTH_MS * 1.4, size: 2.4 });
+      }
     }
   }
 
@@ -1748,6 +1809,7 @@ export class BattleScene {
     this.lastFire.fill(-1e9);
     this.markerList = [];
     this.queueSpots = [];
+    this.strikes.set(null, 0, 0);
     this.setGhost(null);
     this.setBuildingMark(null);
     this.setTargets(new Set(), [], new Set());
@@ -1856,6 +1918,7 @@ export class BattleScene {
       this.tmp.compose(this.pos.set(x, this.heightAt(x, z) + 0.75 + (own % 5) * 0.05, z), this.quat, this.scl.set(s, s, s)).toArray(gm, k * 16);
       writeColour(gc, k++, this.col.copy(GAS_DARK).lerp(GAS_LIGHT, (own % 11) / 10));
     }
+    this.strikes.draw(now);
     this.puffList = this.puffList.filter((p) => now - p.start < p.life).slice(-MAX_PUFFS);
     const pm = this.puffs.instanceMatrix.array as Float32Array;
     const pc = this.puffs.instanceColor!.array as Float32Array;
