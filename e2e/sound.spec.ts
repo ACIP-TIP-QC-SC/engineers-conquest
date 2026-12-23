@@ -21,22 +21,22 @@ test('the first tap wakes the sound, volumes and captions are kept, and lines sh
   await expect(page.locator('#caption')).toContainText('Site office');
   expect((await sound(page)).awake).toBe(false);
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await expect(page.locator('[data-volume="music"][data-level="2"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-volume="music"][data-loud="2"]')).toHaveAttribute('aria-pressed', 'true');
   // The browser of the iPad has no speakers on the test computer.
   if (browserName === 'chromium') {
     await expect.poll(async () => (await sound(page)).cooked, { timeout: 30_000 }).toBeGreaterThan(55);
     await expect.poll(async () => (await sound(page)).bar, { timeout: 15_000 }).toBeGreaterThan(0);
   }
-  await page.locator('[data-volume="music"][data-level="0"]').click();
-  await page.locator('[data-volume="voices"][data-level="3"]').click();
+  await page.locator('[data-volume="music"][data-loud="0"]').click();
+  await page.locator('[data-volume="voices"][data-loud="3"]').click();
   await page.locator('[data-captions="off"]').click();
   await page.locator('#resume-btn').click();
   if (browserName === 'chromium') await expect.poll(async () => (await sound(page)).loops, { timeout: 10_000 }).toContain('wind');
   await page.reload();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await expect(page.locator('[data-volume="music"][data-level="0"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-volume="effects"][data-level="2"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-volume="voices"][data-level="3"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-volume="music"][data-loud="0"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-volume="effects"][data-loud="2"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-volume="voices"][data-loud="3"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-captions="off"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#caption')).toBeHidden();
   expect(errors).toEqual([]);

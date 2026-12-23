@@ -970,12 +970,12 @@ const volumeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-vo
 const captionButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-captions]')];
 
 function refreshSound(): void {
-  for (const b of volumeButtons) b.setAttribute('aria-pressed', String(settings[b.dataset.volume as 'music' | 'effects' | 'voices'] === Number(b.dataset.level)));
+  for (const b of volumeButtons) b.setAttribute('aria-pressed', String(settings[b.dataset.volume as 'music' | 'effects' | 'voices'] === Number(b.dataset.loud)));
   for (const b of captionButtons) b.setAttribute('aria-pressed', String((b.dataset.captions === 'on') === settings.captions));
 }
 for (const b of volumeButtons) {
   b.addEventListener('click', () => {
-    settings[b.dataset.volume as 'music' | 'effects' | 'voices'] = Number(b.dataset.level);
+    settings[b.dataset.volume as 'music' | 'effects' | 'voices'] = Number(b.dataset.loud);
     sound.setVolumes(settings);
     saveSettings();
     refreshSound();
