@@ -90,10 +90,10 @@ describe('damage and armor', () => {
     expect(World.hitPercent(flak, ARMOR_INFANTRY)).toBe(0);
   });
 
-  it('gives every fighting unit a weapon and every defense a gun; harvesters and carriers have none', () => {
+  it('gives every fighting unit a weapon and every defense a gun; harvesters, carriers and the crane have none', () => {
     for (const u of UNITS) {
       if (u.index === 0) continue;
-      expect(u.weapon >= 0, u.id).toBe(u.role === 'tank' && u.look !== 'carrier' && !u.rig);
+      expect(u.weapon >= 0, u.id).toBe(u.role === 'tank' && u.look !== 'carrier' && u.look !== 'crane' && !u.rig);
     }
     for (const b of BUILDINGS) expect(b.weapon >= 0, b.id).toBe(b.role === 'defense');
   });

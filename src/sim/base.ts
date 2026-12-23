@@ -32,9 +32,12 @@ import {
   B_GONE,
   B_RISING,
   PLACE_NOT_BUILDABLE,
+  PLACE_NO_LANDING,
+  PLACE_NO_SCRAP,
   PLACE_OK,
   PLACE_UNREACHABLE,
   canPlace,
+  siteReason,
   lockReason,
   thickens,
   type PlaceWorld,
@@ -679,7 +682,7 @@ export class Base {
     const w = this.world;
     if (w.tick % COMBAT.fence.everyTicks !== 0) return;
     for (let i = 0; i < w.unitCount; i++) {
-      if (!w.alive[i] || w.inside[i]! >= 0 || !isVehicle(w.utype[i]!)) continue;
+      if (!w.alive[i] || w.inside[i]! >= 0 || !isVehicle(w.utype[i]!) || w.flies(i)) continue;
       const by = this.fence[w.map.cellAt(w.x[i]!, w.y[i]!)]! & ~(1 << w.sideOf[w.team[i]!]!);
       if (!by) continue;
       const r = w.radius[i]!;
@@ -780,7 +783,7 @@ export class Base {
     const w = this.world;
     for (let i = 0; i < w.unitCount; i++) {
       if (!w.alive[i] || UNITS[w.utype[i]!]!.role !== 'harvester') continue;
-      if (w.order[i] !== ORDER_IDLE) {
+      if (w.order[i] !== ORDER_IDLE || w.inside[i]! >= 0) {
         this.idle[i] = 0;
         continue;
       }
@@ -1019,7 +1022,7 @@ export class Base {
     }
   }
 
-  /** The soldiers in carrier c. */
+  /** Who is in carrier c. */
   aboard(c: number): number[] {
     const w = this.world;
     const out: number[] = [];
@@ -1027,29 +1030,45 @@ export class Base {
     return out;
   }
 
-  /** The nearest soldiers among `units` head for the player's carrier `cmd.target`, as many as there is room for. */
+  /** The room unit u takes in carrier c: one place for a soldier and all of them for a vehicle, or 0 when it can't be carried. */
+  private roomFor(u: number, c: number): number {
+    const w = this.world;
+    const { carries, lifts } = UNITS[w.utype[c]!]!;
+    if (u === c || w.flies(u)) return 0;
+    return !isVehicle(w.utype[u]!) ? 1 : lifts ? carries : 0;
+  }
+
+  /** The places taken in carrier c. */
+  private taken(c: number): number {
+    return this.aboard(c).reduce((n, u) => n + this.roomFor(u, c), 0);
+  }
+
+  /** The nearest units among `units` that the player's carrier `cmd.target` can take head for it, as many as there is room for. */
   private commandBoard(cmd: Command, units: number[]): void {
     const w = this.world;
     const c = cmd.target ?? -1;
     if (!Number.isInteger(c) || !w.alive[c] || w.team[c] !== 0) return;
-    let room = UNITS[w.utype[c]!]!.carries - this.aboard(c).length;
-    const can = units.filter((u) => !isVehicle(w.utype[u]!));
+    let room = UNITS[w.utype[c]!]!.carries - this.taken(c);
+    const can = units.filter((u) => this.roomFor(u, c) > 0);
     for (let i = 0; i < w.unitCount; i++) {
-      if (w.alive[i] && w.order[i] === ORDER_ENTER && w.orderTarget[i] === c && !can.includes(i)) room--;
+      if (w.alive[i] && w.order[i] === ORDER_ENTER && w.orderTarget[i] === c && !can.includes(i)) room -= this.roomFor(i, c);
     }
     const far = (u: number): number => F.distance(w.x[u]!, w.y[u]!, w.x[c]!, w.y[c]!);
     can.sort((p, q) => far(p) - far(q) || p - q);
-    for (const u of can.slice(0, Math.max(0, room))) {
+    for (const u of can) {
+      if (this.roomFor(u, c) > room) continue;
+      room -= this.roomFor(u, c);
       w.resetOrder(u);
+      w.dug[u] = 0;
       w.order[u] = ORDER_ENTER;
       w.orderTarget[u] = c;
     }
   }
 
-  /** Drives a soldier to the carrier it was told to climb into, and in. */
+  /** Drives a unit to the carrier it was told to climb into, and in. */
   private steerBoard(i: number, c: number): number {
     const w = this.world;
-    if (!w.alive[c] || w.team[c] !== w.team[i] || this.aboard(c).length >= UNITS[w.utype[c]!]!.carries) {
+    if (!w.alive[c] || w.team[c] !== w.team[i] || this.taken(c) + this.roomFor(i, c) > UNITS[w.utype[c]!]!.carries) {
       w.resetOrder(i);
       return 0;
     }
@@ -1061,22 +1080,40 @@ export class Base {
     return w.driveToward(i, w.x[c]!, w.y[c]!, w.map.cellAt(w.x[c]!, w.y[c]!), true);
   }
 
-  /** Everyone in carrier c gets out round it; from a wrecked one, hurt. */
-  getOut(c: number, wrecked: boolean): void {
+  /**
+   * Everyone in carrier c gets out round it; hurt when it was just destroyed (by
+   * player `by`). An aircraft sets its load down on the nearest ground: with none
+   * close by it keeps it, and shot down there, it takes its load with it.
+   */
+  getOut(c: number, by = -1): void {
     const w = this.world;
     const map = w.map;
-    const area = map.region[SMALL]![map.cellAt(w.x[c]!, w.y[c]!)]!;
-    this.aboard(c).forEach((u, k) => {
+    const load = this.aboard(c);
+    if (load.length === 0) return;
+    const wrecked = by >= 0;
+    let [cx, cy] = [w.x[c]!, w.y[c]!];
+    if (w.flies(c)) {
+      const cls = w.classOf(load[0]!);
+      const land = map.nearestIn(cls, -1, cx, cy, COMBAT.landingTiles);
+      if (land < 0) {
+        if (wrecked) for (const u of load) w.kill(u, by, -1);
+        else if (w.team[c] === 0) w.emit(EV_REFUSED, PLACE_NO_LANDING, 0, 0, 0, 0, 0);
+        return;
+      }
+      if (land !== map.cellAt(cx, cy)) [cx, cy] = [F.fromInt(land % map.width) + F.HALF, F.fromInt(Math.trunc(land / map.width)) + F.HALF];
+    }
+    const area = map.region[SMALL]![map.cellAt(cx, cy)]!;
+    load.forEach((u, k) => {
       w.inside[u] = -1;
       w.resetOrder(u);
       // Side by side in a ring round it, or where it stands when there is no room.
       const a = A.wrap(w.hull[c]! + A.HALF_TURN + (k - 2) * 640);
       const r = w.radius[c]! + w.radius[u]!;
-      const x = w.clampX(w.x[c]! + ((A.cos(a) * r) >> 10));
-      const y = w.clampY(w.y[c]! + ((A.sin(a) * r) >> 10));
-      const fits = map.region[SMALL]![map.cellAt(x, y)] === area;
-      w.x[u] = fits ? x : w.x[c]!;
-      w.y[u] = fits ? y : w.y[c]!;
+      const x = w.clampX(cx + ((A.cos(a) * r) >> 10));
+      const y = w.clampY(cy + ((A.sin(a) * r) >> 10));
+      const fits = !isVehicle(w.utype[u]!) && map.region[SMALL]![map.cellAt(x, y)] === area;
+      w.x[u] = fits ? x : cx;
+      w.y[u] = fits ? y : cy;
       if (wrecked) w.hp[u] = Math.max(1, Math.trunc((w.hp[u]! * COMBAT.carrier.wreckHpPercent) / 100));
     });
   }
@@ -1372,11 +1409,11 @@ export class Base {
       const cy = F.fromInt(b.ty) + ((t.h * F.ONE) >> 1);
       let tgt = b.target;
       if (tgt >= 0) {
-        if (!w.alive[tgt] || !w.foes(w.team[tgt]!, b.owner) || !w.sees(b.owner, w.x[tgt]!, w.y[tgt]!) || w.inside[tgt]! >= 0 || !w.buildingReaches(id, weapon.range, w.x[tgt]!, w.y[tgt]!)) tgt = -1;
+        if (!w.alive[tgt] || !w.foes(w.team[tgt]!, b.owner) || !w.sees(b.owner, w.x[tgt]!, w.y[tgt]!) || w.inside[tgt]! >= 0 || !w.buildingReaches(id, weapon, tgt)) tgt = -1;
       }
       if (tgt < 0 && (id + w.tick) % COMBAT.targetScanTicks === 0) {
         tgt = w.nearestInSights(b.owner, cx, cy, weapon, defenseReach(t) - weapon.range);
-        if (tgt >= 0 && !w.buildingReaches(id, weapon.range, w.x[tgt]!, w.y[tgt]!)) tgt = -1;
+        if (tgt >= 0 && !w.buildingReaches(id, weapon, tgt)) tgt = -1;
       }
       b.target = tgt;
       if (tgt < 0) continue;
@@ -1517,6 +1554,24 @@ export class Base {
     if (have < COMBAT.opponent.harvesters) makers[0]!.queue.splice(1, 0, harvester);
   }
 
+  /** Computer player p puts up anti-air defenses, one at a time, once it sees enemy aircraft: one for every two, up to a few. */
+  private guardSky(p: number): void {
+    const w = this.world;
+    let seen = 0;
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && w.flies(i) && w.foes(w.team[i]!, p) && w.sees(p, w.x[i]!, w.y[i]!)) seen++;
+    if (seen === 0) return;
+    const { faction } = this.players[p]!;
+    const t = BUILDINGS.find((b) => b.faction === faction && b.role === 'defense' && b.weapon >= 0 && WEAPONS[b.weapon]!.air === 1 && WEAPONS[b.weapon]!.ground === 0)!;
+    if (this.buildings.some((b) => b.owner === p && b.state === B_RISING) || lockReason(this.place, p, faction, t.index) !== PLACE_OK) return;
+    const have = this.buildings.filter((b) => b.owner === p && b.type === t.index && b.state === B_DONE).length;
+    if (have >= Math.min(COMBAT.opponent.antiAir, (seen + 1) >> 1)) return;
+    const [hx, hy] = this.map.hq[p]!;
+    const spot = this.findSpot(p, t.index, hx, hy);
+    if (!spot) return;
+    this.addBuilding(t.index, p, spot[0], spot[1], B_RISING);
+    this.mapChanged(p);
+  }
+
   /** Computer player p puts up its minimap tower and then its Tier 2 lab, one at a time, with a power plant first where they need it. */
   private techUp(p: number): void {
     const own = this.buildings.filter((b) => b.owner === p && b.state !== B_GONE);
@@ -1555,6 +1610,7 @@ export class Base {
       b.queue.push(mix[b.aiNext % mix.length]!);
       b.aiNext++;
     }
+    this.guardSky(p);
     if (w.tick >= COMBAT.opponent.techTicks) this.techUp(p);
     const shop = this.buildings.find((b) => b.owner === p && b.state === B_DONE && !b.research && COMBAT.upgrades.some((_, k) => this.mayResearch(b, k)));
     if (shop) shop.research = 1 + COMBAT.upgrades.findIndex((_, k) => this.mayResearch(shop, k));
@@ -1740,7 +1796,7 @@ export class Base {
         this.commandBoard(cmd, units);
         return;
       case CMD_GET_OUT:
-        for (const u of units) this.getOut(u, false);
+        for (const u of units) this.getOut(u);
         return;
       case CMD_RESEARCH:
         this.commandResearch(cmd);
@@ -1885,6 +1941,40 @@ export class Base {
     b.type = type;
     b.spent += pay;
     b.hp += to.hp - from.hp;
+  }
+
+  /** Sky Crane u sets a finished Pillbox down right below it, for its full price. Returns whether it did. */
+  dropPillbox(u: number): boolean {
+    const w = this.world;
+    const owner = w.team[u]!;
+    const p = this.players[owner]!;
+    const faction = UNITS[w.utype[u]!]!.faction;
+    const t = BUILDINGS.find((b) => b.faction === faction && b.id === 'pillbox')!;
+    const tx = (w.x[u]! - ((t.w * F.ONE) >> 1) + F.HALF) >> F.FRACTION_BITS;
+    const ty = (w.y[u]! - ((t.h * F.ONE) >> 1) + F.HALF) >> F.FRACTION_BITS;
+    const price = t.cost * 100;
+    const why = p.cScrap < price ? PLACE_NO_SCRAP : siteReason(this.place, owner, t.index, tx, ty);
+    if (why !== PLACE_OK) {
+      if (owner === 0) w.emit(EV_REFUSED, why, t.index, 0, 0, 0, 0);
+      return false;
+    }
+    p.cScrap -= price;
+    const id = this.addBuilding(t.index, owner, tx, ty, B_RISING);
+    this.buildings[id]!.spent = price;
+    this.finish(id);
+    this.mapChanged(owner);
+    this.updateFences();
+    return true;
+  }
+
+  /** Whether unit i is close enough to one of its player's Helipads to be served there. */
+  atPad(i: number): boolean {
+    const w = this.world;
+    return this.buildings.some((b, id) => {
+      if (b.owner !== w.team[i] || b.state !== B_DONE || BUILDINGS[b.type]!.role !== 'pad') return false;
+      const [x, y] = this.middleOf(id);
+      return F.distance(w.x[i]!, w.y[i]!, x, y) <= COMBAT.dropPillbox.radius;
+    });
   }
 
   /** PLACE_OK when the player may start a building of `type` at (tx, ty) and the spot isn't walled off. */

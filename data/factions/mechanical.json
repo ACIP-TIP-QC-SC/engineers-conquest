@@ -131,6 +131,7 @@
         "damage": 150,
         "range": 11264,
         "reload": 62,
+        "over": 1,
         "speed": 768,
         "splash": 1280
       }
@@ -150,6 +151,31 @@
       "radius": 820,
       "turn": 128,
       "rig": 1
+    },
+    {
+      "id": "gyrocopter",
+      "name": "Gyrocopter",
+      "later": 6,
+      "requires": [
+        "machineShop"
+      ],
+      "role": "tank",
+      "sight": 10,
+      "look": "gyro",
+      "armor": "air",
+      "cost": 1000,
+      "hp": 420,
+      "speed": 300,
+      "radius": 760,
+      "turn": 192,
+      "weapon": {
+        "type": "explosive",
+        "damage": 55,
+        "range": 5632,
+        "reload": 36,
+        "speed": 1536,
+        "over": 1
+      }
     }
   ],
   "buildings": [
@@ -238,7 +264,8 @@
         "strider",
         "bulwark",
         "hammerfallWalker",
-        "recoveryRig"
+        "recoveryRig",
+        "gyrocopter"
       ]
     },
     {

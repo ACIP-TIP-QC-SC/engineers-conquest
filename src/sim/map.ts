@@ -10,6 +10,8 @@ export const SMALL = 0;
 export const WIDE = 1;
 /** Wide units that rough ground stops as well (most harvesters). */
 export const HAUL = 2;
+/** Aircraft, which fly over everything. */
+export const AIR = 3;
 
 /**
  * The tile grid: which tiles are blocked by rock, and which open tiles can be
@@ -33,10 +35,10 @@ export class TileMap {
    * direction d. Wide units (tanks) need a gap of two tiles; soldiers fit through one.
    */
   readonly steps: readonly [Uint8Array, Uint8Array, Uint8Array];
-  /** Per size class: the connected area each tile belongs to (its lowest tile), or -1. */
-  readonly region: readonly [Int32Array, Int32Array, Int32Array];
+  /** Per size class (and AIR): the connected area each tile belongs to (its lowest tile), or -1. */
+  readonly region: readonly [Int32Array, Int32Array, Int32Array, Int32Array];
   /** Per size class: the largest connected area. */
-  readonly mainRegion: [number, number, number] = [-1, -1, -1];
+  readonly mainRegion: [number, number, number, number] = [-1, -1, -1, 0];
 
   /** Kept between uses, so working out the areas makes no garbage. */
   private readonly queue: Int32Array;
@@ -57,7 +59,8 @@ export class TileMap {
     const region = [new Int32Array(cells), new Int32Array(cells)] as const;
     // Without rough ground, harvesters go where other vehicles go.
     this.steps = [...steps, ground.hasRough ? new Uint8Array(cells) : steps[WIDE]];
-    this.region = [...region, ground.hasRough ? new Int32Array(cells) : region[WIDE]];
+    // For aircraft the whole map is one open area.
+    this.region = [...region, ground.hasRough ? new Int32Array(cells) : region[WIDE], new Int32Array(cells)];
     this.relabel();
     this.reachable = this.flood(start);
   }

@@ -109,6 +109,18 @@
     "surgeTicks": 300,
     "cooldownTicks": 2700
   },
+  "duster": {
+    "onTicks": 14,
+    "reach": 2560,
+    "everyTicks": 3,
+    "radius": 1024,
+    "gasTicks": 90
+  },
+  "dropPillbox": {
+    "cooldownTicks": 225,
+    "radius": 4096
+  },
+  "landingTiles": 3,
   "slowPercent": 50,
   "patchRadius": 3584,
   "wrecks": {
@@ -135,7 +147,8 @@
     "allOutTicks": 22500,
     "techTicks": 6300,
     "harvesterTicks": 2700,
-    "harvesters": 3
+    "harvesters": 3,
+    "antiAir": 4
   },
   "fall": {
     "buildingsPerTick": 1,

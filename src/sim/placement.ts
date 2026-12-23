@@ -18,6 +18,9 @@ export const PLACE_NOT_BUILDABLE = 7;
 /** On a cliff or a ramp. */
 export const PLACE_SLOPE = 10;
 export const PLACE_BRIDGE = 11;
+/** A Sky Crane's Pillbox, and its load. */
+export const PLACE_NO_SCRAP = 12;
+export const PLACE_NO_LANDING = 13;
 /** Not a placement rule: the footprint is cut off from the rest of the map. */
 export const PLACE_UNREACHABLE = 9;
 
@@ -31,6 +34,8 @@ export const PLACE_MESSAGES: Record<number, string> = {
   [PLACE_NOT_BUILDABLE]: 'Cannot be built',
   [PLACE_SLOPE]: 'Not on a cliff or a ramp',
   [PLACE_BRIDGE]: 'Not on a bridge',
+  [PLACE_NO_SCRAP]: 'Not enough Scrap',
+  [PLACE_NO_LANDING]: 'No ground here to set the load down',
   [PLACE_UNREACHABLE]: 'That spot is walled off',
 };
 
@@ -88,6 +93,25 @@ function gap(ax: number, ay: number, aw: number, ah: number, bx: number, by: num
 export function canPlace(w: PlaceWorld, owner: number, faction: number, type: number, tx: number, ty: number): number {
   const lock = lockReason(w, owner, faction, type);
   if (lock !== PLACE_OK) return lock;
+  const site = siteReason(w, owner, type, tx, ty);
+  if (site !== PLACE_OK) return site;
+  const t = BUILDINGS[type]!;
+  const formwork = FACTIONS[faction]?.formwork === 1 && (t.role === 'defense' || t.role === 'wall');
+  const reach = formwork ? ECONOMY.formworkRadius : ECONOMY.buildRadius;
+  let near = false;
+  for (const b of w.buildings) {
+    if (b.owner !== owner || b.state === B_GONE) continue;
+    const bt = BUILDINGS[b.type]!;
+    if (gap(tx, ty, t.w, t.h, b.tx, b.ty, bt.w, bt.h) <= reach) {
+      near = true;
+      break;
+    }
+  }
+  return near ? PLACE_OK : PLACE_TOO_FAR;
+}
+
+/** Whether the ground at (tx, ty) takes a building of `owner`, wherever its base is: PLACE_OK or a reason. */
+export function siteReason(w: PlaceWorld, owner: number, type: number, tx: number, ty: number): number {
   const t = BUILDINGS[type]!;
   // Keep a one-tile lane along the map edge.
   if (tx < 1 || ty < 1 || tx + t.w > w.width - 1 || ty + t.h > w.height - 1) return PLACE_OFF_MAP;
@@ -110,18 +134,7 @@ export function canPlace(w: PlaceWorld, owner: number, faction: number, type: nu
     const dy = cy - f.y;
     if (dx * dx + dy * dy <= (f.radius + 1) * (f.radius + 1)) return PLACE_ON_FIELD;
   }
-  const formwork = FACTIONS[faction]?.formwork === 1 && (t.role === 'defense' || t.role === 'wall');
-  const reach = formwork ? ECONOMY.formworkRadius : ECONOMY.buildRadius;
-  let near = false;
-  for (const b of w.buildings) {
-    if (b.owner !== owner || b.state === B_GONE) continue;
-    const bt = BUILDINGS[b.type]!;
-    if (gap(tx, ty, t.w, t.h, b.tx, b.ty, bt.w, bt.h) <= reach) {
-      near = true;
-      break;
-    }
-  }
-  return near ? PLACE_OK : PLACE_TOO_FAR;
+  return PLACE_OK;
 }
 
 /** Whether a wall of type `type` may be drawn over `b` to thicken it. */

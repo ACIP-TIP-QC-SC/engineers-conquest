@@ -90,3 +90,46 @@ test('Mechanical: a Recovery Rig turns wrecks into Scrap, and the Machine Shop r
   await expect.poll(() => ec(page, 'e.scrap()')).toBe(6050);
   expect(errors).toEqual([]);
 });
+
+test('Civil: a Sky Crane lifts a tank, sets it down, and drops a Pillbox', async ({ page }) => {
+  test.setTimeout(90_000);
+  // A Civil base with a Helipad, a Compactor, and a Sky Crane near it.
+  const save = readFileSync(new URL('./fixtures/tier2-air.json', import.meta.url), 'utf8');
+  await page.addInitScript((s) => {
+    if (!localStorage.getItem('ec-save')) localStorage.setItem('ec-save', `{"savedAt":1,"version":"0.19.0","save":${s}}`);
+  }, save);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await page.locator('#mm-continue').click();
+  await expect(page.locator('#main-menu')).toBeHidden();
+
+  const [tank, crane] = (await ec<number[]>(page, 'e.mine()')).slice(-2) as [number, number];
+  await ec(page, 'e.look(35, 151, 24)');
+  const tap = async (u: number): Promise<void> => {
+    await expect.poll(() => ec<number[] | null>(page, `e.unitScreen(${u})`)).not.toBeNull();
+    const [x, y] = await ec<[number, number]>(page, `e.unitScreen(${u})`);
+    await page.touchscreen.tap(x, y);
+  };
+  // The tank drives under the crane and hangs there.
+  await tap(tank);
+  await tap(crane);
+  await expect.poll(() => ec<number[]>(page, 'e.mine()'), { timeout: 20_000 }).not.toContain(tank);
+  await tap(crane);
+  const unload = page.locator('#unload-btn');
+  await expect(unload).toHaveText('Unload 1 vehicle');
+  await unload.click();
+  await expect.poll(() => ec<number[]>(page, 'e.mine()')).toContain(tank);
+  await expect(unload).toBeHidden();
+
+  // The Pillbox, right below it.
+  const ability = page.locator('[data-cmd="ability"]');
+  await expect(ability).toHaveText('Pillbox');
+  await ability.click();
+  await expect.poll(() => ec<Building[]>(page, 'e.buildingsOf(0)').then((all) => all.filter((b) => b[1] === 'pillbox').length)).toBe(1);
+  expect(await ec(page, 'e.scrap()')).toBe(4600);
+  await expect(ability).toContainText(/Pillbox \d+ s/);
+  await ability.click();
+  await expect(page.locator('#toast')).toContainText('Helipad');
+  expect(errors).toEqual([]);
+});

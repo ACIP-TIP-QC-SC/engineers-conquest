@@ -1,6 +1,6 @@
 # Engineer's Conquest: development plan
 
-Updated 2026-12-23 at v0.18.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
+Updated 2026-12-23 at v0.19.0: Phases 0 to 3 are done, Phase 4 up to step 4B2 (Chemical), and the four-player step (the 1,000-unit speed test, matches of four, Canyon Crossing and Timber Valley). The owner has approved Phases 4, 5 and 6 in advance: Claude plans, builds, pushes and publishes them without asking each time, and stops before Phase 7, which both do together.
 
 Earlier, Hand-off 2 · Date: 2026-12-21. Last change: Phase 1 stress test passed at 300 tanks (60 fps for all 15 minutes; a 500-tank run is pending); the owner answered every open question: single-player only, three maps (city and snow, desert lake, island city with bridges), four difficulty levels, separate factory queues, fog of war and unit abilities, detailed models after the owner's art reference, free music and replaceable English voice lines. The plan now lives in the public repository at `docs/02-DEVELOPMENT-PLAN.md`. Read `docs/01-HANDOFF.md` first for the current state. In this plan, "you" is the owner and main developer.
 
@@ -609,7 +609,7 @@ The four build stages already agreed (A to D), with stage A split in three becau
 - **Ramps:** entered only from the two ends. No building on ramps or bridges; a building stands on one level.
 - **Mountains and water** block ground units and building; aircraft fly over. Water doesn't stop shots. Bridges can't be destroyed in Version 1.
 - **Rough ground** stops harvesters except the Scrap Crawler, and is never the only way to a field.
-- **Shots and rock:** a unit or defense fires only with a clear line to its target. Without one, a unit with an attack order moves until it has one, and a unit or defense choosing for itself picks a target it can hit. Force fire at a point behind rock moves the unit too. Buildings and walls don't stop shots, as now. Proposed for 4C: artillery and aircraft fire over rock.
+- **Shots and rock:** a unit or defense fires only with a clear line to its target. Without one, a unit with an attack order moves until it has one, and a unit or defense choosing for itself picks a target it can hit. Force fire at a point behind rock moves the unit too. Buildings and walls don't stop shots, as now. Artillery and aircraft fire over rock (since v0.19.0).
 
 ### Build steps
 
@@ -725,7 +725,7 @@ Measured for v0.14.0 on the build computer, 500 against 500 on Canyon Crossing w
 - [x] Claude: Timber Valley and match length (v0.16.0)
 - [x] Claude: step 4C, part 1: artillery, heavy defenses, EMP Van, Capacitor Bank, Corroder, Catalyzed Bruiser (v0.17.0)
 - [x] Claude: step 4C, part 2: Concrete Pumper, Recovery Rig and wrecks, Machine Shop upgrades, Thick Wall (v0.18.0)
-- [ ] Claude: step 4C, part 3: aircraft (v0.19.0)
+- [x] Claude: step 4C, part 3: aircraft (v0.19.0)
 - [ ] Claude: step 4D, Tier 3 and Capstones
 - [ ] You: the end-of-Phase-4 test
 - [ ] Claude: plan and build Phase 5 (the computer opponent)

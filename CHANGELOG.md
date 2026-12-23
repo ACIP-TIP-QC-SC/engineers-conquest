@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.19.0: Tier 2, part 3 (aircraft)
+
+- **Aircraft** for all four factions. They fly over walls, water, cliffs and mountains, and only weapons
+  that hit aircraft can hurt them. The Flak Nest, Flak Turret, Spark Gap AA and Flare Stack now have work.
+- **Civil:** the Helipad makes the Sky Crane, which carries one vehicle or five soldiers, or sets a
+  finished Pillbox down anywhere for 400 Scrap.
+- **Mechanical:** the Gyrocopter fires rockets at vehicles and buildings.
+- **Electrical:** the Static Drone is fast and hunts aircraft and soldiers.
+- **Chemical:** the Crop Duster flies over its target and back, leaving a line of gas.
+- **Artillery** now fires over mountains and city blocks.
+- **The computer** trains aircraft, and builds anti-air defenses when it sees yours.
+- Matches saved by 0.10.0 and later still load.
+
 ## 0.18.0: Tier 2, part 2
 
 - **Civil:** the Concrete Pumper sprays quick-set concrete that halves enemies' speed for 5 seconds, and

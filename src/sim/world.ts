@@ -5,7 +5,7 @@ import { CONFIG } from './config';
 import type { Rect, StressConfig } from './config';
 import { DIR_GOAL, DIR_NONE, DIR_X, DIR_Y, FlowFieldCache, NONE_PARKED } from './flowfield';
 import type { FlowField, SavedRoute } from './flowfield';
-import { HAUL, SMALL, TileMap, WIDE } from './map';
+import { AIR, HAUL, SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
 import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
@@ -93,6 +93,8 @@ export const STATE_PLATED = 256;
 export const STATE_SLOWED = 512;
 /** How many soldiers a carrier holds sits in the state bits from here up. */
 export const STATE_LOAD_SHIFT = 12;
+/** That number when a Sky Crane has a vehicle below it. */
+export const LOAD_VEHICLE = 7;
 /** Flag bits. */
 export const FLAG_ALIVE = 1;
 /** Not one of the player's own units: an enemy's or an ally's. */
@@ -339,6 +341,8 @@ export class World {
   readonly corroded: Int32Array;
   /** The update until which a pulse keeps each unit switched off. */
   readonly off: Int32Array;
+  /** Updates a Crop Duster still flies straight on after passing over its target. */
+  readonly pass: Int16Array;
   /** The update until which each unit is slowed. */
   readonly slowed: Int32Array;
   /** WRECK_STRIDE values per wreck; one with no Scrap in it is gone. */
@@ -509,6 +513,7 @@ export class World {
     this.corroded = new Int32Array(n);
     this.off = new Int32Array(n);
     this.slowed = new Int32Array(n);
+    this.pass = new Int16Array(n);
     this.gas = new Int32Array(mode === 'match' ? this.sideOf.length * cells : 0);
     this.onMap = new Uint8Array(n);
     this.rolling = new Int32Array(n);
@@ -626,7 +631,7 @@ export class World {
       for (let i = 0; i < this.count; i++) {
         this.onMap[i] = this.alive[i] && this.inside[i]! < 0 ? 1 : 0;
         if (this.drive[i]! > 0) this.useUp(i);
-        if (this.cool[i]! > 0) this.cool[i]!--;
+        if (this.cool[i]! > 0 && this.cools(i)) this.cool[i]!--;
       }
       if (this.tick % COMBAT.fog.everyTicks === 0) this.updateFog();
     }
@@ -973,20 +978,30 @@ export class World {
     return high && !this.highAt(x, y) ? range + COMBAT.highGroundRange : range;
   }
 
-  /** Whether unit i could hit the spot (x, y) from where it stands, as far as range and rock go. */
-  private canReach(i: number, x: Fixed, y: Fixed): boolean {
+  /** Whether unit i is an aircraft. */
+  flies(i: number): boolean {
+    return UNITS[this.utype[i]!]!.armor === ARMOR_AIR;
+  }
+
+  /** Whether a shot of weapon w from (x0, y0) gets to unit t: rock is no cover for an aircraft, nor from one. */
+  private clearTo(w: Weapon, x0: Fixed, y0: Fixed, t: number): boolean {
+    return w.over === 1 || this.flies(t) || this.clearShot(x0, y0, this.x[t]!, this.y[t]!);
+  }
+
+  /** Whether unit i could hit the spot (x, y) from where it stands, as far as range and rock go; `up` for an aircraft there. */
+  private canReach(i: number, x: Fixed, y: Fixed, up = false): boolean {
     const xi = this.x[i]!;
     const yi = this.y[i]!;
     const d = F.distance(xi, yi, x, y);
     const range = this.rangeOf(i);
     if (d > range && (d > range + COMBAT.highGroundRange || d > this.reachAt(range, this.highAt(xi, yi), x, y))) return false;
-    return this.clearShot(xi, yi, x, y);
+    return up || WEAPONS[UNITS[this.utype[i]!]!.weapon]!.over === 1 || this.clearShot(xi, yi, x, y);
   }
 
   /** The same for target t. */
   private canShoot(i: number, t: number): boolean {
     const [x, y] = this.aimPoint(i, t);
-    return this.canReach(i, x, y);
+    return this.canReach(i, x, y, t < this.count && this.flies(t));
   }
 
   /** Nearest enemy unit of `team` that weapon w could hit from (x, y): in range (`extra` more for a building's size) and with no rock in the way. */
@@ -996,7 +1011,7 @@ export class World {
     const j = this.nearestEnemyAt(team, x, y, high ? range + COMBAT.highGroundRange : range, w);
     if (j < 0) return -1;
     const fits = (t: number): boolean =>
-      F.distance(x, y, this.x[t]!, this.y[t]!) <= this.reachAt(range, high, this.x[t]!, this.y[t]!) && this.clearShot(x, y, this.x[t]!, this.y[t]!);
+      F.distance(x, y, this.x[t]!, this.y[t]!) <= this.reachAt(range, high, this.x[t]!, this.y[t]!) && this.clearTo(w, x, y, t);
     if (fits(j)) return j;
     // The nearest one is behind rock or out of reach: the nearest of the others that isn't.
     return this.nearestEnemyAt(team, x, y, high ? range + COMBAT.highGroundRange : range, w, fits);
@@ -1201,7 +1216,7 @@ export class World {
       ax = A.atan2(ey - yi, ex - xi);
     } else if (tgt >= 0) {
       [ex, ey] = this.aimPoint(i, tgt);
-      inRange = this.canReach(i, ex, ey);
+      inRange = this.canReach(i, ex, ey, tgt < this.count && this.flies(tgt));
       ax = A.atan2(ey - yi, ex - xi);
     }
     const type = UNITS[this.utype[i]!]!;
@@ -1255,14 +1270,15 @@ export class World {
 
   private reachesFrom(id: number, t: number, w: Weapon, team: number): boolean {
     if (t < 0 || !this.canHitUnit(t, team, w)) return false;
-    return this.buildingReaches(id, w.range, this.x[t]!, this.y[t]!);
+    return this.buildingReaches(id, w, t);
   }
 
-  /** Whether a gun in or on building `id` reaches (x, y): range counts from its walls, and rock stops the shot. */
-  buildingReaches(id: number, range: Fixed, x: Fixed, y: Fixed): boolean {
+  /** Whether weapon w in or on building `id` reaches unit t: range counts from its walls, and rock stops the shot. */
+  buildingReaches(id: number, w: Weapon, t: number): boolean {
+    const [x, y] = [this.x[t]!, this.y[t]!];
     const [px, py] = this.base!.nearestPoint(id, x, y);
     const [cx, cy] = this.base!.middle(id);
-    return F.distance(px, py, x, y) <= this.reachAt(range, this.highAt(cx, cy), x, y) && this.clearShot(cx, cy, x, y);
+    return F.distance(px, py, x, y) <= this.reachAt(w.range, this.highAt(cx, cy), x, y) && this.clearTo(w, cx, cy, t);
   }
 
   // ---- battle systems: fog, ranks, mending, crushing, abilities ----------------
@@ -1521,6 +1537,11 @@ export class World {
     }
   }
 
+  /** Whether the time until unit i can use its ability again runs: always, but a Sky Crane gets its next Pillbox only at a Helipad. */
+  private cools(i: number): boolean {
+    return UNITS[this.utype[i]!]!.ability !== 'dropPillbox' || (this.inside[i]! < 0 && this.base!.atPad(i));
+  }
+
   /** The units use their ability (CMD_ABILITY); each kind does its own. */
   private useAbility(units: readonly number[]): void {
     const of = (name: string): number[] => units.filter((u) => UNITS[this.utype[u]!]!.ability === name);
@@ -1551,6 +1572,9 @@ export class World {
       this.pulse(u);
       this.cool[u] = COMBAT.emp.cooldownTicks;
     }
+    for (const u of of('dropPillbox')) {
+      if (this.cool[u] === 0 && this.base!.dropPillbox(u)) this.cool[u] = COMBAT.dropPillbox.cooldownTicks;
+    }
     for (const name of ['stim', 'gasTrail'] as const) {
       for (const u of of(name)) {
         if (this.cool[u]! > 0) continue;
@@ -1560,12 +1584,12 @@ export class World {
     }
   }
 
-  /** Unit u's pulse: enemy vehicles and defenses round it go off for a while. */
+  /** Unit u's pulse: enemy vehicles (not aircraft) and defenses round it go off for a while. */
   private pulse(u: number): void {
     const { radius, ticks } = COMBAT.emp;
     const until = this.tick + ticks;
     for (let j = 0; j < this.count; j++) {
-      if (!this.alive[j] || this.inside[j]! >= 0 || !this.foes(this.team[j]!, this.team[u]!) || !isVehicle(this.utype[j]!)) continue;
+      if (!this.alive[j] || this.inside[j]! >= 0 || !this.foes(this.team[j]!, this.team[u]!) || !isVehicle(this.utype[j]!) || this.flies(j)) continue;
       if (F.distance(this.x[u]!, this.y[u]!, this.x[j]!, this.y[j]!) <= radius) this.off[j] = until;
     }
     this.base!.switchOff(this.team[u]!, this.x[u]!, this.y[u]!, radius, until);
@@ -1646,6 +1670,11 @@ export class World {
   launch(sx: Fixed, sy: Fixed, ex: Fixed, ey: Fixed, tgt: number, w: Weapon, team: number, force: number, source: number): void {
     if (this.shellCount >= this.shellImpact.length) return;
     const flight = w.fuse > 0 ? w.fuse : Math.max(1, Math.floor((F.distance(sx, sy, ex, ey) + w.speed - 1) / w.speed));
+    if (tgt >= 0 && tgt < this.count && this.flies(tgt)) {
+      // Aimed ahead of an aircraft on the move.
+      ex = this.clampX(ex + ((A.cos(this.hull[tgt]!) * this.rolling[tgt]! * flight) >> 10));
+      ey = this.clampY(ey + ((A.sin(this.hull[tgt]!) * this.rolling[tgt]! * flight) >> 10));
+    }
     const s = this.shellCount++;
     this.shellImpact[s] = this.tick + flight;
     this.shellX[s] = ex;
@@ -1672,8 +1701,10 @@ export class World {
       const w = WEAPONS[this.shellWeapon[s]!]!;
       const team = this.shellTeam[s]!;
       const tgt = this.shellTarget[s]!;
-      const x = this.shellX[s]!;
-      const y = this.shellY[s]!;
+      // Shots at an aircraft follow it.
+      const up = tgt >= 0 && tgt < this.count && this.alive[tgt] === 1 && this.flies(tgt);
+      const x = up ? this.x[tgt]! : this.shellX[s]!;
+      const y = up ? this.y[tgt]! : this.shellY[s]!;
       const boost = this.shellBoost[s]!;
       if (w.cone > 0) {
         this.spray(s, w);
@@ -1753,7 +1784,7 @@ export class World {
           // Right at the nozzle, a soldier's own size covers the angle.
           const off = A.diff(way, A.atan2(dy, dx));
           if ((off > w.cone || off < -w.cone) && d2 > this.radius[j]! * this.radius[j]!) continue;
-          if (this.clearShot(x0, y0, this.x[j]!, this.y[j]!)) hit.push(j);
+          if (this.clearTo(w, x0, y0, j)) hit.push(j);
         }
       }
     }
@@ -1793,7 +1824,7 @@ export class World {
   private chain(x: Fixed, y: Fixed, w: Weapon, team: number, first: number, source: number, boost: number): void {
     const hit = [first];
     for (let k = 0; k < w.chain; k++) {
-      const j = this.nearestEnemyAt(team, x, y, COMBAT.chain.radius, w, (t) => !hit.includes(t) && this.clearShot(x, y, this.x[t]!, this.y[t]!));
+      const j = this.nearestEnemyAt(team, x, y, COMBAT.chain.radius, w, (t) => !hit.includes(t) && this.clearTo(w, x, y, t));
       if (j < 0) return;
       hit.push(j);
       this.emit(EV_ARC, x, y, this.x[j]!, this.y[j]!, 0, 0);
@@ -1832,7 +1863,8 @@ export class World {
 
   /** Where vehicle or mech j was destroyed, its wreck lies for a while. */
   private leaveWreck(j: number): void {
-    if (!isVehicle(this.utype[j]!) || this.inside[j]! >= 0) return;
+    // Nor from an aircraft shot down over rock, water or a building.
+    if (!isVehicle(this.utype[j]!) || this.inside[j]! >= 0 || (this.flies(j) && this.map.blocked[this.map.cellAt(this.x[j]!, this.y[j]!)])) return;
     const scrap = Math.trunc((UNITS[this.utype[j]!]!.cost * COMBAT.wrecks.scrapPercent) / 100);
     this.wrecks.set([this.x[j]!, this.y[j]!, this.utype[j]!, this.tick + COMBAT.wrecks.ticks, scrap], this.wreckNext * WRECK_STRIDE);
     this.wreckNext = (this.wreckNext + 1) % MAX_WRECKS;
@@ -1871,7 +1903,7 @@ export class World {
     this.emit(EV_DESTROYED, j, this.x[j]!, this.y[j]!, this.utype[j]!, this.team[j]!, 0);
     this.base!.unitLost(j, by);
     this.leaveWreck(j);
-    if (UNITS[this.utype[j]!]!.carries > 0) this.base!.getOut(j, true);
+    if (UNITS[this.utype[j]!]!.carries > 0) this.base!.getOut(j, by);
     if (this.foes(this.team[j]!, by)) this.credit(source, by, UNITS[this.utype[j]!]!.cost);
   }
 
@@ -1960,6 +1992,11 @@ export class World {
       const h = this.hull[i]!;
       x += ((A.cos(h) * speed) >> 10) + this.pushX[i]!;
       y += ((A.sin(h) * speed) >> 10) + this.pushY[i]!;
+      if (this.base && this.flies(i)) {
+        this.x[i] = this.clampX(x);
+        this.y[i] = this.clampY(y);
+        continue;
+      }
       this.resolveRocks(x, y, this.radius[i]!, this.map, this.base !== null && this.classOf(i) === HAUL, this.base !== null && this.classOf(i) === SMALL ? this.team[i]! : -1);
       this.x[i] = this.outX;
       this.y[i] = this.outY;
@@ -1979,6 +2016,7 @@ export class World {
       const yi = this.y[i]!;
       const ri = rad[i]!;
       const near = ri + WIDEST;
+      const up = this.flies(i);
       const gx0 = this.grid.bucketCoord(xi - near);
       const gx1 = this.grid.bucketCoord(xi + near);
       const gy1 = this.grid.bucketCoord(yi + near);
@@ -1996,6 +2034,7 @@ export class World {
             const d2 = dx * dx + dy * dy;
             const minSep = ri + rad[j]!;
             if (d2 >= minSep * minSep) continue;
+            if (this.flies(j) !== up) continue; // one flies over the other
             // A vehicle that crushes doesn't push soldiers out of its way, and they don't slow it.
             if (this.base && (this.crushes(i, j) || this.crushes(j, i))) continue;
             touching++;
@@ -2153,7 +2192,7 @@ export class World {
             const a = A.wrap(base + spread + attempt * (A.TURN / 6));
             const px = this.clampX(this.x[u]! + ((A.cos(a) * dist) >> 10));
             const py = this.clampY(this.y[u]! + ((A.sin(a) * dist) >> 10));
-            if (!this.viewOf(this.team[u]!).reachable[this.map.cellAt(px, py)]) continue;
+            if (!this.flies(u) && !this.viewOf(this.team[u]!).reachable[this.map.cellAt(px, py)]) continue;
             // Drives straight unless rock is in the way; then it follows a route.
             this.startLeg(u, px, py, px, py, MOVE_NORMAL);
             break;
@@ -2412,14 +2451,15 @@ export class World {
     this.startGroup(members, want, mode, grp.loop, this.thenGuard[members[0]!]!);
   }
 
-  /** Size class of unit i for routes: whether it needs a gap of two tiles, and whether rough ground stops it. */
+  /** Size class of unit i for routes: whether it needs a gap of two tiles, whether rough ground stops it, and whether it flies. */
   classOf(i: number): number {
-    return this.radius[i]! > F.HALF ? this.classOfType(this.utype[i]!) : SMALL;
+    return this.radius[i]! > F.HALF || this.flies(i) ? this.classOfType(this.utype[i]!) : SMALL;
   }
 
   /** The same for a unit type. HAUL only where the map has rough ground: elsewhere harvesters go where tanks go. */
   classOfType(type: number): number {
     const u = UNITS[type]!;
+    if (u.armor === ARMOR_AIR) return AIR;
     if (type > 0 && u.radius <= F.HALF) return SMALL;
     return this.map.ground.hasRough && u.role === 'harvester' && !u.rough ? HAUL : WIDE;
   }
@@ -2463,7 +2503,7 @@ export class World {
   private findParkedFor(k: number): void {
     const seen = new Set<number>();
     for (let i = 0; i < this.count; i++) {
-      if (!this.alive[i] || !this.standing[i] || this.inside[i]! >= 0) continue;
+      if (!this.alive[i] || !this.standing[i] || this.inside[i]! >= 0 || this.flies(i)) continue;
       if (this.fogOn && this.sideOf[this.team[i]!] !== k && !this.sideSees(k, this.x[i]!, this.y[i]!)) continue;
       const half = this.radius[i]! >> 1;
       const c0 = this.map.cellAt(this.x[i]! - half, this.y[i]! - half);
@@ -2499,6 +2539,7 @@ export class World {
     this.order[i] = ORDER_IDLE;
     this.target[i] = -1;
     this.goal[i] = -1;
+    this.pass[i] = 0;
     this.anchorUnit[i] = -1;
     this.orderTarget[i] = -1;
     this.thenGuard[i] = 0;
@@ -2535,9 +2576,9 @@ export class World {
       if (cls === WIDE) continue;
       const area = this.areaOf(u);
       if (area < 0) continue;
-      if (cls === HAUL) {
-        // Harvesters may need another way than the rest.
-        add(2 * cells + area, u);
+      if (cls === HAUL || cls === AIR) {
+        // Harvesters may need another way than the rest, and aircraft need none.
+        add((cls === AIR ? 3 : 2) * cells + area, u);
         continue;
       }
       // Soldiers join the largest group of vehicles on the same ground.
@@ -2555,7 +2596,7 @@ export class World {
     }
     for (const [key, list] of parts) {
       const cls = key >= cells || key < 0 ? this.classOf(list[0]!) : WIDE;
-      const area = key >= 2 * cells ? key - 2 * cells : key >= cells ? key - cells : key;
+      const area = key >= cells ? key % cells : key;
       if (area < 0) continue;
       this.startPart(list.sort((a, b) => a - b), want, mode, loop, thenGuard, cls, area);
     }
@@ -2656,7 +2697,7 @@ export class World {
       }
       grp.speed = 0;
       if (grp.done) continue;
-      this.leadLeft[g] = this.routeLeft(grp, grp.ax, grp.ay, grp.cls);
+      this.leadLeft[g] = grp.cls === AIR ? -1 : this.routeLeft(grp, grp.ax, grp.ay, grp.cls);
       // Members fighting on an attack move, or far from their place, hold the group up.
       let behind = 0;
       for (const u of grp.members) {
@@ -2677,9 +2718,10 @@ export class World {
           continue;
         }
       }
-      let speed = orders.groupSpeed;
+      // Aircraft fly as fast as the slowest of them.
+      let speed = grp.cls === AIR ? grp.members.reduce((least, u) => Math.min(least, this.speedOf(u)), 4096) : orders.groupSpeed;
       // A group all in Overdrive or on Stim moves faster together.
-      const pace = grp.members.reduce((least, u) => Math.min(least, this.paceOf(u)), 1000);
+      const pace = grp.cls === AIR ? 100 : grp.members.reduce((least, u) => Math.min(least, this.paceOf(u)), 1000);
       if (pace > 100) speed = Math.trunc((speed * pace) / 100);
       if (behind * 4 > grp.members.length) speed = 0;
       else if (behind * 8 > grp.members.length) speed >>= 1;
@@ -2793,7 +2835,7 @@ export class World {
     const area = region[this.map.cellAt(grp.ax, grp.ay)]!;
     // Never over a cliff or beyond rock: out from the leader point, stop at the first of either.
     const { rock, width } = map;
-    let out = 0;
+    let out = cls === AIR ? steps : 0;
     while (out < steps) {
       const x = this.clampX(grp.ax + Math.trunc((ox * (out + 1)) / steps));
       const y = this.clampY(grp.ay + Math.trunc((oy * (out + 1)) / steps));
@@ -2814,6 +2856,7 @@ export class World {
 
   /** The spot moved away from rock faces so a unit of size class `cls` fits there (unchanged if that leaves its area). */
   private roomy(map: TileMap, x: Fixed, y: Fixed, cls: number): [Fixed, Fixed] {
+    if (cls === AIR) return [this.clampX(x), this.clampY(y)];
     this.resolveRocks(x, y, (cls !== SMALL ? this.config.tank.radius : this.config.orders.soldierRadius) + (F.ONE >> 3), map, cls === HAUL);
     const region = map.region[cls]!;
     return region[this.map.cellAt(this.outX, this.outY)] === region[this.map.cellAt(x, y)] ? [this.outX, this.outY] : [x, y];
@@ -3141,7 +3184,8 @@ export class World {
         return this.base ? this.base.steerHarvester(i) : 0;
       case ORDER_FORCE_FIRE: {
         const [fx, fy] = this.fireSpot(i);
-        if (F.distance(x, y, fx, fy) <= this.nearFor(i, near, fx, fy) && this.clearShot(x, y, fx, fy)) return 0;
+        if (UNITS[this.utype[i]!]!.passes) return this.flyOver(i, fx, fy);
+        if (F.distance(x, y, fx, fy) <= this.nearFor(i, near, fx, fy) && this.canReach(i, fx, fy)) return 0;
         return this.driveToward(i, fx, fy, this.map.cellAt(fx, fy));
       }
       default:
@@ -3158,13 +3202,14 @@ export class World {
   private closeIn(i: number, t: number, near: number): number {
     const x = this.x[i]!;
     const y = this.y[i]!;
+    if (UNITS[this.utype[i]!]!.passes) return this.flyOver(i, ...this.targetSpot(t));
     if (this.press[i]! > 0) {
       // Friends behind want to fire too: step closer.
       this.press[i]!--;
       near = Math.trunc((near * COMBAT.pressPercent) / 100);
     }
     const [ax, ay] = this.base ? this.aimPoint(i, t) : [this.x[t]!, this.y[t]!];
-    if (F.distance(x, y, ax, ay) <= this.nearFor(i, near, ax, ay) && this.clearShot(x, y, ax, ay)) {
+    if (F.distance(x, y, ax, ay) <= this.nearFor(i, near, ax, ay) && this.sightOn(i, t, ax, ay)) {
       this.flank[i] = 0;
       return 0;
     }
@@ -3173,6 +3218,25 @@ export class World {
       return this.driveToward(i, bx, by, cell, true, true);
     }
     return this.driveToward(i, this.x[t]!, this.y[t]!, this.map.cellAt(this.x[t]!, this.y[t]!), true, true);
+  }
+
+  /** Whether nothing but distance keeps unit i from hitting target t at (ax, ay). */
+  private sightOn(i: number, t: number, ax: Fixed, ay: Fixed): boolean {
+    const w = UNITS[this.utype[i]!]!.weapon;
+    return (w >= 0 && WEAPONS[w]!.over === 1) || (this.base !== null && t < this.count && this.flies(t)) || this.clearShot(this.x[i]!, this.y[i]!, ax, ay);
+  }
+
+  /** A Crop Duster flies over (x, y), a little further, and back over it, leaving gas as long as it is near. */
+  private flyOver(i: number, x: Fixed, y: Fixed): number {
+    const { onTicks, reach, everyTicks, radius, gasTicks } = COMBAT.duster;
+    const d = F.distance(this.x[i]!, this.y[i]!, x, y);
+    if (d <= reach && (this.tick + i) % everyTicks === 0) this.layGas(this.team[i]!, this.x[i]!, this.y[i]!, radius, gasTicks);
+    if (this.pass[i]! > 0) {
+      this.pass[i]!--;
+      return this.speedOf(i);
+    }
+    if (d <= F.HALF) this.pass[i] = onTicks;
+    return this.driveToward(i, x, y, -1);
   }
 
   /** Turns `want` along a firing line when a friend stands and fires right ahead of unit i. */
@@ -3193,7 +3257,7 @@ export class World {
         const b = gy * side + gx;
         for (let k = start[b]!; k < start[b + 1]!; k++) {
           const j = items[k]!;
-          if (j === i || !this.alive[j] || !this.standing[j] || this.foes(this.team[j]!, this.team[i]!)) continue;
+          if (j === i || !this.alive[j] || !this.standing[j] || this.flies(j) || this.foes(this.team[j]!, this.team[i]!)) continue;
           const dx = this.x[j]! - xi;
           const dy = this.y[j]! - yi;
           if (dx > near || dx < -near || dy > near || dy < -near) continue;
@@ -3305,6 +3369,11 @@ export class World {
       if (this.jam[i]! > 0 && (this.tick + i) % 32 === 0) this.jam[i]!--;
     }
     let want = A.atan2(ty - y, tx - x);
+    if (this.base && this.flies(i)) {
+      // Nothing to go round up there.
+      this.dodge[i] = 0;
+      flanking = false;
+    }
     // Map y points down the screen, so adding to the angle turns right. Still stuck
     // after a turn to the right, it tries the left.
     if (this.dodge[i]! > 0 && !flanking) want = A.wrap(want + (this.jam[i]! > 1 && this.jam[i]! % 2 === 0 ? -orders.dodgeAngle : orders.dodgeAngle));
@@ -3324,6 +3393,7 @@ export class World {
    * where units stand still count as blocked too, except close to either end.
    */
   private clearLine(team: number, x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed, cls: number, around = false): boolean {
+    if (cls === AIR) return true;
     const r = cls !== SMALL ? this.config.orders.wideClearance : this.config.orders.soldierClearance;
     const r2 = r * r;
     const { width: size, height, blocked, ground, fence } = this.viewOf(team);
@@ -3377,7 +3447,11 @@ export class World {
   /** Writes every unit's state, UNIT_STRIDE whole numbers each. For side `viewer`, enemies it can't see are left out. */
   writeUnits(out: Int32Array, viewer = -1): void {
     const aboard = new Map<number, number>();
-    for (let i = 0; i < this.count; i++) if (this.alive[i] && this.inside[i]! >= ABOARD) aboard.set(this.inside[i]! - ABOARD, (aboard.get(this.inside[i]! - ABOARD) ?? 0) + 1);
+    for (let i = 0; i < this.count; i++) {
+      if (!this.alive[i] || this.inside[i]! < ABOARD) continue;
+      const c = this.inside[i]! - ABOARD;
+      aboard.set(c, isVehicle(this.utype[i]!) ? LOAD_VEHICLE : (aboard.get(c) ?? 0) + 1);
+    }
     for (let i = 0; i < this.count; i++) {
       const o = i * UNIT_STRIDE;
       if (viewer >= 0 && this.alive[i] && this.team[i] !== viewer && (this.inside[i]! >= 0 || !this.sees(viewer, this.x[i]!, this.y[i]!))) {

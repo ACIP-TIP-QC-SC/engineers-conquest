@@ -3,9 +3,20 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.18.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.19.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.19.0: Tier 2, part 3, aircraft (about 15 minutes)
+
+- [ ] **19-1 Flying:** Battle lab, Snowline City, Mechanical with 5 Gyrocopters against 5 Compactors, enemy holds, fog of war off. Send them over the city blocks. *They fly straight over, and their rockets hit the tanks, which can't fire back.*
+- [ ] **19-2 Shot down:** the same against 10 Striders, enemy attacks. *Striders hit them, and they fall.*
+- [ ] **19-3 Crop Duster:** Battle lab, Chemical with 4 Crop Dusters against 30 Hardhats. *They fly over the soldiers and back, and leave lines of green gas.*
+- [ ] **19-4 Static Drone:** Battle lab, Electrical with 5 Static Drones against 5 Gyrocopters. *The drones win easily.*
+- [ ] **19-5 Sky Crane:** in a match as Civil with a Materials Testing Lab, build a Helipad and train a Sky Crane. Select a Compactor and tap the crane. *The tank hangs below it. Fly somewhere, tap the crane, then Unload.*
+- [ ] **19-6 Pillbox drop:** with the crane selected, tap Pillbox. *A finished Pillbox stands right below it, for 400 Scrap. The next one is hooked up near the Helipad.*
+- [ ] **19-7 The computer:** play a match as Civil against Mechanical past minute 12. *It sends Gyrocopters. Can you stop them with Flak Nests?*
+- [ ] **19-8 Tapping aircraft:** *Is it easy to tap one, also when it hovers over your own units?*
 
 ### v0.18.0: Tier 2, part 2 (about 10 minutes)
 

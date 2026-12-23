@@ -121,6 +121,34 @@
       "radius": 760,
       "turn": 128,
       "ability": "emp"
+    },
+    {
+      "id": "staticDrone",
+      "name": "Static Drone",
+      "later": 6,
+      "requires": [
+        "powerElectronicsLab"
+      ],
+      "role": "tank",
+      "sight": 11,
+      "look": "drone",
+      "armor": "air",
+      "cost": 800,
+      "hp": 300,
+      "speed": 380,
+      "radius": 620,
+      "turn": 256,
+      "weapon": {
+        "type": "electric",
+        "damage": 12,
+        "range": 4608,
+        "reload": 10,
+        "speed": 16384,
+        "chain": 2,
+        "air": 1,
+        "airPercent": 250,
+        "over": 1
+      }
     }
   ],
   "buildings": [
@@ -185,7 +213,7 @@
       "hp": 1500,
       "tier": 1,
       "requires": ["smelter"],
-      "trains": ["inductionHauler", "arcRover", "stormcoilTank", "empVan"]
+      "trains": ["inductionHauler", "arcRover", "stormcoilTank", "empVan", "staticDrone"]
     },
     {
       "id": "signalMast",

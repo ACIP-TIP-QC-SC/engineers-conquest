@@ -33,6 +33,7 @@ import {
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
   GAS_STRIDE,
+  LOAD_VEHICLE,
   STATE_CORRODED,
   STATE_OFF,
   STATE_PLATED,
@@ -44,6 +45,7 @@ import {
   STATE_MENDING,
   STATE_OVERDRIVE,
   STATE_RANK,
+  U_COOL,
   U_FLAGS,
   U_HP,
   U_HULL,
@@ -98,6 +100,7 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   lab: 2.2,
   repair: 0.7,
   bank: 1.4,
+  pad: 0.5,
   fence: 1.5,
   wall: 1.0,
 };
@@ -147,6 +150,12 @@ const GHOST_MAX = 32;
 const GHOST_OK = new THREE.Color(0x6fe07a);
 const GHOST_BAD = new THREE.Color(0xff5a4a);
 
+/** How high aircraft fly above the ground (tiles). */
+const AIR_HEIGHT = 2.6;
+/** How near an aircraft's drawn spot a shot must end to go up to it (tiles). */
+const AIR_HIT = 1.4;
+/** Turns of a rotor a second, slow enough to see at 60 frames a second. */
+const ROTOR_TURNS = 3.4;
 const HULL_TOP = 0.65;
 const TURRET_Y = HULL_TOP + 0.17;
 const RECOIL_MS = 220;
@@ -230,6 +239,26 @@ interface Shell {
   from: number;
   to: number;
 }
+
+type AirLook = 'gyro' | 'drone' | 'duster' | 'crane';
+const AIR_LOOKS: ReadonlySet<string> = new Set<AirLook>(['gyro', 'drone', 'duster', 'crane']);
+/** How far behind its middle each aircraft's fin stands (tiles). */
+const FIN_AT: Record<AirLook, number> = { gyro: -1.2, drone: -0.2, duster: -0.8, crane: -1.05 };
+/** Rotors: forward, up and right of the middle (tiles), and size (1 is 2 tiles across). */
+const ROTORS: Record<AirLook, readonly (readonly [number, number, number, number])[]> = {
+  gyro: [[0.1, 0.6, 0, 1.05]],
+  drone: [
+    [0.53, 0.12, 0.53, 0.36],
+    [0.53, 0.12, -0.53, 0.36],
+    [-0.53, 0.12, 0.53, 0.36],
+    [-0.53, 0.12, -0.53, 0.36],
+  ],
+  duster: [],
+  crane: [
+    [0.95, 0.62, 0, 1.05],
+    [-1.05, 0.62, 0, 1.05],
+  ],
+};
 
 /** Lightning from one spot to another (tiles; y is up). */
 interface Bolt {
@@ -335,6 +364,15 @@ export class BattleScene {
   private readonly gas: THREE.InstancedMesh;
   private readonly puffs: THREE.InstancedMesh;
   private readonly wrecks: THREE.InstancedMesh;
+  /** Aircraft by look, their tail fins in the owner's colour, rotors, and a dark spot on the ground below each where shadows are off. */
+  private readonly aircraft: Record<AirLook, THREE.InstancedMesh>;
+  private readonly fins: THREE.InstancedMesh;
+  private readonly rotors: THREE.InstancedMesh;
+  private readonly airShadows: THREE.InstancedMesh;
+  /** The aircraft in the last picture, by unit number. */
+  private flying: number[] = [];
+  /** 1 for each unit drawn in the air. */
+  private readonly drawAir = new Uint8Array(MAX_UNITS);
   /** By tile: how much of a full puff to show (0..1), and how much is drawn now. */
   private readonly gasTiles = new Map<number, { goal: number; now: number }>();
   private puffList: Puff[] = [];
@@ -470,6 +508,70 @@ export class BattleScene {
     this.fogPlane.renderOrder = 1;
     this.fogPlane.visible = false;
     this.scene.add(this.fogPlane);
+
+    // Aircraft, nose toward +x. Rotors are drawn apart, so that they can turn.
+    this.aircraft = {
+      gyro: this.instanced(
+        mergeBoxes([
+          new THREE.BoxGeometry(1.1, 0.5, 0.55).translate(0.25, 0, 0),
+          new THREE.BoxGeometry(1.1, 0.16, 0.16).translate(-0.8, 0.08, 0),
+          new THREE.BoxGeometry(0.35, 0.08, 1.5).translate(0.15, -0.08, 0),
+          new THREE.BoxGeometry(0.65, 0.18, 0.18).translate(0.25, -0.14, -0.7),
+          new THREE.BoxGeometry(0.65, 0.18, 0.18).translate(0.25, -0.14, 0.7),
+          new THREE.BoxGeometry(0.1, 0.35, 0.1).translate(0.1, 0.4, 0),
+        ]),
+        lambert(0xffffff),
+        MAX_IN_MATCH,
+        true,
+      ),
+      drone: this.instanced(
+        mergeBoxes([
+          new THREE.CylinderGeometry(0.34, 0.42, 0.26, 10),
+          new THREE.BoxGeometry(1.5, 0.08, 0.1).rotateY(Math.PI / 4),
+          new THREE.BoxGeometry(1.5, 0.08, 0.1).rotateY(-Math.PI / 4),
+          new THREE.BoxGeometry(0.4, 0.1, 0.1).translate(0.45, -0.12, 0),
+        ]),
+        lambert(0xffffff),
+        MAX_IN_MATCH,
+        true,
+      ),
+      duster: this.instanced(
+        mergeBoxes([
+          new THREE.BoxGeometry(1.8, 0.36, 0.36),
+          new THREE.BoxGeometry(0.45, 0.06, 2.3).translate(0.35, 0.36, 0),
+          new THREE.BoxGeometry(0.45, 0.06, 2.0).translate(0.3, -0.16, 0),
+          new THREE.BoxGeometry(0.06, 0.5, 0.06).translate(0.35, 0.1, -0.75),
+          new THREE.BoxGeometry(0.06, 0.5, 0.06).translate(0.35, 0.1, 0.75),
+          new THREE.BoxGeometry(0.25, 0.06, 0.9).translate(-0.8, 0.08, 0),
+          new THREE.BoxGeometry(0.08, 0.08, 2.4).translate(-0.05, -0.28, 0),
+        ]),
+        lambert(0xffffff),
+        MAX_IN_MATCH,
+        true,
+      ),
+      crane: this.instanced(
+        mergeBoxes([
+          new THREE.BoxGeometry(2.5, 0.22, 0.4).translate(-0.05, 0.2, 0),
+          new THREE.BoxGeometry(0.6, 0.6, 0.7).translate(1.1, 0, 0),
+          new THREE.BoxGeometry(0.12, 0.7, 0.9).translate(0.55, -0.1, 0),
+          new THREE.BoxGeometry(0.12, 0.7, 0.9).translate(-0.9, -0.1, 0),
+          new THREE.BoxGeometry(0.14, 0.35, 0.14).translate(0.95, 0.42, 0),
+          new THREE.BoxGeometry(0.14, 0.35, 0.14).translate(-1.05, 0.42, 0),
+        ]),
+        lambert(0xffffff),
+        MAX_IN_MATCH,
+        true,
+      ),
+    };
+    this.fins = this.instanced(new THREE.BoxGeometry(0.34, 0.46, 0.07).translate(0, 0.23, 0), lambert(0xffffff), MAX_IN_MATCH, false, true);
+    this.rotors = this.instanced(
+      mergeBoxes([new THREE.BoxGeometry(2, 0.03, 0.12), new THREE.BoxGeometry(0.12, 0.03, 2)]),
+      new THREE.MeshLambertMaterial({ color: 0x23272c, transparent: true, opacity: 0.75 }),
+      MAX_IN_MATCH * 4,
+      false,
+      false,
+    );
+    this.airShadows = this.instanced(new THREE.CircleGeometry(0.75, 16).rotateX(-Math.PI / 2).translate(0, 0.05, 0), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }), MAX_IN_MATCH, false, false);
 
     // Harvesters: a long chassis with a bin.
     this.carriers = this.instanced(new THREE.BoxGeometry(2.0, 0.55, 1.3).translate(0, 0.42, 0), lambert(0xffffff), MAX_IN_MATCH, true);
@@ -1046,10 +1148,10 @@ export class BattleScene {
         // A planted charge sits where it was put until it blows.
         const type = unit >= 0 && this.factions ? UNITS[this.drawFlags[unit]! >> FLAG_TYPE_SHIFT] : undefined;
         const charge = type && type.weapon >= 0 && WEAPONS[type.weapon]!.fuse > 0;
-        const from = this.heightAt(sx, sy);
-        const to = this.heightAt(ex, ey);
         // Weapons that chain are lightning from the start: a bolt, not a shell.
         const fired = this.weaponOf(unit, type?.weapon ?? -1);
+        const from = this.heightAt(sx, sy) + (type && AIR_LOOKS.has(type.look) ? AIR_HEIGHT - 0.9 : 0);
+        const to = this.heightAt(ex, ey) + (fired?.air ? this.airAt(ex, ey) : 0);
         if (fired && fired.chain > 0) {
           const up = unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y;
           this.boltList.push({ ax: sx, ay: from + up, az: sy, bx: ex, by: to + 0.45, bz: ey, start: now });
@@ -1065,7 +1167,7 @@ export class BattleScene {
         if (!fired || (fired.cone === 0 && !fired.melee)) this.flashList.push({ x: sx, y: sy, z: from + (unit < 0 ? 1.4 : type?.look === 'infantry' ? 0.5 : TURRET_Y + 0.03), start: now });
       } else if (type === EV_ARC) {
         const [ax, az, bx, bz] = [1, 2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number, number];
-        this.boltList.push({ ax, ay: this.heightAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + 0.45, bz, start: now });
+        this.boltList.push({ ax, ay: this.heightAt(ax, az) + this.airAt(ax, az) + 0.45, az, bx, by: this.heightAt(bx, bz) + this.airAt(bx, bz) + 0.45, bz, start: now });
       } else if (type === EV_PATCH) {
         const [x, z, bx, bz] = [2, 3, 4, 5].map((k) => events[e + k]! / SUB) as [number, number, number, number];
         for (let k = 0; k < 3; k++) {
@@ -1079,10 +1181,11 @@ export class BattleScene {
           this.boltList.push({ ax: x, ay: y, az: z, bx: x + Math.cos(a) * r, by: y, bz: z + Math.sin(a) * r, start: now, life: PULSE_MS });
         }
       } else if (type === EV_DESTROYED) {
-        const small = this.factions && UNITS[events[e + 4]!]?.look === 'infantry';
+        const lost = this.factions ? UNITS[events[e + 4]!] : undefined;
+        const small = lost?.look === 'infantry';
         const x = events[e + 2]! / SUB;
         const y = events[e + 3]! / SUB;
-        this.blastList.push({ x, y, z: this.heightAt(x, y) + (small ? 0.3 : 0.6), start: now, size: small ? 0.45 : 1 });
+        this.blastList.push({ x, y, z: this.heightAt(x, y) + (lost && AIR_LOOKS.has(lost.look) ? AIR_HEIGHT : small ? 0.3 : 0.6), start: now, size: small ? 0.45 : 1 });
       } else if (type === EV_BUILDING_LOST) {
         const o = events[e + 1]! * BUILDING_STRIDE;
         const t = BUILDINGS[events[e + 2]!];
@@ -1154,6 +1257,11 @@ export class BattleScene {
   }
 
   /** The weapon behind a shot: of unit `by`'s type, or of building -1 - by. */
+  /** How far above the ground a shot that ends at (x, z) must go to meet the aircraft there: 0 without one. */
+  private airAt(x: number, z: number): number {
+    return this.flying.some((u) => Math.abs(this.drawX[u]! - x) < AIR_HIT && Math.abs(this.drawZ[u]! - z) < AIR_HIT) ? AIR_HEIGHT - 0.45 : 0;
+  }
+
   private weaponOf(by: number, weapon: number): (typeof WEAPONS)[number] | undefined {
     const id = -1 - by;
     if (by >= 0) return WEAPONS[weapon];
@@ -1186,6 +1294,11 @@ export class BattleScene {
     const dm = this.banks.instanceMatrix.array as Float32Array;
     const km = this.canisters.instanceMatrix.array as Float32Array;
     const kmc = this.canisters.instanceColor!.array as Float32Array;
+    const air = { gyro: 0, drone: 0, duster: 0, crane: 0 };
+    let nf = 0;
+    let nr = 0;
+    this.flying.length = 0;
+    this.drawAir.fill(0, 0, count);
     let nk = 0;
     let nd = 0;
     let nc = 0;
@@ -1236,6 +1349,38 @@ export class BattleScene {
           const a = beat * 2.4;
           this.boltList.push({ ax: x, ay: g + 1.1, az: y, bx: x + Math.cos(a) * 0.7, by: g + 0.4, bz: y + Math.sin(a) * 0.7, start: now });
         }
+      }
+      if (type && AIR_LOOKS.has(type.look)) {
+        const look = type.look as AirLook;
+        if (nf >= MAX_IN_MATCH) continue;
+        const [c, s] = [Math.cos(ha), Math.sin(ha)];
+        // It bobs a little, each in its own time.
+        const up = g + AIR_HEIGHT + Math.sin(now / 420 + i) * 0.06;
+        this.drawY[i] = g + AIR_HEIGHT - 0.4;
+        this.drawAir[i] = 1;
+        this.flying.push(i);
+        const mesh = this.aircraft[look];
+        writeYaw(mesh.instanceMatrix.array as Float32Array, air[look], c, s, x, up, y);
+        writeColour(mesh.instanceColor!.array as Float32Array, air[look]++, body);
+        const fin = FIN_AT[look];
+        writeYaw(this.fins.instanceMatrix.array as Float32Array, nf, c, s, x + c * fin, up + (look === 'crane' ? 0.3 : 0.1), y + s * fin);
+        writeColour(this.fins.instanceColor!.array as Float32Array, nf, trim);
+        writeYaw(this.airShadows.instanceMatrix.array as Float32Array, nf++, 1, 0, x, g, y, slopeX, slopeZ);
+        const spin = (now / 1000) * ROTOR_TURNS * 2 * Math.PI + i;
+        for (const [rx, ry, rz, size] of ROTORS[look]) {
+          writeYawScaled(this.rotors.instanceMatrix.array as Float32Array, nr++, Math.cos(spin), Math.sin(spin), x + c * rx - s * rz, up + ry, y + s * rx + c * rz, size);
+        }
+        if (look === 'crane' && nc < MAX_IN_MATCH) {
+          // A vehicle hangs below it, or else the Pillbox it has ready.
+          if (state >> STATE_LOAD_SHIFT === LOAD_VEHICLE) {
+            writeYaw(cm, nc, c, s, x, up - 1.3, y);
+            writeColour(cmc, nc++, body);
+          } else if (next[o + U_COOL] === 0 && nb < MAX_IN_MATCH) {
+            writeYaw(nm, nb, c, s, x + c * 0.15, up - 1.5, y + s * 0.15);
+            writeColour(nmc, nb++, CONCRETE);
+          }
+        }
+        continue;
       }
       if (type && type.look === 'carrier') {
         // A chassis like a harvester's, with two gas tanks on its back.
@@ -1309,6 +1454,13 @@ export class BattleScene {
       [this.rifles, ns],
       [this.legs, nl],
       [this.banks, nd],
+      [this.aircraft.gyro, air.gyro],
+      [this.aircraft.drone, air.drone],
+      [this.aircraft.duster, air.duster],
+      [this.aircraft.crane, air.crane],
+      [this.fins, nf],
+      [this.airShadows, this.shadows ? 0 : nf],
+      [this.rotors, nr],
     ] as const) {
       m.count = c;
       // Skip empty kinds entirely (no draw call or shadow pass for them).
@@ -1368,7 +1520,8 @@ export class BattleScene {
         this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(chev, ranks++ * 16);
       }
       const load = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! >> STATE_LOAD_SHIFT : 0;
-      for (let c = 0; c < load && aboard < MAX_IN_MATCH; c++) {
+      // (A vehicle can be seen hanging below its crane.)
+      for (let c = 0; c < load && load !== LOAD_VEHICLE && aboard < MAX_IN_MATCH; c++) {
         // A row of pips under the health bar.
         this.pos.set((c - (load - 1) / 2) * 0.28, 0, 0).applyQuaternion(this.billboard);
         this.pos.x += this.drawX[i]!;
@@ -1380,7 +1533,7 @@ export class BattleScene {
       const x = this.drawX[i]!;
       const z = this.drawZ[i]!;
       const g = this.drawY[i]!;
-      if (this.selected[i]) this.layRing(ring, picked++, x, g, z);
+      if (this.selected[i]) this.layRing(ring, picked++, x, g, z, this.drawAir[i] === 1);
       const bar = g + BAR_Y;
       this.pos.set(x, bar, z);
       const edge = this.playerColours[(this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & 3];
@@ -1426,15 +1579,19 @@ export class BattleScene {
     const arr = mesh.instanceMatrix.array as Float32Array;
     let n = 0;
     for (const u of units) {
-      if (n < mesh.instanceMatrix.count && this.drawFlags[u]! & FLAG_ALIVE) this.layRing(arr, n++, this.drawX[u]!, this.drawY[u]!, this.drawZ[u]!);
+      if (n < mesh.instanceMatrix.count && this.drawFlags[u]! & FLAG_ALIVE) this.layRing(arr, n++, this.drawX[u]!, this.drawY[u]!, this.drawZ[u]!, this.drawAir[u] === 1);
     }
     mesh.count = n;
     mesh.visible = n > 0;
     mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** A ring flat on the ground round a unit, along the slope on a ramp. */
-  private layRing(arr: Float32Array, k: number, x: number, y: number, z: number): void {
+  /** A ring flat on the ground round a unit, along the slope on a ramp; level round an aircraft. */
+  private layRing(arr: Float32Array, k: number, x: number, y: number, z: number, level = false): void {
+    if (level) {
+      writeYaw(arr, k, 1, 0, x, y, z);
+      return;
+    }
     writeYaw(arr, k, 1, 0, x, y, z, this.heightAt(x + 0.5, z) - this.heightAt(x - 0.5, z), this.heightAt(x, z + 0.5) - this.heightAt(x, z - 0.5));
   }
 

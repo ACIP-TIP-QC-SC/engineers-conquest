@@ -1,7 +1,7 @@
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, sidesOn, type MapDef } from './sim/catalog';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, flies, fullHp, labCapOf, sidesOn, type MapDef } from './sim/catalog';
 import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import { playerLooks, shortName, slotsOf, type PlayerLook } from './ui/players';
@@ -75,6 +75,7 @@ import {
   FLAG_TYPE_SHIFT,
   STATE_DUG,
   STATE_INSIDE,
+  LOAD_VEHICLE,
   STATE_LOAD_SHIFT,
   STATE_PLATED,
   STATE_RANK,
@@ -758,9 +759,11 @@ const host: ControlsHost = {
   soldier: (u) => canGarrison(typeOf(u)),
   carrier(u) {
     const room = mode === 'match' ? (UNITS[typeOf(u)]?.carries ?? 0) : 0;
-    return room > 0 ? { inside: stateOf(u) >> STATE_LOAD_SHIFT, room } : null;
+    if (room === 0) return null;
+    const load = stateOf(u) >> STATE_LOAD_SHIFT;
+    return load === LOAD_VEHICLE ? { inside: room, room, lifted: true } : { inside: load, room };
   },
-  rider: (u) => UNITS[typeOf(u)]?.look === 'infantry',
+  rider: (u, c) => u !== c && UNITS[typeOf(u)] !== undefined && !flies(typeOf(u)) && (UNITS[typeOf(u)]!.look === 'infantry' || UNITS[typeOf(c)]!.lifts === 1),
   fieldAt(spot) {
     for (let f = 0; f < map.fields.length; f++) {
       const d = map.fields[f]!;
@@ -1187,6 +1190,7 @@ function purpose(t: (typeof BUILDINGS)[number]): string {
   if (t.role === 'repair' && FACTIONS[t.faction]!.decon) return ' · repairs vehicles near it and washes acid off';
   if (t.replaces >= 0) return ` · draw it over ${BUILDINGS[t.replaces]!.name}s to thicken them`;
   if (COMBAT.upgrades.some((u) => u.at === t.id)) return ' · researches upgrades';
+  if (t.role === 'pad') return ' · builds Sky Cranes and hooks up their Pillboxes';
   if (t.role === 'bank') return ' · backup power for defenses, and Surge';
   return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.role === 'fence' ? ' · live fence to the next pylon' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
 }
@@ -1793,10 +1797,13 @@ function refreshAbility(): void {
   if (abilityBtn.disabled !== off) abilityBtn.disabled = off;
   abilityBtn.classList.toggle('waiting', !!a && !a.ready);
   abilityBtn.style.setProperty('--wait', a && a.wait > 0 ? `${Math.min(100, Math.round((a.wait * 100) / full))}%` : '0%');
-  // Carriers with soldiers in them, among the selection.
-  const riders = controls.loaded().reduce((n, u) => n + host.carrier!(u)!.inside, 0);
-  unloadBtn.hidden = riders === 0;
-  setText(unloadBtn, `Unload ${riders} ${riders === 1 ? 'soldier' : 'soldiers'}`);
+  // Carriers with someone in them, among the selection.
+  const cars = controls.loaded().map((u) => host.carrier!(u)!);
+  const riders = cars.reduce((n, c) => n + (c.lifted ? 0 : c.inside), 0);
+  const lifted = cars.filter((c) => c.lifted).length;
+  unloadBtn.hidden = cars.length === 0;
+  const load = [riders > 0 ? `${riders} ${riders === 1 ? 'soldier' : 'soldiers'}` : '', lifted > 0 ? `${lifted} ${lifted === 1 ? 'vehicle' : 'vehicles'}` : ''];
+  setText(unloadBtn, `Unload ${load.filter((s) => s).join(', ')}`);
 }
 unloadBtn.addEventListener('click', () => controls.getOut());
 /** The time between a Demolition Crew's charges. */

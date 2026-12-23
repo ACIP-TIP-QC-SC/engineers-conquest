@@ -197,10 +197,38 @@
         "damage": 60,
         "range": 10240,
         "reload": 66,
+        "over": 1,
         "speed": 768,
         "splash": 1024,
         "gas": 1536,
         "gasTicks": 120
+      }
+    },
+    {
+      "id": "cropDuster",
+      "name": "Crop Duster",
+      "later": 6,
+      "requires": [
+        "synthesisLab"
+      ],
+      "role": "tank",
+      "sight": 10,
+      "look": "duster",
+      "armor": "air",
+      "cost": 900,
+      "hp": 380,
+      "speed": 330,
+      "radius": 760,
+      "turn": 512,
+      "passes": 1,
+      "weapon": {
+        "type": "chemical",
+        "damage": 14,
+        "range": 1536,
+        "reload": 4,
+        "speed": 16384,
+        "splash": 1024,
+        "over": 1
       }
     }
   ],
@@ -266,7 +294,7 @@
       "hp": 1200,
       "tier": 1,
       "requires": ["leachRefinery"],
-      "trains": ["slurryTanker", "fumeCarrier", "corroder", "canisterMortarTruck"]
+      "trains": ["slurryTanker", "fumeCarrier", "corroder", "canisterMortarTruck", "cropDuster"]
     },
     {
       "id": "scrubberTower",

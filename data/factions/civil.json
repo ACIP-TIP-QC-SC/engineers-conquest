@@ -106,6 +106,7 @@
         "damage": 170,
         "range": 11264,
         "reload": 75,
+        "over": 1,
         "speed": 768,
         "splash": 1536
       }
@@ -134,6 +135,26 @@
         "cone": 420,
         "slow": 75
       }
+    },
+    {
+      "id": "skyCrane",
+      "name": "Sky Crane",
+      "later": 6,
+      "requires": [
+        "materialsTestingLab"
+      ],
+      "role": "tank",
+      "sight": 10,
+      "look": "crane",
+      "armor": "air",
+      "cost": 1300,
+      "hp": 600,
+      "speed": 230,
+      "radius": 820,
+      "turn": 128,
+      "ability": "dropPillbox",
+      "carries": 5,
+      "lifts": 1
     }
   ],
   "buildings": [
@@ -408,6 +429,19 @@
       "tier": 2,
       "requires": ["materialsTestingLab"],
       "replaces": "concreteWall"
+    },
+    {
+      "id": "helipad",
+      "name": "Helipad",
+      "role": "pad",
+      "later": 6,
+      "size": [3, 3],
+      "cost": 480,
+      "power": -20,
+      "hp": 1300,
+      "tier": 2,
+      "requires": ["materialsTestingLab"],
+      "trains": ["skyCrane"]
     }
   ]
 }

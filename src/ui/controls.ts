@@ -98,10 +98,10 @@ export interface ControlsHost {
   garrison?(building: number): { inside: number; room: number } | null;
   /** For a Capacitor Bank of the player's: updates until its next Surge; null for other buildings. */
   surgeWait?(building: number): number | null;
-  /** Soldiers in the player's carrier and how many fit, or null when the unit takes none. */
-  carrier?(unit: number): { inside: number; room: number } | null;
-  /** Whether a unit is a soldier that can climb into a carrier. */
-  rider?(unit: number): boolean;
+  /** Places taken in the player's carrier and how many it has, or null when the unit carries nobody; `lifted` with a vehicle, which takes them all. */
+  carrier?(unit: number): { inside: number; room: number; lifted?: boolean } | null;
+  /** Whether a unit can go into carrier `carrier`. */
+  rider?(unit: number, carrier: number): boolean;
   /** Whether a unit can go inside such a building. */
   soldier?(unit: number): boolean;
 }
@@ -555,25 +555,25 @@ export class Controls {
     }
   }
 
-  /** Selected soldiers tapped onto one of the player's carriers climb in, as many as there is room for; false when they don't. */
+  /** Selected units tapped onto one of the player's carriers that can take them go in, as many as there is room for; false when they don't. */
   private boardCarrier(unit: number): boolean {
     const car = this.host.carrier?.(unit);
-    const riders = car ? this.sel.filter((u) => this.host.rider?.(u)) : [];
+    const riders = car ? this.sel.filter((u) => this.host.rider?.(u, unit)) : [];
     if (!car || riders.length === 0) return false;
     if (car.inside >= car.room) {
-      this.host.say(`Full: ${car.inside} soldiers inside`);
+      this.host.say(car.lifted ? 'Full: it carries a vehicle' : `Full: ${car.inside} soldiers inside`);
       return false;
     }
     this.send({ kind: CMD_BOARD, units: riders, target: unit }, this.host.unitSpot(unit), 'guard');
     return true;
   }
 
-  /** The selected carriers with soldiers in them. */
+  /** The selected carriers with someone in them. */
   loaded(): number[] {
     return this.sel.filter((u) => (this.host.carrier?.(u)?.inside ?? 0) > 0);
   }
 
-  /** Unload: the soldiers in the selected carriers get out. */
+  /** Unload: everyone in the selected carriers gets out. */
   getOut(): void {
     const cars = this.loaded();
     if (cars.length === 0) return;
@@ -775,7 +775,9 @@ export class Controls {
                 ? 'Gas trail'
                 : kind === 'emp'
                   ? 'Pulse'
-                  : 'Ability';
+                  : kind === 'dropPillbox'
+                    ? 'Pillbox'
+                    : 'Ability';
     const waits = able.map((u) => this.host.abilityWait?.(u) ?? 0).filter((w) => w >= 0);
     const wait = waits.length ? Math.min(...waits) : 0;
     return { label, ready: waits.length > 0 && wait === 0, wait };
@@ -790,6 +792,7 @@ export class Controls {
     if (!a.ready) {
       if (a.label === 'Unload') this.host.say('Nobody is inside. Select soldiers, then tap the building');
       else if (a.label === 'Charge') this.host.say(a.wait > 0 ? 'The next charge is not ready' : 'No enemy building near enough');
+      else if (a.label === 'Pillbox') this.host.say('Fly it to a Helipad for the next Pillbox');
       else this.host.say(a.wait > 0 ? 'Not ready yet' : 'Too damaged for that');
       this.host.sound('cancel');
       return;

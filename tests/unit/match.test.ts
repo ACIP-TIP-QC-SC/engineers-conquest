@@ -596,7 +596,7 @@ describe('repair buildings mend vehicles', () => {
     expect([id('motorPool'), id('repairGantry'), id('mainSubstation')]).toEqual([23, 24, 25]);
     expect(BUILDINGS.slice(25, 37).every((b) => b.faction === FACTION_ELECTRICAL)).toBe(true);
     expect(BUILDINGS.slice(37, 49).every((b) => b.faction === FACTION_CHEMICAL)).toBe(true);
-    expect(BUILDINGS.slice(49).map((b) => b.id)).toEqual(['bastionCannon', 'twinHowitzerTurret', 'capacitorBank', 'thickWall']);
+    expect(BUILDINGS.slice(49).map((b) => b.id)).toEqual(['bastionCannon', 'twinHowitzerTurret', 'capacitorBank', 'thickWall', 'helipad']);
     expect([UNITS.findIndex((u) => u.id === 'bulwark'), UNITS.findIndex((u) => u.id === 'inductionHauler')]).toEqual([9, 10]);
   });
 });
