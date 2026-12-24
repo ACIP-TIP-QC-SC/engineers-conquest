@@ -71,6 +71,8 @@ export interface SnapshotMessage {
   wrecks?: Int32Array;
   /** Match mode, while any Capstone strike is under way: STRIKE_STRIDE values a strike (strikes.ts). */
   strikes?: Int32Array;
+  /** Match with crates: CRATE_SHOWN values for each crate the player knows of (crates.ts). */
+  crates?: Int32Array;
 }
 
 export interface SavedMessage {
@@ -110,3 +112,8 @@ export interface VerifyResult {
 /** Rules update rate. The screen draws at 60 fps and smooths between updates. */
 export const TICKS_PER_SECOND = 15;
 export const TICK_MS = 1000 / TICKS_PER_SECOND;
+
+/** How long an update lasts in a match with this setup: its speed option makes the clock go slower or faster. */
+export function tickMs(setup?: Pick<MatchSetup, 'speed'>): number {
+  return (TICK_MS * 100) / (setup?.speed ?? 100);
+}

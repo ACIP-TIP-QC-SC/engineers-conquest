@@ -2,6 +2,7 @@ import computerData from '../../data/computer.json';
 import { isVehicle, type Base } from './base';
 import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, FACTIONS, UNITS, WEAPONS, type BuildingRole, type BuildingType } from './catalog';
 import { ORDER_GUARD, ORDER_IDLE } from './commands';
+import { fetchCrates } from './crates';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
 import { B_DONE, B_GONE, B_RISING, PLACE_OK, lockReason, unitNeeds } from './placement';
@@ -81,6 +82,8 @@ const ALARM_TILES = 13;
 const FORGET_TICKS = 2700;
 /** Harvesters for each refinery. */
 const PER_REFINERY = 3;
+/** How often it sends somebody for the crates it has seen. */
+const CRATE_TICKS = 300;
 /** New buildings on the way to a field beyond its reach, at most this many tiles off. */
 const EXPAND_TILES = 70;
 
@@ -202,7 +205,7 @@ function skyOnly(t: BuildingType): boolean {
 }
 
 function build(base: Base, p: number, level: Level, s: Survey): void {
-  const w = base.world;
+  if (base.players[p]!.headless) return;
   const { faction, powerMade, powerUsed } = base.players[p]!;
   const own = base.buildings.filter((b) => b.owner === p && (b.state === B_RISING || b.state === B_DONE));
   const rising = own.filter((b) => b.state === B_RISING);
@@ -216,8 +219,8 @@ function build(base: Base, p: number, level: Level, s: Survey): void {
     if (!rising.some((b) => b.type === plant.index)) base.computerBuilds(p, plant.index, ...base.homeTile(p));
     return;
   }
-  const guard = guardWorth(level, w.tick);
-  for (const want of wants(level, w.tick, faction, s.sky)) {
+  const guard = guardWorth(level, base.clock);
+  for (const want of wants(level, base.clock, faction, s.sky)) {
     const sky = (want.role as string) === 'antiAir';
     const types = BUILDINGS.filter((t) => t.faction === faction && (sky ? t.role === 'defense' && skyOnly(t) : t.role === want.role && !(t.role === 'defense' && skyOnly(t)) && (want.tier === undefined || t.tier === want.tier)));
     const have = own.filter((b) => types.some((t) => t.index === b.type)).length;
@@ -368,9 +371,9 @@ function train(base: Base, p: number, level: Level, s: Survey): void {
   }
   const allowed = 1 + Math.trunc(cScrap / 100 / level.jobScrap);
   if (base.unitsOf(p) >= base.unitCap - 8) return;
-  if (level.armyMax && s.army * 100 >= guardWorth(level, base.world.tick) * level.armyMax) return;
+  if (level.armyMax && s.army * 100 >= guardWorth(level, base.clock) * level.armyMax) return;
   // One supporting unit at a time, once there is an army for it to support.
-  if (jobs < allowed && s.army >= guardWorth(level, base.world.tick)) {
+  if (jobs < allowed && s.army >= guardWorth(level, base.clock)) {
     const u = supportWanted((t) => Math.trunc(s.have[t]! / UNITS[t]!.cost), faction, LEVELS.indexOf(level) + 1);
     const k = u < 0 || unitNeeds(base, p, u) >= 0 ? -1 : idle.findIndex((b) => BUILDINGS[b.type]!.trains.includes(u));
     if (k >= 0) {
@@ -440,17 +443,22 @@ function fight(base: Base, p: number, level: Level, s: Survey): void {
     w.attackMove(guards, tx, ty);
     return;
   }
+  // Now and then somebody at home fetches a crate.
+  if (level.scouts && w.tick % CRATE_TICKS < level.thinkTicks && base.setup.crates) {
+    const sent = fetchCrates(base, p, ready);
+    for (const i of sent) ready.splice(ready.indexOf(i), 1);
+  }
   if (!at || ready.length === 0) return;
-  if (base.players.length > 2 && w.tick >= COMBAT.opponent.allOutTicks) {
+  if (base.players.length > 2 && base.clock >= COMBAT.opponent.allOutTicks) {
     // Late in a match of more than two everyone goes as soon as they are trained, so that matches end.
     w.attackMove(ready, at[0], at[1]);
     return;
   }
-  if (level.raidTicks && w.tick >= level.raidTicks * 2 && w.tick % level.raidTicks < level.thinkTicks) raid(base, p, ready, level.raidSize);
-  if (w.tick < base.aiNextWave[p]!) return;
+  if (level.raidTicks && base.clock >= level.raidTicks * 2 && w.tick % level.raidTicks < level.thinkTicks) raid(base, p, ready, level.raidSize);
+  if (base.clock < base.aiNextWave[p]!) return;
   const worth = ready.reduce((n, i) => n + UNITS[w.utype[i]!]!.cost, 0);
   const wanted = level.waveWorth + level.waveGrowth * base.aiWaves[p]!;
-  const late = w.tick - base.aiNextWave[p]!;
+  const late = base.clock - base.aiNextWave[p]!;
   // Not strong enough yet: it waits, but not for ever.
   if (worth < wanted && late < level.waveTicks && base.unitsOf(p) < base.unitCap - 20) return;
   const most = Math.max(1, Math.trunc((ready.length * level.sendPercent) / 100));
@@ -463,7 +471,7 @@ function fight(base: Base, p: number, level: Level, s: Survey): void {
   }
   attack(base, p, wave, at, level.flank === 1, base.aiWaves[p]!);
   base.aiWaves[p]!++;
-  base.aiNextWave[p] = w.tick + level.waveTicks;
+  base.aiNextWave[p] = base.clock + level.waveTicks;
 }
 
 /** Badly damaged vehicles away from home drive to a repair building. */

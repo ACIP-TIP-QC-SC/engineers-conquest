@@ -32,6 +32,7 @@ import {
   B_GONE,
   B_RISING,
   PLACE_NOT_BUILDABLE,
+  PLACE_NO_HQ,
   PLACE_NO_LANDING,
   PLACE_NO_SCRAP,
   PLACE_OK,
@@ -46,9 +47,12 @@ import {
 import { FULL_CHARGE, EV_STRIKE, MAX_STRIKES, STRIKE_CHARGING, STRIKE_STRIDE, bestStrike, launchStrike, strikeWait, updateStrikes } from './strikes';
 import { AI_STRIDE, LEVELS, think } from './computer';
 import { ABOARD, EV_PATCH, World, type MatchSetup } from './world';
-import { SMALL, type TileMap } from './map';
+import { SMALL, WIDE, type TileMap } from './map';
 import { reveal } from './fog';
 import { pack, unpack, type Packed } from './save';
+import { BRIDGE_HP, bridgesOf, hitBridge, sinkFallen } from './bridges';
+import { CRATES, CRATE_STRIDE, MAX_CRATES, updateCrates } from './crates';
+import type { Rect } from './config';
 
 /**
  * Phase 3 base and economy rules (match mode): buildings, Scrap,
@@ -133,6 +137,8 @@ export interface Player {
   surgeCool: number;
   /** Finished research: a bit for each of COMBAT.upgrades. */
   upgrades: number;
+  /** 1 once their HQ fell while they fight on (MatchSetup.instant 0). */
+  headless: number;
 }
 
 export interface Field extends FieldDef {
@@ -253,6 +259,8 @@ export const EV_BUILDING_HIT = 9;
 export const EV_MATCH_OVER = 10;
 /** A player's HQ fell in a match of more than two: player. */
 export const EV_PLAYER_OUT = 13;
+/** A player's HQ fell and they fight on: player. */
+export const EV_HQ_LOST = 33;
 // 14 and 15 are the world's.
 /** [EV_RESEARCHED, upgrade, 0, player, 0, 0, 0] */
 export const EV_RESEARCHED = 16;
@@ -273,7 +281,7 @@ export interface BaseSave {
   fields: [number, number][];
 }
 
-const BASE_SKIP = new Set(['world', 'map', 'players', 'buildings', 'fields', 'place', 'setup', 'fence']);
+const BASE_SKIP = new Set(['world', 'map', 'players', 'buildings', 'fields', 'place', 'setup', 'fence', 'bridges', 'pace']);
 
 export class Base {
   readonly world: World;
@@ -301,6 +309,14 @@ export class Base {
   readonly fence: Uint8Array;
   /** Capstone strikes under way (strikes.ts). */
   readonly strikes = new Int32Array(MAX_STRIKES * STRIKE_STRIDE);
+  /** Supply crates on the map (crates.ts), and until which update each side sees where its enemies are. */
+  readonly crates = new Int32Array(MAX_CRATES * CRATE_STRIDE);
+  readonly scanUntil: Int32Array;
+  /** Bridges that can be destroyed (bridges.ts), and their health: 0 once fallen. Empty in a match where they stand for ever. */
+  readonly bridges: readonly Rect[];
+  readonly bridgeHp: Int32Array;
+  /** How many times faster bases work: 2 in a short game. */
+  readonly pace: number;
 
   constructor(world: World, map: MapDef, factions: readonly number[], setup: MatchSetup) {
     this.world = world;
@@ -314,6 +330,10 @@ export class Base {
     this.idle = new Int32Array(n);
     this.fence = new Uint8Array(world.map.width * world.map.height);
     const lab = setup.kind === 'lab';
+    this.pace = setup.short ? 2 : 1;
+    this.scanUntil = new Int32Array(world.sides);
+    this.bridges = setup.bridges ? bridgesOf(map) : [];
+    this.bridgeHp = new Int32Array(this.bridges.length).fill(BRIDGE_HP);
     this.aiWaves = new Int32Array(factions.length);
     this.aiNextWave = new Int32Array(factions.length);
     this.aiGatherX = new Int32Array(factions.length);
@@ -321,7 +341,7 @@ export class Base {
     this.ai = new Int32Array(factions.length * AI_STRIDE);
     this.players = factions.map((faction) => ({
       faction,
-      cScrap: lab ? 0 : ECONOMY.startScrap * 100,
+      cScrap: lab ? 0 : (setup.credits ?? ECONOMY.startScrap) * 100,
       powerMade: 0,
       powerUsed: 0,
       built: 0,
@@ -334,9 +354,10 @@ export class Base {
       surge: 0,
       surgeCool: 0,
       upgrades: 0,
+      headless: 0,
     }));
     this.fields = map.fields.map((f) => ({ ...f, max: f.amount }));
-    this.place = { width: map.width, height: map.height, noBuild: map.ground.noBuild, buildings: this.buildings, fields: this.fields, capstones: setup.capstones ?? 1 };
+    this.place = { width: map.width, height: map.height, noBuild: map.ground.noBuild, buildings: this.buildings, fields: this.fields, capstones: setup.capstones ?? 1, instant: setup.instant ?? 1, allies: setup.allyBuild ? world.sideOf : undefined };
     if (lab) {
       this.startLab();
       return;
@@ -345,7 +366,7 @@ export class Base {
     // Each player starts with an HQ. Before 0.22.0 the computers also got a few finished buildings.
     for (let p = 0; p < factions.length; p++) {
       const fac = FACTIONS[factions[p]!]!;
-      const [hx, hy] = map.hq[p]!;
+      const [hx, hy] = this.start(p);
       this.addBuilding(fac.hq, p, hx, hy, B_DONE);
     }
     const { levels } = setup;
@@ -370,9 +391,8 @@ export class Base {
    * a factory and one defense that fires at ground units.
    */
   private startComputer(p: number): void {
-    const { map } = this;
     const fac = FACTIONS[this.players[p]!.faction]!;
-    const [ex, ey] = map.hq[p]!;
+    const [ex, ey] = this.start(p);
     const roles: BuildingRole[] = ['power', 'refinery', 'barracks', 'power', 'factory', 'defense'];
     // A faction whose factory makes nothing that fights yet gets a second barracks.
     const makesFighters = BUILDINGS.some((b) => b.faction === fac.index && b.role === 'factory' && b.trains.some((u) => UNITS[u]!.weapon >= 0 && UNITS[u]!.requires.length === 0));
@@ -395,7 +415,7 @@ export class Base {
   /** Where computer player p's army gathers: from its HQ toward the middle of the map. */
   private setGather(p: number): void {
     const { map } = this;
-    const [ex, ey] = map.hq[p]!;
+    const [ex, ey] = this.start(p);
     const hq = BUILDINGS[FACTIONS[this.players[p]!.faction]!.hq]!;
     const hx = F.fromInt(ex) + ((hq.w * F.ONE) >> 1);
     const hy = F.fromInt(ey) + ((hq.h * F.ONE) >> 1);
@@ -465,6 +485,11 @@ export class Base {
     w.emit(EV_UNIT_READY, u, fac.harvester, b.owner, 0, 0, 0);
   }
 
+  /** The update number as the computer's timetable reads it: a short game runs through it twice as fast. */
+  get clock(): number {
+    return this.world.tick * this.pace;
+  }
+
   /** The most units each player can have: fewer in a match of more than four. */
   get unitCap(): number {
     return playerCapOf(this.players.length);
@@ -503,6 +528,7 @@ export class Base {
       this.fields[k]!.amount = amount;
       this.fields[k]!.max = max;
     });
+    sinkFallen(this);
     this.layFences();
   }
 
@@ -578,14 +604,19 @@ export class Base {
     return null;
   }
 
+  /** The top-left tile of the start player p has on the map. */
+  start(p: number): readonly [number, number] {
+    return this.map.hq[this.setup.starts?.[p] ?? p]!;
+  }
+
   /** The top-left tile of player p's HQ at the start. */
   homeTile(p: number): readonly [number, number] {
-    return this.map.hq[p]!;
+    return this.start(p);
   }
 
   /** The middle of player p's HQ. */
   homeOf(p: number): [Fixed, Fixed] {
-    const [x, y] = this.map.hq[p]!;
+    const [x, y] = this.start(p);
     return [F.fromInt(x + 2), F.fromInt(y + 2)];
   }
 
@@ -863,6 +894,7 @@ export class Base {
     }
     this.clearFallen();
     updateStrikes(this);
+    if (this.setup.crates && this.winner === WINNER_NONE) updateCrates(this);
     // A blackout is over: the power plants run again.
     if (this.buildings.some((b) => b.off === tick && b.state === B_DONE && BUILDINGS[b.type]!.role === 'power')) this.updatePower();
     this.updateBanks();
@@ -878,7 +910,7 @@ export class Base {
     if (tick % 15 === 5) this.updatePumpers();
     if (tick % 15 === 11) this.updateRigs();
     if (tick % 60 === 59) {
-      const income = Math.trunc((ECONOMY.quarryIncomePerMinute * 100) / 15);
+      const income = Math.trunc((ECONOMY.quarryIncomePerMinute * 100) / 15) * this.pace;
       for (const b of this.buildings) {
         if (b.state === B_DONE && BUILDINGS[b.type]!.role === 'quarry') this.players[b.owner]!.cScrap += income;
       }
@@ -908,7 +940,7 @@ export class Base {
       if (b.state !== B_RISING) continue;
       const t = BUILDINGS[b.type]!;
       const p = this.players[b.owner]!;
-      let rate = Math.trunc((ECONOMY.buildCScrapPerTick * FACTIONS[p.faction]!.buildRatePercent) / 100);
+      let rate = Math.trunc((ECONOMY.buildCScrapPerTick * FACTIONS[p.faction]!.buildRatePercent) / 100) * this.pace;
       if (this.lowPower(b.owner)) rate = Math.trunc((rate * ECONOMY.lowPowerPercent) / 100);
       const pay = Math.min(rate, t.cost * 100 - b.spent, p.cScrap);
       p.cScrap -= pay;
@@ -1038,6 +1070,15 @@ export class Base {
       if (t.role === 'radar' && this.lowPower(b.owner)) r = Math.min(r, COMBAT.fog.buildingSight);
       reveal(map, this.world.map.width, this.world.map.height, b.tx + (t.w >> 1), b.ty + (t.h >> 1), r, 1 << this.sideOf(b.owner));
     }
+    for (let side = 0; side < this.scanUntil.length; side++) if (this.scanUntil[side]! > this.world.tick) this.scan(map, side);
+  }
+
+  /** A crate shows `side` where its enemies are: the ground round their buildings and units. */
+  private scan(map: Uint8Array, side: number): void {
+    const w = this.world;
+    const see = (tx: number, ty: number): void => reveal(map, w.map.width, w.map.height, tx, ty, CRATES.scanTiles, 1 << side);
+    for (const [id, b] of this.buildings.entries()) if (b.state !== B_GONE && b.owner >= 0 && this.sideOf(b.owner) !== side && !this.isBarrier(id)) see(b.tx + 1, b.ty + 1);
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && w.inside[i]! < 0 && this.sideOf(w.team[i]!) !== side) see(w.x[i]! >> F.FRACTION_BITS, w.y[i]! >> F.FRACTION_BITS);
   }
 
   /** Whether `side` sees any tile of the ground building `id` stands (or stood) on. */
@@ -1277,11 +1318,12 @@ export class Base {
         return;
       }
       const [dx, dy] = this.dock(id);
-      const [x, y] = this.besideCell(id, dx, dy, SMALL, map.mainRegion[SMALL]!, b.owner);
+      const area = map.areaRound(SMALL, b.tx, b.ty, t.w, t.h);
+      const [x, y] = this.besideCell(id, dx, dy, SMALL, area, b.owner);
       // Side by side, so they don't stand in each other.
       const px = x + ((k % 4) * 2 - 3) * 260;
       const py = y + (k >> 2) * 520;
-      const fits = map.region[SMALL]![w.map.cellAt(px, py)] === map.mainRegion[SMALL]!;
+      const fits = map.region[SMALL]![w.map.cellAt(px, py)] === area;
       w.x[u] = fits ? px : x + (k % 2 === 0 ? -260 : 260);
       w.y[u] = fits ? py : y;
     });
@@ -1294,7 +1336,7 @@ export class Base {
       if (b.state !== B_DONE || b.queue.length === 0) continue;
       const u = UNITS[b.queue[0]!]!;
       const p = this.players[b.owner]!;
-      let rate = ECONOMY.buildCScrapPerTick;
+      let rate = ECONOMY.buildCScrapPerTick * this.pace;
       if (!isVehicle(u.index)) rate = Math.trunc((rate * FACTIONS[p.faction]!.infantryRatePercent) / 100);
       if (this.lowPower(b.owner)) rate = Math.trunc((rate * ECONOMY.lowPowerPercent) / 100);
       const pay = Math.min(rate, u.cost * 100 - b.qSpent, p.cScrap);
@@ -1314,7 +1356,7 @@ export class Base {
       if (b.state !== B_DONE || !b.research) continue;
       const up = COMBAT.upgrades[b.research - 1]!;
       const p = this.players[b.owner]!;
-      let rate = ECONOMY.buildCScrapPerTick;
+      let rate = ECONOMY.buildCScrapPerTick * this.pace;
       if (this.lowPower(b.owner)) rate = Math.trunc((rate * ECONOMY.lowPowerPercent) / 100);
       const pay = Math.min(rate, up.cost * 100 - b.rSpent, p.cScrap);
       p.cScrap -= pay;
@@ -1420,7 +1462,7 @@ export class Base {
     const b = this.buildings[id]!;
     const [ex, ey] = this.dock(id);
     const cls = w.classOfType(type);
-    const [cx, cy] = this.besideCell(id, ex, ey, cls, w.viewOf(b.owner).mainRegion[cls]!, b.owner);
+    const [cx, cy] = this.besideCell(id, ex, ey, cls, w.viewOf(b.owner).areaRound(cls, b.tx, b.ty, BUILDINGS[b.type]!.w, BUILDINGS[b.type]!.h), b.owner);
     if (this.unitsOf(b.owner) >= this.unitCap) return -1;
     const u = w.addUnit(b.owner, type, cx, cy);
     if (u < 0) return -1;
@@ -1573,6 +1615,7 @@ export class Base {
     const w = this.world;
     const id = w.map.building[w.map.cellAt(x, y)]!;
     if (id >= 0) this.hurtBuilding(id, weapon, percent, by, source);
+    else if (this.bridges.length > 0) hitBridge(this, x, y, weapon, by, percent);
   }
 
   /** Building `id` takes `percent` of a weapon's damage, as structure armor allows; `by` is the side that fired. */
@@ -1634,8 +1677,8 @@ export class Base {
   }
 
   /**
-   * A player whose HQ is gone is out, whatever else they have left; in the Battle
-   * lab, a player with no units left. The last side with a player standing wins, and
+   * A player whose HQ is gone is out, whatever else they have left (with `instant` 0, once
+   * all their buildings but walls are gone); in the Battle lab, a player with no units left. The last side with a player standing wins, and
    * the match is over for the player once their side is out. Checked once a second.
    */
   private checkVictory(): void {
@@ -1645,9 +1688,18 @@ export class Base {
     if (this.setup.kind === 'lab') {
       for (let i = 0; i < w.unitCount; i++) if (w.alive[i]) standing[w.team[i]!] = true;
     } else {
-      for (const b of this.buildings) {
-        if (b.state === B_DONE && BUILDINGS[b.type]!.role === 'hq') standing[b.owner] = true;
+      const instant = this.setup.instant !== 0;
+      const hqs = this.players.map(() => false);
+      for (const [id, b] of this.buildings.entries()) {
+        const { role } = BUILDINGS[b.type]!;
+        if (b.state === B_DONE && role === 'hq') hqs[b.owner] = true;
+        // What nobody owns by building it, and what is only in the way, doesn't keep a player in the match.
+        else if (!instant && b.owner >= 0 && b.state !== B_GONE && !this.isBarrier(id) && (role as string) !== 'tech') standing[b.owner] = true;
       }
+      hqs.forEach((hq, p) => {
+        if (hq) standing[p] = true;
+        else if (standing[p] && !this.players[p]!.headless) this.loseHq(p);
+      });
     }
     const left = new Set<number>();
     standing.forEach((up, p) => {
@@ -1660,6 +1712,20 @@ export class Base {
     if (left.has(0) && left.size > 1) return;
     this.winner = left.has(0) ? 0 : left.size > 0 ? 1 : WINNER_DRAW;
     w.emit(EV_MATCH_OVER, this.winner, 0, 0, 0, 0, 0);
+  }
+
+  /** Player p's HQ fell and they fight on. From now on everybody knows where the rest of their base is, so that nobody has to look for the last building. */
+  private loseHq(p: number): void {
+    const w = this.world;
+    this.players[p]!.headless = 1;
+    w.emit(EV_HQ_LOST, p, 0, 0, 0, 0, 0);
+    if (!w.fogOn) return;
+    for (const b of this.buildings) {
+      if (b.owner !== p || b.state === B_GONE) continue;
+      b.seenBy = (1 << w.sides) - 1;
+      if (this.sideOf(p) !== 0) this.note(b);
+    }
+    for (let side = 0; side < w.sides; side++) if (side !== this.sideOf(p)) w.viewChanged(side);
   }
 
   /** What a player who is out had left goes too, a few buildings and units each update. */
@@ -1710,7 +1776,7 @@ export class Base {
     if (this.buildings.some((b) => b.owner === p && b.state === B_RISING) || lockReason(this.place, p, faction, t.index) !== PLACE_OK) return;
     const have = this.buildings.filter((b) => b.owner === p && b.type === t.index && b.state === B_DONE).length;
     if (have >= Math.min(COMBAT.opponent.antiAir, (seen + 1) >> 1)) return;
-    const [hx, hy] = this.map.hq[p]!;
+    const [hx, hy] = this.start(p);
     const spot = this.findSpot(p, t.index, hx, hy);
     if (!spot) return;
     this.addBuilding(t.index, p, spot[0], spot[1], B_RISING);
@@ -1728,7 +1794,7 @@ export class Base {
     if (!next) return;
     const plant = BUILDINGS.find((t) => t.faction === faction && t.role === 'power')!;
     const t = powerMade < powerUsed - next.power ? plant : next;
-    const [hx, hy] = this.map.hq[p]!;
+    const [hx, hy] = this.start(p);
     const spot = this.findSpot(p, t.index, hx, hy);
     if (!spot) return;
     this.addBuilding(t.index, p, spot[0], spot[1], B_RISING);
@@ -1843,13 +1909,25 @@ export class Base {
       if (!this.targetable(id, p) || this.isBarrier(id)) continue;
       if (!this.known(id, p) && BUILDINGS[this.buildings[id]!.type]!.role !== 'hq') continue;
       const [cx, cy] = this.middleOf(id);
-      const d = F.distance(x, y, cx, cy);
+      let d = F.distance(x, y, cx, cy);
+      // With a bridge down, what its army can't get to comes last.
+      if (this.world.map.split && !this.joined(p, x, y, cx, cy)) d += 1000 * F.ONE;
       if (best < 0 || d < bestD) {
         best = id;
         bestD = d;
       }
     }
     return best;
+  }
+
+  /** Whether vehicles can drive from one spot to the other, as player p knows the map. */
+  private joined(p: number, x0: Fixed, y0: Fixed, x1: Fixed, y1: Fixed): boolean {
+    const map = this.world.viewOf(p);
+    const at = (x: Fixed, y: Fixed): number => {
+      const c = map.nearestIn(WIDE, -1, x, y, 6);
+      return c < 0 ? -1 : map.region[WIDE][c]!;
+    };
+    return at(x0, y0) === at(x1, y1);
   }
 
   middleOf(id: number): [Fixed, Fixed] {
@@ -2125,7 +2203,7 @@ export class Base {
     const tx = (w.x[u]! - ((t.w * F.ONE) >> 1) + F.HALF) >> F.FRACTION_BITS;
     const ty = (w.y[u]! - ((t.h * F.ONE) >> 1) + F.HALF) >> F.FRACTION_BITS;
     const price = t.cost * 100;
-    const why = p.cScrap < price ? PLACE_NO_SCRAP : siteReason(this.place, owner, t.index, tx, ty);
+    const why = p.headless ? PLACE_NO_HQ : p.cScrap < price ? PLACE_NO_SCRAP : siteReason(this.place, owner, t.index, tx, ty);
     if (why !== PLACE_OK) {
       if (owner === 0) w.emit(EV_REFUSED, why, t.index, 0, 0, 0, 0);
       return false;
@@ -2257,7 +2335,7 @@ export class Base {
     switch (this.hState[i]) {
       case H_SEEK: {
         let f = this.hField[i]!;
-        if (f < 0 || this.fields[f]!.amount <= 0) f = this.nearestField(i);
+        if (f < 0 || this.fields[f]!.amount <= 0 || !this.canGo(i, F.fromInt(this.fields[f]!.x), F.fromInt(this.fields[f]!.y))) f = this.nearestField(i);
         if (f < 0) {
           this.hState[i] = this.cargo[i]! > 0 ? H_TO_REFINERY : H_WAIT;
           return 0;
@@ -2291,7 +2369,7 @@ export class Base {
       }
       case H_TO_REFINERY: {
         let r = this.hRefinery[i]!;
-        if (!this.isRefinery(r, w.team[i]!)) r = this.nearestRefinery(i);
+        if (!this.isRefinery(r, w.team[i]!) || !this.canGo(i, ...this.dock(r))) r = this.nearestRefinery(i);
         if (r < 0) {
           this.hState[i] = H_WAIT;
           return 0;
@@ -2304,7 +2382,7 @@ export class Base {
       case H_UNLOAD: {
         const give = Math.min(Math.trunc((ECONOMY.unloadPerTick * UNITS[w.utype[i]!]!.unloadPercent) / 100), this.cargo[i]!);
         this.cargo[i]! -= give;
-        this.players[w.team[i]!]!.cScrap += give * 100;
+        this.players[w.team[i]!]!.cScrap += give * 100 * this.pace;
         if (this.cargo[i] === 0) this.hState[i] = H_SEEK;
         return 0;
       }
@@ -2313,6 +2391,16 @@ export class Base {
         if ((w.tick + i) % 15 === 0) this.hState[i] = this.cargo[i]! >= load ? H_TO_REFINERY : H_SEEK;
         return 0;
     }
+  }
+
+  /** Whether unit i can drive to (x, y), as its side knows the map. Only asked once a bridge fell: until then all of the map hangs together. */
+  canGo(i: number, x: Fixed, y: Fixed): boolean {
+    const w = this.world;
+    if (!w.map.split) return true;
+    const map = w.viewOf(w.team[i]!);
+    const cls = w.classOf(i);
+    const c = map.nearestIn(cls, -1, x, y, 4);
+    return c >= 0 && map.region[cls]![c] === w.areaOf(i);
   }
 
   private isRefinery(id: number, owner: number): boolean {
@@ -2327,6 +2415,7 @@ export class Base {
     for (let id = 0; id < this.buildings.length; id++) {
       if (!this.isRefinery(id, w.team[i]!)) continue;
       const [dx, dy] = this.dock(id);
+      if (!this.canGo(i, dx, dy)) continue;
       const d = F.distance(w.x[i]!, w.y[i]!, dx, dy);
       if (best < 0 || d < bestD) {
         best = id;
@@ -2342,7 +2431,7 @@ export class Base {
     let bestD = 0;
     for (let f = 0; f < this.fields.length; f++) {
       const field = this.fields[f]!;
-      if (field.amount <= 0) continue;
+      if (field.amount <= 0 || !this.canGo(i, F.fromInt(field.x), F.fromInt(field.y))) continue;
       const d = F.distance(w.x[i]!, w.y[i]!, F.fromInt(field.x), F.fromInt(field.y));
       if (best < 0 || d < bestD) {
         best = f;
@@ -2447,6 +2536,7 @@ export class Base {
       if (p.out) mix(1); // left out while 0, so saves from before 0.15.0 still check out
       if (p.bankUsed || p.surge || p.surgeCool) for (const v of [p.bankUsed, p.surge, p.surgeCool]) mix(v); // the same for 0.17.0
       if (p.upgrades) mix(p.upgrades);
+      if (p.headless) mix(1);
     }
     mix(this.winner);
     for (let p = 1; p < this.players.length; p++) {
@@ -2492,6 +2582,9 @@ export class Base {
       if (b.paused) mix(1); // left out while 0, so saves from 0.9.0 still check out
     }
     if (this.strikes.some((v) => v)) for (const v of this.strikes) mix(v);
+    // Left out in matches without them, so older saves still check out.
+    if (this.setup.crates) for (const list of [this.crates, this.scanUntil]) for (const v of list) mix(v);
+    for (const v of this.bridgeHp) mix(v);
     for (const f of this.fields) mix(f.amount);
     const w = this.world;
     for (let i = 0; i < w.unitCount; i++) {

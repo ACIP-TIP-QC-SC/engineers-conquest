@@ -431,6 +431,8 @@ export interface Combat {
   callCrowd: number;
   callCrowdBuilding: number;
   playerUnitCap: number;
+  /** Full health of a bridge in a match where they can be destroyed. */
+  bridgeHp: number;
   /** The most units of all players together, shared out equally. */
   unitsInAll: number;
   /** Fog of war: how often sight is worked out, and sight in tiles for whatever doesn't give its own. */

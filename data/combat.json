@@ -141,6 +141,7 @@
     "hqWorth": 3000,
     "hqPercent": 50
   },
+  "bridgeHp": 16000,
   "landingTiles": 3,
   "slowPercent": 50,
   "patchRadius": 3584,

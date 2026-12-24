@@ -1,0 +1,26 @@
+{
+  "_units": "Whole numbers only. Times are rules updates (15 per second), distances sub-tiles (1,024 per tile) unless named otherwise. A crate falls every everyTicks updates until extra plus one for each player lie on the map; it lands fallTicks after it shows, at least clearTiles from any building. A ground unit within reach of its middle opens it. weight is how often each kind comes up. Kinds that help units help the player's units within radius of the crate.",
+  "firstTicks": 900,
+  "everyTicks": 450,
+  "extra": 1,
+  "fallTicks": 45,
+  "clearTiles": 9,
+  "reach": 1100,
+  "radius": 4096,
+  "firepowerPercent": 125,
+  "armorPercent": 75,
+  "speedPercent": 120,
+  "scrap": 1500,
+  "scanTicks": 450,
+  "scanTiles": 7,
+  "kinds": [
+    { "id": "scrap", "weight": 22, "name": "Scrap", "note": "+1,500 Scrap" },
+    { "id": "firepower", "weight": 14, "name": "Firepower", "note": "units near it do 25% more damage" },
+    { "id": "armor", "weight": 12, "name": "Armor", "note": "units near it take 25% less damage" },
+    { "id": "speed", "weight": 10, "name": "Speed", "note": "units near it move 20% faster" },
+    { "id": "rank", "weight": 12, "name": "Promotion", "note": "units near it go up a rank" },
+    { "id": "repair", "weight": 10, "name": "Repairs", "note": "all your units and buildings are whole again" },
+    { "id": "scan", "weight": 10, "name": "Survey", "note": "you see where your enemies are for 30 seconds" },
+    { "id": "unit", "weight": 10, "name": "Reinforcement", "note": "a new unit joins you" }
+  ]
+}

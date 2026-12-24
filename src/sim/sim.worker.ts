@@ -2,8 +2,9 @@
 import { PLAYER_TEAM, EVENT_STRIDE, UNIT_STRIDE, World, defaultSetup, matchConfig } from './world';
 import { CONFIG } from './config';
 import { COMBAT, MAPS, unitCapOf } from './catalog';
-import { TICK_MS } from './protocol';
+import { tickMs } from './protocol';
 import { writeStrikes } from './strikes';
+import { writeCrates } from './crates';
 import type { FromWorker, ToWorker } from './protocol';
 import type { Command } from './commands';
 
@@ -43,7 +44,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       pending = [];
       paused = false;
       if (timer !== null) clearInterval(timer);
-      timer = setInterval(tick, TICK_MS);
+      timer = setInterval(tick, tickMs(world.setup));
       break;
     case 'command':
       pending.push(msg.command);
@@ -73,7 +74,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       if (reply.error) break;
       paused = msg.paused;
       if (timer !== null) clearInterval(timer);
-      timer = setInterval(tick, TICK_MS);
+      timer = setInterval(tick, tickMs(msg.save.setup));
       break;
     }
     case 'pause':
@@ -125,6 +126,10 @@ function tick(): void {
     if (strikes.length > 0) {
       message.strikes = strikes;
       transfer.push(strikes.buffer);
+    }
+    if (world.base.setup.crates) {
+      message.crates = writeCrates(world.base, PLAYER_TEAM);
+      transfer.push(message.crates.buffer);
     }
     transfer.push(message.buildings.buffer, message.players.buffer, message.fields.buffer);
     // The update just made was number tick - 1.

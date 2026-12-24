@@ -24,6 +24,8 @@ export const PLACE_NO_LANDING = 13;
 /** Where a Tunnel Boring Machine or an Apex Mutant may come out. */
 export const PLACE_UNEXPLORED = 14;
 export const PLACE_NO_GROUND = 15;
+/** Your HQ is gone and you fight on. */
+export const PLACE_NO_HQ = 16;
 /** Not a placement rule: the footprint is cut off from the rest of the map. */
 export const PLACE_UNREACHABLE = 9;
 
@@ -41,6 +43,7 @@ export const PLACE_MESSAGES: Record<number, string> = {
   [PLACE_NO_LANDING]: 'No ground here to set the load down',
   [PLACE_UNEXPLORED]: 'Only where you have explored',
   [PLACE_NO_GROUND]: 'No ground there to come out on',
+  [PLACE_NO_HQ]: 'You need an HQ to build',
   [PLACE_UNREACHABLE]: 'That spot is walled off',
 };
 
@@ -67,12 +70,22 @@ export interface PlaceWorld {
   fields: readonly FieldDef[];
   /** 0 in a match without Capstones. */
   capstones?: number;
+  /** 0 when players without an HQ fight on: they can't put up anything new. */
+  instant?: number;
+  /** The side of each player, where they may build next to their allies' buildings. */
+  allies?: readonly number[] | undefined;
 }
 
-/** Why `owner` (playing `faction`) may not start building `type` now: PLACE_OK, PLACE_LOCKED, PLACE_LIMIT or PLACE_NOT_BUILDABLE. */
+/** Whether `owner`'s HQ stands. */
+export function hasHq(w: Pick<PlaceWorld, 'buildings'>, owner: number): boolean {
+  return w.buildings.some((b) => b.owner === owner && b.state === B_DONE && BUILDINGS[b.type]!.role === 'hq');
+}
+
+/** Why `owner` (playing `faction`) may not start building `type` now: PLACE_OK, PLACE_LOCKED, PLACE_LIMIT, PLACE_NO_HQ or PLACE_NOT_BUILDABLE. */
 export function lockReason(w: PlaceWorld, owner: number, faction: number, type: number): number {
   const t = BUILDINGS[type];
   if (!t || t.faction !== faction || t.cost <= 0 || t.role === 'hq' || (t.role === 'capstone' && w.capstones === 0)) return PLACE_NOT_BUILDABLE;
+  if (w.instant === 0 && !hasHq(w, owner)) return PLACE_NO_HQ;
   for (const need of t.requires) {
     if (!w.buildings.some((b) => b.owner === owner && b.type === need && b.state === B_DONE)) return PLACE_LOCKED;
   }
@@ -107,7 +120,7 @@ export function canPlace(w: PlaceWorld, owner: number, faction: number, type: nu
   const reach = formwork ? ECONOMY.formworkRadius : ECONOMY.buildRadius;
   let near = false;
   for (const b of w.buildings) {
-    if (b.owner !== owner || b.state === B_GONE) continue;
+    if (b.state === B_GONE || (b.owner !== owner && !(w.allies && w.allies[b.owner] === w.allies[owner]))) continue;
     const bt = BUILDINGS[b.type]!;
     if (gap(tx, ty, t.w, t.h, b.tx, b.ty, bt.w, bt.h) <= reach) {
       near = true;

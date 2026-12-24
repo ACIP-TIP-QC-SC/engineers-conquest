@@ -10,6 +10,7 @@ import { Rng } from './rng';
 import { PLACE_NO_GROUND, PLACE_UNEXPLORED } from './placement';
 import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_REFUSED, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
+import { CRATES, EV_CRATE, EV_CRATE_OPENED, PERK_ARMOR, PERK_FIRE, PERK_SPEED } from './crates';
 import { UPGRADE_ARMOR, UPGRADE_FIRE, UPGRADE_SPEED, ARMOR_AIR, ARMOR_INFANTRY, ARMOR_LIGHT, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, MAX_PLAYERS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
 import { FOG_CLEAR, FOG_SEEN, FOG_UNSEEN, reveal } from './fog';
 import { ROUGH, flatGround } from './terrain';
@@ -94,6 +95,8 @@ export const STATE_PLATED = 256;
 export const STATE_SLOWED = 512;
 /** Under the ground, on its way to where the snapshot says it is. */
 export const STATE_BURIED = 1024;
+/** Better for good, thanks to a crate. */
+export const STATE_PERK = 2048;
 /** How many soldiers a carrier holds sits in four state bits from here up (STATE_LOAD), and how many vehicles in the bits above them. */
 export const STATE_LOAD_SHIFT = 12;
 export const STATE_LOAD = 15;
@@ -166,8 +169,26 @@ export interface MatchSetup {
   sides?: number[];
   /** Who plays each player: 0 for a person, or the computer's level from 1 (Easy) to 4 (Expert). Left out in matches from before 0.22.0, with the simple opponent they had. */
   levels?: number[];
+  /** Which start of the map (index in its `hq`) each player has. Left out: player p is on start p. */
+  starts?: number[];
+  /** Each player's colour, a number in the screen's PALETTE; the rules don't look at it. */
+  colours?: number[];
   /** 0 for a match without Capstones. Left out: with them. */
   capstones?: number;
+  /** The Scrap each player starts with. Left out: ECONOMY.startScrap. */
+  credits?: number;
+  /** How fast the clock runs, in percent. The rules don't look at it: the worker does. Left out: 100. */
+  speed?: number;
+  /** 1 for a short game: building, training, research, income and Capstones go twice as fast. */
+  short?: number;
+  /** 1 for supply crates (crates.ts). */
+  crates?: number;
+  /** 1 when bridges can be destroyed (bridges.ts). */
+  bridges?: number;
+  /** 1 when players may build next to their allies' buildings too. */
+  allyBuild?: number;
+  /** 0 when a player without an HQ fights on until all their buildings but walls are gone; they can't put up new ones. Left out: losing the HQ loses. */
+  instant?: number;
   /** 1 for fog of war, 0 for none. Left out: on in a base match, off in the Battle lab. */
   fog?: number;
 }
@@ -366,6 +387,8 @@ export class World {
   private readonly reload2: Int32Array;
   /** The update until which each unit is slowed. */
   readonly slowed: Int32Array;
+  /** What crates gave each unit for good: PERK_ bits (crates.ts). */
+  readonly perk: Uint8Array;
   /** WRECK_STRIDE values per wreck; one with no Scrap in it is gone. */
   readonly wrecks = new Int32Array(MAX_WRECKS * WRECK_STRIDE);
   private wreckNext = 0;
@@ -500,7 +523,9 @@ export class World {
     this.factions = [...factions];
     this.rng = new Rng(seed);
     this.count = unitCount;
-    const ground = config.map.ground ?? flatGround(config.map.tiles, config.map.rocks);
+    let ground = config.map.ground ?? flatGround(config.map.tiles, config.map.rocks);
+    // Bridges that may fall change the ground, so this match gets its own.
+    if (mode === 'match' && setup.bridges) ground = { ...ground, kind: ground.kind.slice(), rock: ground.rock.slice() };
     const cells = ground.width * ground.height;
     this.cells = cells;
     const start = config.map.spawns[0][1] * ground.width + config.map.spawns[0][0];
@@ -534,6 +559,7 @@ export class World {
     this.corroded = new Int32Array(n);
     this.off = new Int32Array(n);
     this.slowed = new Int32Array(n);
+    this.perk = new Uint8Array(n);
     this.pass = new Int16Array(n);
     this.landX = new Int32Array(n);
     this.landY = new Int32Array(n);
@@ -1412,6 +1438,7 @@ export class World {
       else if (ability === 'stim') pace = COMBAT.stim.speedPercent;
     }
     if (this.upgraded(i, UPGRADE_SPEED)) pace = Math.trunc((pace * (100 + COMBAT.upgrades[UPGRADE_SPEED]!.percent)) / 100);
+    if (this.perk[i]! & PERK_SPEED) pace = Math.trunc((pace * CRATES.speedPercent) / 100);
     if (this.slowed[i]! > this.tick) pace = Math.trunc((pace * COMBAT.slowPercent) / 100);
     return pace;
   }
@@ -1551,11 +1578,16 @@ export class World {
     this.worth[source]! += value;
     const cost = UNITS[this.utype[source]!]!.cost;
     while (this.rank[source]! < RANK_ELITE && this.worth[source]! * 100 >= cost * COMBAT.veterancy.atPercentOfCost[this.rank[source]! + 1]!) {
-      const before = this.maxHp(source);
-      this.rank[source]!++;
-      this.hp[source]! += this.maxHp(source) - before;
-      this.emit(EV_PROMOTED, source, this.utype[source]!, by, this.rank[source]!, 0, 0);
+      this.promote(source);
     }
+  }
+
+  /** Unit i goes up a rank. */
+  promote(i: number): void {
+    const before = this.maxHp(i);
+    this.rank[i]!++;
+    this.hp[i]! += this.maxHp(i) - before;
+    this.emit(EV_PROMOTED, i, this.utype[i]!, this.team[i]!, this.rank[i]!, 0, 0);
   }
 
   /** Whether vehicle i, on the move, drives over soldier (or light vehicle) j instead of pushing it aside. */
@@ -1837,6 +1869,7 @@ export class World {
     this.shellFromX[s] = sx;
     this.shellFromY[s] = sy;
     this.shellBoost[s] = source >= 0 ? COMBAT.veterancy.damagePercent[this.rank[source]!]! : 100;
+    if (source >= 0 && this.perk[source]! & PERK_FIRE) this.shellBoost[s] = Math.trunc((this.shellBoost[s]! * CRATES.firepowerPercent) / 100);
     this.emit(EV_FIRED, source, sx, sy, ex, ey, flight);
   }
 
@@ -2021,6 +2054,7 @@ export class World {
     if (p <= 0) return;
     let dmg = Math.trunc((w.damage * p * percent) / 10000);
     if (w.type === DMG_BALLISTIC) dmg = Math.trunc((dmg * type.ballisticTaken) / 100);
+    if (this.perk[j]! & PERK_ARMOR) dmg = Math.trunc((dmg * CRATES.armorPercent) / 100);
     if (this.dug[j]) dmg = Math.trunc((dmg * 100) / COMBAT.digIn.armorPercent);
     this.wound(j, Math.max(1, dmg), by, source);
     if (w.corrode && this.alive[j]) this.corroded[j] = this.tick + COMBAT.corrode.ticks;
@@ -2048,6 +2082,7 @@ export class World {
   private leaveWreck(j: number): void {
     // Nor from an aircraft shot down over rock, water or a building.
     if (!isVehicle(this.utype[j]!) || this.inside[j]! >= 0 || (this.flies(j) && this.map.blocked[this.map.cellAt(this.x[j]!, this.y[j]!)])) return;
+    if (this.setup.bridges && this.map.rock[this.map.cellAt(this.x[j]!, this.y[j]!)]) return; // it went down with a bridge
     const scrap = Math.trunc((UNITS[this.utype[j]!]!.cost * COMBAT.wrecks.scrapPercent) / 100);
     this.wrecks.set([this.x[j]!, this.y[j]!, this.utype[j]!, this.tick + COMBAT.wrecks.ticks, scrap], this.wreckNext * WRECK_STRIDE);
     this.wreckNext = (this.wreckNext + 1) % MAX_WRECKS;
@@ -2512,6 +2547,7 @@ export class World {
       this.corroded[i] = 0;
       this.off[i] = 0;
       this.slowed[i] = 0;
+      this.perk[i] = 0;
       this.target2[i] = -1;
       this.reload2[i] = 0;
       this.alive[i] = 1;
@@ -2641,7 +2677,7 @@ export class World {
   private stepOut(i: number): void {
     const cls = this.classOf(i);
     if (this.map.region[cls]![this.map.cellAt(this.x[i]!, this.y[i]!)]! >= 0) return;
-    let c = this.map.nearestIn(cls, this.map.mainRegion[cls]!, this.x[i]!, this.y[i]!, 4);
+    let c = this.map.split ? -1 : this.map.nearestIn(cls, this.map.mainRegion[cls]!, this.x[i]!, this.y[i]!, 4);
     if (c < 0) c = this.map.nearestIn(cls, -1, this.x[i]!, this.y[i]!);
     if (c < 0) return;
     const [x, y] = this.centreOf(c);
@@ -2747,6 +2783,22 @@ export class World {
     const map = this.parkedMap[k]!;
     map.fill(0);
     for (const c of this.parked[k]!) map[c] = 1;
+  }
+
+  /** A bridge fell: from now on ground cut off from the rest is somewhere to be, too. */
+  splitMap(): void {
+    this.map.split = true;
+    for (const v of this.views) v.split = true;
+  }
+
+  /** The wrecks on these tiles are gone. */
+  clearWrecks(cells: ReadonlySet<number>): void {
+    for (let k = 0; k < this.wrecks.length; k += WRECK_STRIDE) if (this.wrecks[k + 4] && cells.has(this.map.cellAt(this.wrecks[k]!, this.wrecks[k + 1]!))) this.wrecks[k + 4] = 0;
+  }
+
+  /** Whether unit i was told to fire at a spot on one of these tiles. */
+  firesInto(i: number, cells: ReadonlySet<number>): boolean {
+    return this.orderTarget[i]! < 0 && cells.has(this.map.cellAt(this.fireX[i]!, this.fireY[i]!));
   }
 
   /** Sub-tiles per update for unit i. */
@@ -3702,6 +3754,7 @@ export class World {
         (this.upgraded(i, UPGRADE_ARMOR) ? STATE_PLATED : 0) |
         (this.slowed[i]! > this.tick ? STATE_SLOWED : 0) |
         (this.inside[i] === BURIED ? STATE_BURIED : 0) |
+        (this.perk[i] ? STATE_PERK : 0) |
         (viewer < 0 || this.team[i] === viewer ? (aboard.get(i) ?? 0) << STATE_LOAD_SHIFT : 0);
       out[o + U_COOL] = this.cool[i]!;
     }
@@ -3731,6 +3784,10 @@ export class World {
         case EV_BURROW:
           ok = all[e + 5] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
           break;
+        case EV_CRATE_OPENED:
+          ok = all[e + 4] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
+          break;
+        case EV_CRATE:
         case EV_PULSE:
         case EV_PATCH:
         case EV_SALVAGED:
@@ -3869,6 +3926,7 @@ export class World {
         if (this.corroded[i]! > this.tick) mix(this.corroded[i]!);
         if (this.off[i]! > this.tick) mix(this.off[i]!);
         if (this.slowed[i]! > this.tick) mix(this.slowed[i]!);
+        if (this.perk[i]) mix(this.perk[i]!);
         if (this.leaping(i)) {
           mix(this.landX[i]!);
           mix(this.landY[i]!);
