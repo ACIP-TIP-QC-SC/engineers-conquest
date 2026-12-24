@@ -33,7 +33,8 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
         const setup = msg.setup ?? defaultSetup();
         const map = MAPS[setup.map] ?? MAPS[0]!;
         const config = matchConfig(CONFIG, map);
-        world = new World(msg.seed, unitCapOf(map), 'match', config, msg.factions ?? [0, 1], setup);
+        const factions = msg.factions ?? [0, 1];
+        world = new World(msg.seed, unitCapOf(map, setup.kind === 'lab' ? undefined : factions.length), 'match', config, factions, setup);
       } else {
         world = new World(msg.seed, msg.unitCount, msg.mode);
       }

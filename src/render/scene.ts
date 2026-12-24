@@ -34,6 +34,7 @@ import {
   EV_PATCH,
   EVENT_STRIDE,
   FLAG_ALIVE,
+  FLAG_OWNER_MASK,
   FLAG_OWNER_SHIFT,
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
@@ -90,7 +91,7 @@ const SUB = 1024; // sub-tiles per tile
 /** Most tanks the stress test can show (matches the ?units= limit). */
 export const MAX_UNITS = 2000;
 /** Most units a match can show. */
-const MAX_IN_MATCH = Math.max(...MAPS.map(unitCapOf));
+const MAX_IN_MATCH = Math.max(...MAPS.map((m) => unitCapOf(m)));
 const ANGLE_TO_RAD = (2 * Math.PI) / 4096;
 const TEAM_COLOURS = [new THREE.Color(0xe0a43a), new THREE.Color(0x4f8fd8)];
 const FACTION_COLOURS = FACTIONS.map((f) => new THREE.Color(f.colour));
@@ -1607,7 +1608,7 @@ export class BattleScene {
         continue;
       }
       const type = UNITS[flags >> FLAG_TYPE_SHIFT];
-      const team = (flags >> FLAG_OWNER_SHIFT) & 3;
+      const team = (flags >> FLAG_OWNER_SHIFT) & FLAG_OWNER_MASK;
       // Don't slide a unit that just came back from its old spot.
       const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0 && !(prev[o + U_STATE]! & STATE_INSIDE);
       const nx = next[o + U_X]! / SUB;
@@ -1862,7 +1863,7 @@ export class BattleScene {
       if (this.selected[i]) this.layRing(ring, picked++, x, g, z, this.drawAir[i] === 1);
       const bar = g + this.drawTall[i]! + BAR_Y;
       this.pos.set(x, bar, z);
-      const edge = this.playerColours[(this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & 3];
+      const edge = this.playerColours[(this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & FLAG_OWNER_MASK];
       if (edge) {
         this.scl.set(BAR_W + BAR_EDGE, BAR_H + BAR_EDGE, 1);
         this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, backs * 16);

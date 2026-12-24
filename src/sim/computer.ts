@@ -367,7 +367,7 @@ function train(base: Base, p: number, level: Level, s: Survey): void {
     }
   }
   const allowed = 1 + Math.trunc(cScrap / 100 / level.jobScrap);
-  if (base.unitsOf(p) >= COMBAT.playerUnitCap - 8) return;
+  if (base.unitsOf(p) >= base.unitCap - 8) return;
   if (level.armyMax && s.army * 100 >= guardWorth(level, base.world.tick) * level.armyMax) return;
   // One supporting unit at a time, once there is an army for it to support.
   if (jobs < allowed && s.army >= guardWorth(level, base.world.tick)) {
@@ -442,7 +442,7 @@ function fight(base: Base, p: number, level: Level, s: Survey): void {
   }
   if (!at || ready.length === 0) return;
   if (base.players.length > 2 && w.tick >= COMBAT.opponent.allOutTicks) {
-    // Late in a match of four everyone goes as soon as they are trained, so that matches end.
+    // Late in a match of more than two everyone goes as soon as they are trained, so that matches end.
     w.attackMove(ready, at[0], at[1]);
     return;
   }
@@ -452,7 +452,7 @@ function fight(base: Base, p: number, level: Level, s: Survey): void {
   const wanted = level.waveWorth + level.waveGrowth * base.aiWaves[p]!;
   const late = w.tick - base.aiNextWave[p]!;
   // Not strong enough yet: it waits, but not for ever.
-  if (worth < wanted && late < level.waveTicks && base.unitsOf(p) < COMBAT.playerUnitCap - 20) return;
+  if (worth < wanted && late < level.waveTicks && base.unitsOf(p) < base.unitCap - 20) return;
   const most = Math.max(1, Math.trunc((ready.length * level.sendPercent) / 100));
   const wave: number[] = [];
   let sent = 0;

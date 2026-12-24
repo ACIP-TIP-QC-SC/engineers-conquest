@@ -431,6 +431,8 @@ export interface Combat {
   callCrowd: number;
   callCrowdBuilding: number;
   playerUnitCap: number;
+  /** The most units of all players together, shared out equally. */
+  unitsInAll: number;
   /** Fog of war: how often sight is worked out, and sight in tiles for whatever doesn't give its own. */
   fog: { everyTicks: number; unitSight: number; buildingSight: number; risingSight: number };
   /** By rank: recruit, Veteran, Elite. */
@@ -812,14 +814,22 @@ export function sidesOn(map: MapDef, teams: boolean): number[] | undefined {
   return map.hq.map((_, p) => (teams ? (p === 0 || p === map.ally ? 0 : 1) : p));
 }
 
-/** The most units a match on a map holds. */
-export function unitCapOf(map: MapDef): number {
-  return (ECONOMY.unitCap * map.hq.length) >> 1;
+/** The most players in a match: the rules keep a bit for each side in a byte. */
+export const MAX_PLAYERS = 8;
+
+/** The most units each of `players` can have: together no more than `unitsInAll`. */
+export function playerCapOf(players: number): number {
+  return Math.min(COMBAT.playerUnitCap, Math.trunc(COMBAT.unitsInAll / players));
 }
 
-/** The most units a side of the Battle lab can have on a map: with those of two players on a map for four, as many as four players have. */
+/** Room for units in a match on a map: a few more than the players can have. */
+export function unitCapOf(map: MapDef, players = map.hq.length): number {
+  return players * (playerCapOf(players) + (ECONOMY.unitCap >> 1) - COMBAT.playerUnitCap);
+}
+
+/** The most units a side of the Battle lab can have on a map: with those of two players on a map for four or more, as many as four players have. */
 export function labCapOf(map: MapDef): number {
-  return (COMBAT.lab.maxPerSide * map.hq.length) >> 1;
+  return (COMBAT.lab.maxPerSide * Math.min(4, map.hq.length)) >> 1;
 }
 
 export const MAP1 = makeMap(map1Raw as unknown as MapShapes);

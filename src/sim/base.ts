@@ -1,7 +1,7 @@
 import * as A from './angle';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
-import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, labCapOf, placesFor, type BuildingRole, type FieldDef, type MapDef, type Weapon } from './catalog';
+import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, ECONOMY, FACTIONS, FENCE_SHOCK, UNITS, WEAPONS, canGarrison, labCapOf, placesFor, playerCapOf, type BuildingRole, type FieldDef, type MapDef, type Weapon } from './catalog';
 import {
   CMD_BOARD,
   CMD_BUILD,
@@ -454,7 +454,7 @@ export class Base {
   private spawnHarvester(id: number): void {
     const w = this.world;
     const b = this.buildings[id]!;
-    if (this.unitsOf(b.owner) >= COMBAT.playerUnitCap) return;
+    if (this.unitsOf(b.owner) >= this.unitCap) return;
     const fac = FACTIONS[this.players[b.owner]!.faction]!;
     const [dx, dy] = this.dock(id);
     const u = w.addUnit(b.owner, fac.harvester, dx, dy);
@@ -463,6 +463,11 @@ export class Base {
     this.hRefinery[u] = id;
     this.startHarvest(u, -1);
     w.emit(EV_UNIT_READY, u, fac.harvester, b.owner, 0, 0, 0);
+  }
+
+  /** The most units each player can have: fewer in a match of more than four. */
+  get unitCap(): number {
+    return playerCapOf(this.players.length);
   }
 
   /** Living units of a side. */
@@ -651,12 +656,15 @@ export class Base {
 
   /** What `side` last saw of the live fence from pylon b of another side. */
   private seenLink(b: Building, side: number): number {
-    return (b.linkSeen >> this.linkShift(b, side)) & 63;
+    return Math.trunc(b.linkSeen / this.linkPlace(b, side)) % 64;
   }
 
-  private linkShift(b: Building, side: number): number {
+  /** What a link of `side` counts for in `linkSeen`: 1, 64, 64 * 64 and so on. Seven other sides fill 42 bits, too many for shifts. */
+  private linkPlace(b: Building, side: number): number {
     const { sides } = this.world;
-    return 6 * (((side - this.sideOf(b.owner) + sides) % sides) - 1);
+    let place = 1;
+    for (let k = (side - this.sideOf(b.owner) + sides) % sides; k > 1; k--) place *= 64;
+    return place;
   }
 
   /** Player `owner`'s buildings (left out: anyone's) went up or came down: routes and reachable ground change. */
@@ -740,7 +748,7 @@ export class Base {
       changed = true;
       if (!this.world.fogOn) {
         b.linkSeen = 0;
-        for (let k = 1; k < this.world.sides; k++) b.linkSeen |= link << (6 * (k - 1));
+        for (let k = 1; k < this.world.sides; k++) b.linkSeen = b.linkSeen * 64 + link;
       }
     }
     if (!changed) return;
@@ -1069,9 +1077,9 @@ export class Base {
           b.seenBy |= bit;
           news |= bit;
         }
-        if (this.seenLink(b, side) !== b.link) {
-          const shift = this.linkShift(b, side);
-          b.linkSeen = (b.linkSeen & ~(63 << shift)) | (b.link << shift);
+        const seen = this.seenLink(b, side);
+        if (seen !== b.link) {
+          b.linkSeen += (b.link - seen) * this.linkPlace(b, side);
           news |= bit;
         }
         if (side === 0) this.note(b);
@@ -1413,7 +1421,7 @@ export class Base {
     const [ex, ey] = this.dock(id);
     const cls = w.classOfType(type);
     const [cx, cy] = this.besideCell(id, ex, ey, cls, w.viewOf(b.owner).mainRegion[cls]!, b.owner);
-    if (this.unitsOf(b.owner) >= COMBAT.playerUnitCap) return -1;
+    if (this.unitsOf(b.owner) >= this.unitCap) return -1;
     const u = w.addUnit(b.owner, type, cx, cy);
     if (u < 0) return -1;
     this.players[b.owner]!.built++;

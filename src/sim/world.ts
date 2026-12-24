@@ -10,7 +10,7 @@ import { Rng } from './rng';
 import { PLACE_NO_GROUND, PLACE_UNEXPLORED } from './placement';
 import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_REFUSED, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
-import { UPGRADE_ARMOR, UPGRADE_FIRE, UPGRADE_SPEED, ARMOR_AIR, ARMOR_INFANTRY, ARMOR_LIGHT, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
+import { UPGRADE_ARMOR, UPGRADE_FIRE, UPGRADE_SPEED, ARMOR_AIR, ARMOR_INFANTRY, ARMOR_LIGHT, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, MAX_PLAYERS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
 import { FOG_CLEAR, FOG_SEEN, FOG_UNSEEN, reveal } from './fog';
 import { ROUGH, flatGround } from './terrain';
 import { BucketGrid } from './spatial';
@@ -102,10 +102,11 @@ export const STATE_VEHICLES_SHIFT = 16;
 export const FLAG_ALIVE = 1;
 /** Not one of the player's own units: an enemy's or an ally's. */
 export const FLAG_TEAM = 2;
-/** Whose unit it is (0 to 3) sits in two flag bits from here up. */
+/** Whose unit it is (0 to 7) sits in three flag bits from here up. */
 export const FLAG_OWNER_SHIFT = 2;
+export const FLAG_OWNER_MASK = 7;
 /** Unit type (index in the catalog's UNITS) sits in the flag bits from here up. */
-export const FLAG_TYPE_SHIFT = 4;
+export const FLAG_TYPE_SHIFT = 5;
 
 /** Values per event. */
 export const EVENT_STRIDE = 7;
@@ -1091,7 +1092,7 @@ export class World {
   /** The key in `need` for the fight around t, filled in when first asked for. */
   private needKey(team: number, t: number): number {
     const [x, y] = this.targetSpot(t);
-    const key = ((x >> NEED_SHIFT) * 1024 + (y >> NEED_SHIFT)) * 4 + this.sideOf[team]!;
+    const key = ((x >> NEED_SHIFT) * 1024 + (y >> NEED_SHIFT)) * MAX_PLAYERS + this.sideOf[team]!;
     if (!this.need.has(key)) {
       let n = t < this.count ? 0 : COMBAT.callCrowdBuilding;
       for (let j = 0; j < this.count; j++) {

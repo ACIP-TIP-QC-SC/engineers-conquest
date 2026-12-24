@@ -22,6 +22,7 @@
   "callCrowd": 12,
   "callCrowdBuilding": 24,
   "playerUnitCap": 250,
+  "unitsInAll": 1000,
   "fog": {
     "everyTicks": 5,
     "unitSight": 9,

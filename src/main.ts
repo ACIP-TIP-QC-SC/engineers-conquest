@@ -81,6 +81,7 @@ import {
   EV_FIRED,
   EVENT_STRIDE,
   FLAG_ALIVE,
+  FLAG_OWNER_MASK,
   FLAG_OWNER_SHIFT,
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
@@ -841,7 +842,7 @@ const host: ControlsHost = {
     };
   },
   isMine,
-  isAlly: (u) => mode === 'match' && !isMine(u) && !isFoe(((scene.drawFlags[u] ?? 0) >> FLAG_OWNER_SHIFT) & 3),
+  isAlly: (u) => mode === 'match' && !isMine(u) && !isFoe(((scene.drawFlags[u] ?? 0) >> FLAG_OWNER_SHIFT) & FLAG_OWNER_MASK),
   // From the latest rules update rather than the drawing, which can skip frames.
   // Soldiers inside a building can't be given orders, so they leave the selection too.
   isAlive: (u) => ((next[u * UNIT_STRIDE + U_FLAGS] ?? 0) & FLAG_ALIVE) !== 0 && !(stateOf(u) & STATE_INSIDE),
@@ -1842,7 +1843,7 @@ function drawMinimap(): void {
   for (let o = 0; o < next.length; o += UNIT_STRIDE) {
     const f = next[o + U_FLAGS]!;
     if (!(f & FLAG_ALIVE)) continue;
-    spots[(f >> FLAG_OWNER_SHIFT) & 3]?.push(next[o + U_X]! / SUB, next[o + U_Y]! / SUB);
+    spots[(f >> FLAG_OWNER_SHIFT) & FLAG_OWNER_MASK]?.push(next[o + U_X]! / SUB, next[o + U_Y]! / SUB);
   }
   const view: number[] = [];
   const w = scene.rig.viewWidth;

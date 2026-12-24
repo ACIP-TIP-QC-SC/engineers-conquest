@@ -6,7 +6,7 @@ import * as F from '../../src/sim/fixed';
 import { FOG_CLEAR } from '../../src/sim/fog';
 import { B_DONE, B_GONE } from '../../src/sim/placement';
 import { EV_PLAYER_OUT, PLAYER_STRIDE, PS_OUT, WINNER_NONE } from '../../src/sim/base';
-import { EVENT_STRIDE, FLAG_OWNER_SHIFT, FLAG_TEAM, UNIT_STRIDE, U_FLAGS, World, matchConfig } from '../../src/sim/world';
+import { EVENT_STRIDE, FLAG_OWNER_MASK, FLAG_OWNER_SHIFT, FLAG_TEAM, UNIT_STRIDE, U_FLAGS, World, matchConfig } from '../../src/sim/world';
 import { playerLooks, slotsOf } from '../../src/ui/players';
 
 const map = MAPS[MAP_CANYON]!;
@@ -50,7 +50,7 @@ describe('sides', () => {
     steps(w, 1);
     const out = new Int32Array(w.unitCount * UNIT_STRIDE);
     w.writeUnits(out);
-    expect((out[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_OWNER_SHIFT) & 3).toBe(ALLY);
+    expect((out[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_OWNER_SHIFT) & FLAG_OWNER_MASK).toBe(ALLY);
     expect(out[i * UNIT_STRIDE + U_FLAGS]! & FLAG_TEAM).not.toBe(0);
   });
 
