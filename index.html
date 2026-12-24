@@ -258,31 +258,16 @@
         <section id="sound-settings" aria-label="Sound">
           <div class="pairs">
             <div class="group">
-              <span class="label">Music</span>
-              <div class="row">
-                <button type="button" data-volume="music" data-loud="0">Off</button>
-                <button type="button" data-volume="music" data-loud="1">Low</button>
-                <button type="button" data-volume="music" data-loud="2">Mid</button>
-                <button type="button" data-volume="music" data-loud="3">Full</button>
-              </div>
+              <span class="label">Music <output></output></span>
+              <input type="range" class="slider" data-volume="music" min="0" max="100" step="5" aria-label="Music">
             </div>
             <div class="group">
-              <span class="label">Sound effects</span>
-              <div class="row">
-                <button type="button" data-volume="effects" data-loud="0">Off</button>
-                <button type="button" data-volume="effects" data-loud="1">Low</button>
-                <button type="button" data-volume="effects" data-loud="2">Mid</button>
-                <button type="button" data-volume="effects" data-loud="3">Full</button>
-              </div>
+              <span class="label">Sound effects <output></output></span>
+              <input type="range" class="slider" data-volume="effects" min="0" max="100" step="5" aria-label="Sound effects">
             </div>
             <div class="group">
-              <span class="label">Voices</span>
-              <div class="row">
-                <button type="button" data-volume="voices" data-loud="0">Off</button>
-                <button type="button" data-volume="voices" data-loud="1">Low</button>
-                <button type="button" data-volume="voices" data-loud="2">Mid</button>
-                <button type="button" data-volume="voices" data-loud="3">Full</button>
-              </div>
+              <span class="label">Voices <output></output></span>
+              <input type="range" class="slider" data-volume="voices" min="0" max="100" step="5" aria-label="Voices">
             </div>
             <div class="group">
               <span class="label">Captions</span>
@@ -397,7 +382,8 @@
             <tr><th>Move</th><td>Tap the ground</td></tr>
             <tr><th>Attack</th><td>Tap an enemy unit or building. What your selected units are attacking is marked in red. Your units have your faction's trim; a darker body means the enemy when both sides play the same faction</td></tr>
             <tr><th>Attack everything on the way</th><td>Attack move, then tap the ground or an enemy building</td></tr>
-            <tr><th>Defenses</th><td>Fire on their own at enemies in range. Low power slows them; with no power they stop (the Pillbox needs none)</td></tr>
+            <tr><th>Defenses</th><td>Fire on their own at enemies in range. Low power slows them; with no power they stop (the Pillbox needs none). A Bastion Cannon reaches farthest of all, but not into the red circle close round it: keep something else there</td></tr>
+            <tr><th>Health bars</th><td>Enemies you can see always show theirs. Your own units show it while selected, your buildings once damaged</td></tr>
             <tr><th>Win</th><td>Destroy the enemy's HQ. Lose yours and the match is lost, whatever else still stands. With Instant capture switched off, a player fights on without an HQ until every building but walls is gone, but can't put up new ones</td></tr>
             <tr><th>Skirmish setup</th><td>Main menu, Skirmish. Each line is a player: pick who plays (a computer level, or Closed), the side, the color, the start and the team. Players of the same team are allies; with team None a player is alone. Tap a number on the map to start there. A color or start that somebody has already is swapped with yours</td></tr>
             <tr><th>Short game</th><td>Building, training, research, income and Capstones are twice as fast. Game speed is something else: it makes the whole match run slower or faster, units and shots too</td></tr>

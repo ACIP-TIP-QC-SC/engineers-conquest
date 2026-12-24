@@ -1580,7 +1580,8 @@ export class Base {
         if (!w.alive[tgt] || !w.foes(w.team[tgt]!, b.owner) || !w.sees(b.owner, w.x[tgt]!, w.y[tgt]!) || w.inside[tgt]! >= 0 || !w.buildingReaches(id, weapon, tgt)) tgt = -1;
       }
       if (tgt < 0 && (id + w.tick) % COMBAT.targetScanTicks === 0) {
-        tgt = w.nearestInSights(b.owner, cx, cy, weapon, defenseReach(t) - weapon.range);
+        const extra = defenseReach(t) - weapon.range;
+        tgt = weapon.minRange > 0 ? w.nearestFor(id, weapon, extra) : w.nearestInSights(b.owner, cx, cy, weapon, extra);
         if (tgt >= 0 && !w.buildingReaches(id, weapon, tgt)) tgt = -1;
       }
       b.target = tgt;

@@ -78,7 +78,7 @@ import { Ease } from './render/ease';
 import { setIcon } from './ui/icons';
 import { Around } from './audio/battle';
 import { Sound, type Surround } from './audio/sound';
-import { SPEAKER_NAMES, Speech, type BaseEvent, type Speaker, type UnitEvent } from './audio/voices';
+import { LINES, SPEAKER_NAMES, Speech, type BaseEvent, type Speaker, type UnitEvent } from './audio/voices';
 import { CONFIG } from './sim/config';
 import { LEVELS } from './sim/computer';
 import {
@@ -167,12 +167,14 @@ interface Settings {
   detail: boolean;
   /** Battery saver: draw every other frame. */
   fps30: boolean;
-  /** How loud: 0 off, 1 low, 2 medium, 3 full. */
+  /** How loud, in percent. */
   music: number;
   effects: number;
   voices: number;
   /** Show what is said as text. */
   captions: boolean;
+  /** Set since 0.31.0: before it, the volumes were four steps (0 to 3). */
+  percent: boolean;
   /** Show the measurement panel during play. */
   hud: boolean;
   commands: boolean;
@@ -184,30 +186,34 @@ interface Settings {
 }
 
 const params = new URLSearchParams(location.search);
+const BUSES = ['music', 'effects', 'voices'] as const;
 const settings: Settings = {
   units: 300,
   scale: 2,
   shadows: true,
   detail: true,
   fps30: false,
-  music: 2,
-  effects: 2,
-  voices: 2,
+  music: 60,
+  effects: 60,
+  voices: 60,
   captions: true,
+  percent: true,
   hud: false,
   commands: true,
   groups: false,
   faction: 0,
 };
 try {
-  Object.assign(settings, JSON.parse(storage()?.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>);
+  const kept = JSON.parse(storage()?.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
+  if (!kept.percent) for (const bus of BUSES) if (kept[bus] !== undefined) kept[bus] = [0, 30, 60, 100][kept[bus]] ?? 60;
+  Object.assign(settings, kept, { percent: true });
 } catch {
   // Ignore damaged settings.
 }
 if (params.has('units')) settings.units = Number(params.get('units')) || 0;
 settings.units = Math.max(0, Math.min(MAX_UNITS, Math.round(settings.units)));
 settings.scale = settings.scale === 1.5 ? 1.5 : 2;
-for (const bus of ['music', 'effects', 'voices'] as const) if (![0, 1, 2, 3].includes(settings[bus])) settings[bus] = 2;
+for (const bus of BUSES) settings[bus] = Number.isFinite(settings[bus]) ? Math.max(0, Math.min(100, Math.round(settings[bus]))) : 60;
 const skirmish = settings.skirmish ? readSkirmish(settings.skirmish) : fromOldMenu(settings as OldMenu);
 settings.skirmish = skirmish;
 for (const old of ['enemy', 'map', 'teams', 'capstones', 'level', 'others'] as const) delete (settings as OldMenu)[old];
@@ -552,7 +558,7 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   placeWorld = { ...placeOn(map), capstones: setup.capstones ?? 1, instant: setup.instant ?? 1, allies: setup.allyBuild ? setup.sides : undefined };
   scene.setMap(mode === 'match' ? map : null);
   // With two players whose colours nobody chose, units wear their faction's.
-  scene.setFactions(mode === 'match' ? matchFactions : null, byColour() ? looks.map((l) => l.colour) : []);
+  scene.setFactions(mode === 'match' ? matchFactions : null, byColour() ? looks.map((l) => l.colour) : [], looks.map((l) => l.side !== 0));
   buildEl.hidden = true;
   bpanelEl.hidden = true;
   econEl.hidden = mode !== 'match' || isLab();
@@ -993,20 +999,67 @@ const scaleButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-sca
 const shadowButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-shadows]')];
 const detailButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-detail]')];
 
-const volumeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-volume]')];
+const volumeSliders = [...document.querySelectorAll<HTMLInputElement>('[data-volume]')];
 const captionButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-captions]')];
 
+/** What is said when the volume of the voices is set. */
+const SAMPLE = LINES.find((l) => l.who === 'base' && l.event === 'start')!;
+
+/** On the iPad a slider moves only when its knob is caught: here a finger anywhere on it takes the knob along. */
+function slideAnywhere(s: HTMLInputElement): void {
+  const KNOB = 30;
+  const follow = (e: PointerEvent): void => {
+    const r = s.getBoundingClientRect();
+    const share = Math.max(0, Math.min(1, (e.clientX - r.left - KNOB / 2) / (r.width - KNOB)));
+    const value = String(Math.round((share * 100) / Number(s.step)) * Number(s.step));
+    if (value === s.value) return;
+    s.value = value;
+    s.dispatchEvent(new Event('input'));
+  };
+  let finger = -1;
+  for (const type of ['touchstart', 'mousedown'] as const) s.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  s.addEventListener('pointerdown', (e) => {
+    if (finger >= 0 || e.button !== 0) return;
+    finger = e.pointerId;
+    s.setPointerCapture(finger);
+    follow(e);
+  });
+  s.addEventListener('pointermove', (e) => {
+    if (e.pointerId === finger) follow(e);
+  });
+  for (const type of ['pointerup', 'pointercancel'] as const) {
+    s.addEventListener(type, (e) => {
+      if (e.pointerId !== finger) return;
+      finger = -1;
+      s.dispatchEvent(new Event('change'));
+    });
+  }
+}
+
 function refreshSound(): void {
-  for (const b of volumeButtons) b.setAttribute('aria-pressed', String(settings[b.dataset.volume as 'music' | 'effects' | 'voices'] === Number(b.dataset.loud)));
+  for (const s of volumeSliders) {
+    const loud = settings[s.dataset.volume as (typeof BUSES)[number]];
+    s.value = String(loud);
+    s.style.setProperty('--at', String(loud / 100));
+    s.setAttribute('aria-valuetext', loud ? `${loud}%` : 'Off');
+    setText(s.parentElement!.querySelector('output')!, loud ? `${loud}%` : 'Off');
+  }
   for (const b of captionButtons) b.setAttribute('aria-pressed', String((b.dataset.captions === 'on') === settings.captions));
 }
-for (const b of volumeButtons) {
-  b.addEventListener('click', () => {
-    settings[b.dataset.volume as 'music' | 'effects' | 'voices'] = Number(b.dataset.loud);
+for (const s of volumeSliders) {
+  const bus = s.dataset.volume as (typeof BUSES)[number];
+  s.addEventListener('input', () => {
+    settings[bus] = Number(s.value);
     sound.setVolumes(settings);
-    saveSettings();
     refreshSound();
   });
+  // Let go: keep it, and let hear how loud it is now. The music is playing anyway.
+  s.addEventListener('change', () => {
+    saveSettings();
+    if (bus === 'effects') sound.play('order');
+    if (bus === 'voices') sound.say(SAMPLE);
+  });
+  slideAnywhere(s);
 }
 for (const b of captionButtons) {
   b.addEventListener('click', () => {
@@ -2695,6 +2748,7 @@ hudEl.hidden = !settings.hud;
   /** The range circle while placing a defense: centre x, y and radius in tiles, or null. */
   /** Also the circle of a selected repair building. */
   placingRange: () => scene.placingRange,
+  unitBars: () => scene.unitBars,
   /** The fog on a tile as the player sees it (0 never seen, 1 seen before, 2 in sight); always 2 without fog. */
   fogAt: (tx: number, ty: number) => (fogBuf.length ? fogBuf[ty * map.width + tx]! : FOG_CLEAR),
   /** A unit's STATE_ bits (rank, dug in, Overdrive, inside, mending). */

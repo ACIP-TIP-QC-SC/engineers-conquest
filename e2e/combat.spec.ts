@@ -55,6 +55,23 @@ test('the Battle lab: pick two armies, fight, and the end screen shows who won',
   expect(await page.evaluate('window.__ec.overShown()')).toBe(false);
 });
 
+test('enemy units show their health bars without being selected, your own do not', async ({ page }) => {
+  test.setTimeout(60_000);
+  // Five against three on open ground, all of them in view from the start.
+  await page.addInitScript(() => {
+    localStorage.setItem('ec-lab', JSON.stringify({ factions: [1, 0], map: 1, attack: false, counts: [{ strider: 5 }, { hardhat: 3 }] }));
+  });
+  await ready(page);
+  await page.locator('#main-menu-btn').click();
+  await page.locator('#mm-lab').click();
+  await page.locator('[data-lab-fog="0"]').click();
+  await page.locator('#lab-start').click();
+  await expect.poll(() => page.evaluate('window.__ec.mine().length')).toBe(5);
+  await expect.poll(() => page.evaluate('window.__ec.enemiesOnScreen().length')).toBe(3);
+  expect(await page.evaluate('window.__ec.selection()')).toEqual([]);
+  await expect.poll(() => page.evaluate('window.__ec.unitBars()')).toBe(3);
+});
+
 test('a base match: the enemy base starts hidden in the fog of war, your own is in sight', async ({ page }) => {
   await ready(page);
   await expect.poll(() => page.evaluate('window.__ec.buildingsOf(0).length')).toBe(1);

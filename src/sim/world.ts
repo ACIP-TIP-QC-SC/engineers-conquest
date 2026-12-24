@@ -1346,12 +1346,20 @@ export class World {
     return this.buildingReaches(id, w, t);
   }
 
+  /** Nearest enemy unit that weapon w on building `id` reaches, passing over those too near for it, or -1. */
+  nearestFor(id: number, w: Weapon, extra: number): number {
+    const [cx, cy] = this.base!.middle(id);
+    const range = w.range + extra + (this.highAt(cx, cy) ? COMBAT.highGroundRange : 0);
+    return this.nearestEnemyAt(this.base!.buildings[id]!.owner, cx, cy, range, w, (t) => this.buildingReaches(id, w, t));
+  }
+
   /** Whether weapon w in or on building `id` reaches unit t: range counts from its walls, and rock stops the shot. */
   buildingReaches(id: number, w: Weapon, t: number): boolean {
     const [x, y] = [this.x[t]!, this.y[t]!];
     const [px, py] = this.base!.nearestPoint(id, x, y);
     const [cx, cy] = this.base!.middle(id);
-    return F.distance(px, py, x, y) <= this.reachAt(w.range, this.highAt(cx, cy), x, y) && this.clearTo(w, cx, cy, t);
+    const d = F.distance(px, py, x, y);
+    return d >= w.minRange && d <= this.reachAt(w.range, this.highAt(cx, cy), x, y) && this.clearTo(w, cx, cy, t);
   }
 
   // ---- battle systems: fog, ranks, mending, crushing, abilities ----------------
