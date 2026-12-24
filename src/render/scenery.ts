@@ -39,6 +39,9 @@ const PINES = [0x35523a, 0x2c4632, 0x40603f] as const;
 const DRY = [0x9a8a4a, 0x86803e, 0xb09a58] as const;
 const grey = [0x8a8d90, 0x75797d, 0x9b9a94] as const;
 const RED = [0xa0603e, 0x8a5236, 0xb57850] as const;
+const BASALT = [0x4a4646, 0x5c5656, 0x3c3a3c] as const;
+const MOSS = [0x6f7a3e, 0x808a4a, 0x5e6a38] as const;
+const FALL = [0xb8642a, 0xcc8a30, 0x9a4428, 0x8a7a34] as const;
 const SAND = [0xb0885a, 0x9a744c, 0xc09a6a] as const;
 
 const WILD: Record<string, Wild> = {
@@ -86,6 +89,33 @@ const WILD: Record<string, Wild> = {
     low: [{ plant: 'grass', chance: 340, colours: [0x64803c, 0x7c9446, 0x587536], size: [0.7, 1.3] }, { plant: 'flowers', chance: 30, colours: [0xf0ead8, 0xe86a5a, 0xe8c23a], size: [0.8, 1.2] }, { plant: 'bush', chance: 14, colours: GREENS, size: [0.5, 0.8] }, { plant: 'pebbles', chance: 14, colours: grey, size: [0.7, 1.5] }],
     high: [{ plant: 'grass', chance: 260, colours: [0x8f9a4c, 0xa0a456], size: [0.7, 1.2] }, { plant: 'flowers', chance: 22, colours: [0xf0ead8, 0xe8c23a], size: [0.8, 1.2] }, { plant: 'pebbles', chance: 22, colours: grey, size: [0.7, 1.5] }],
     city: { roof: 0x8d877c, tree: 0x5c7a3a },
+  },
+  ash: {
+    foot: [{ plant: 'rocks', chance: 300, colours: BASALT, size: [0.8, 1.7] }, { plant: 'deadTree', chance: 110, colours: [0x5a4c40, 0x6a5a4a], size: [0.8, 1.3] }],
+    slope: [{ plant: 'rocks', chance: 280, colours: BASALT, size: [1, 2.2] }],
+    cliff: [{ plant: 'rocks', chance: 240, colours: BASALT, size: [0.5, 1.05] }, { plant: 'bush', chance: 90, colours: MOSS, size: [0.8, 1.3] }],
+    shore: [{ plant: 'rock', chance: 220, colours: BASALT, size: [0.5, 1.3] }, { plant: 'reeds', chance: 160, colours: MOSS, size: [0.7, 1.1] }],
+    low: [{ plant: 'pebbles', chance: 130, colours: BASALT, size: [0.7, 1.6] }, { plant: 'grass', chance: 110, colours: MOSS, size: [0.6, 1.1] }],
+    high: [{ plant: 'grass', chance: 300, colours: MOSS, size: [0.7, 1.3] }, { plant: 'flowers', chance: 18, colours: [0xe86a5a, 0xe8c23a], size: [0.8, 1.2] }, { plant: 'pebbles', chance: 40, colours: BASALT, size: [0.7, 1.5] }],
+    city: { roof: 0x6e6a68, tree: 0x6f7a4a },
+  },
+  delta: {
+    foot: [{ plant: 'tree', chance: 560, colours: GREENS, size: [0.8, 1.35] }, { plant: 'rocks', chance: 90, colours: grey, size: [0.7, 1.4] }],
+    slope: [{ plant: 'tree', chance: 380, colours: GREENS, size: [0.7, 1.2] }, { plant: 'rocks', chance: 120, colours: grey, size: [1, 1.8] }, { plant: 'bush', chance: 200, colours: GREENS, size: [0.9, 1.5] }],
+    cliff: [{ plant: 'rocks', chance: 160, colours: grey, size: [0.5, 1] }, { plant: 'bush', chance: 190, colours: GREENS, size: [0.8, 1.4] }],
+    shore: [{ plant: 'reeds', chance: 460, colours: [0x6f8440, 0x86984a, 0x9a9a50], size: [0.8, 1.3] }, { plant: 'palm', chance: 50, colours: [0x5c7f3a, 0x6b8c3c], size: [0.8, 1.2] }],
+    low: [{ plant: 'grass', chance: 400, colours: [0x557f38, 0x6c9444, 0x487034], size: [0.7, 1.4] }, { plant: 'flowers', chance: 34, colours: [0xf0ead8, 0xe8c23a, 0xd07ab0], size: [0.8, 1.2] }, { plant: 'bush', chance: 16, colours: GREENS, size: [0.5, 0.8] }],
+    high: [{ plant: 'grass', chance: 300, colours: [0x8f9a4c, 0xa0a456], size: [0.7, 1.2] }, { plant: 'flowers', chance: 22, colours: [0xe8c23a], size: [0.8, 1.2] }],
+    city: { roof: 0x9a7f66, tree: 0x4c6a34 },
+  },
+  autumn: {
+    foot: [{ plant: 'tree', chance: 620, colours: FALL, size: [0.8, 1.4] }, { plant: 'rocks', chance: 100, colours: grey, size: [0.7, 1.4] }],
+    slope: [{ plant: 'tree', chance: 500, colours: FALL, size: [0.75, 1.3] }, { plant: 'rocks', chance: 130, colours: grey, size: [1, 1.9] }],
+    cliff: [{ plant: 'rocks', chance: 180, colours: grey, size: [0.5, 1] }, { plant: 'bush', chance: 150, colours: FALL, size: [0.8, 1.4] }],
+    shore: [{ plant: 'reeds', chance: 280, colours: DRY, size: [0.7, 1.2] }, { plant: 'rock', chance: 120, colours: grey, size: [0.5, 1.2] }],
+    low: [{ plant: 'grass', chance: 320, colours: [0x9a8a3e, 0xb09a4a, 0x86803a], size: [0.7, 1.3] }, { plant: 'bush', chance: 18, colours: FALL, size: [0.5, 0.8] }, { plant: 'log', chance: 6, colours: DRY, size: [0.8, 1.1] }, { plant: 'pebbles', chance: 18, colours: grey, size: [0.7, 1.5] }],
+    high: [{ plant: 'grass', chance: 260, colours: [0xb8924a, 0xa88440], size: [0.7, 1.2] }, { plant: 'bush', chance: 20, colours: FALL, size: [0.5, 0.8] }, { plant: 'pebbles', chance: 22, colours: grey, size: [0.7, 1.5] }],
+    city: { roof: 0x8d8078, tree: 0xb8702e },
   },
 };
 

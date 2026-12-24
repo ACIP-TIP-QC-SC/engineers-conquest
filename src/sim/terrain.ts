@@ -34,13 +34,15 @@ export type Shape = readonly (readonly [number, number])[];
 /**
  * The shapes of a map as its data file gives them. With `turned`, each one is there again, turned half a
  * turn. With `mirrored` (maps for four), the file has one quarter of the map, and each shape is there four
- * times: as it is, turned half a turn, mirrored left to right and mirrored top to bottom.
+ * times: as it is, turned half a turn, mirrored left to right and mirrored top to bottom. With `across`
+ * (a map for five), the file has the left half, and each shape is there again mirrored left to right.
  */
 export interface TerrainDef {
   width: number;
   height: number;
   turned?: number;
   mirrored?: number;
+  across?: number;
   plateaus?: readonly Shape[];
   ramps?: readonly RampDef[];
   mountains?: readonly Shape[];
@@ -116,10 +118,11 @@ export type Flip = readonly [across: boolean, down: boolean];
 const ONCE: readonly Flip[] = [[false, false]];
 const TWICE: readonly Flip[] = [...ONCE, [true, true]];
 const FOUR_TIMES: readonly Flip[] = [...TWICE, [true, false], [false, true]];
+const ACROSS: readonly Flip[] = [...ONCE, [true, false]];
 
 /** The copies of each shape on a map, the shape itself first. */
-export function flipsOf(d: { turned?: number; mirrored?: number }): readonly Flip[] {
-  return d.mirrored ? FOUR_TIMES : d.turned ? TWICE : ONCE;
+export function flipsOf(d: { turned?: number; mirrored?: number; across?: number }): readonly Flip[] {
+  return d.mirrored ? FOUR_TIMES : d.across ? ACROSS : d.turned ? TWICE : ONCE;
 }
 
 export function flipRect(d: { width: number; height: number }, [x, y, w, h]: Rect, [across, down]: Flip): Rect {

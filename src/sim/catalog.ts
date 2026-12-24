@@ -9,6 +9,9 @@ import map2Raw from '../../data/maps/map2.json';
 import map3Raw from '../../data/maps/map3.json';
 import map4Raw from '../../data/maps/map4.json';
 import map5Raw from '../../data/maps/map5.json';
+import map6Raw from '../../data/maps/map6.json';
+import map7Raw from '../../data/maps/map7.json';
+import map8Raw from '../../data/maps/map8.json';
 import { buildGround, flipRect, flipsOf, type Ground, type Shape, type TerrainDef } from './terrain';
 import type { Rect } from './config';
 
@@ -272,7 +275,7 @@ export interface MapDef {
   height: number;
   /** Around each player's HQ. */
   starts: readonly [Rect, Rect, ...Rect[]];
-  /** Top-left tile of each player's HQ: two, or four on a map for four (the second one is across from the first). */
+  /** Top-left tile of each start's HQ, two to eight (on a map for two or four, the second one is across from the first). */
   hq: readonly [readonly [number, number], readonly [number, number], ...(readonly [number, number])[]];
   /** On a map for four: the player who is player 0's ally in two against two, or 0. */
   ally: number;
@@ -290,6 +293,8 @@ export interface MapShapes extends TerrainDef {
   name: string;
   look: string;
   hq: readonly [number, number];
+  /** Maps for five or more: starts of their own after those `hq` gives, each with its copies. */
+  more?: readonly (readonly [number, number])[];
   /** Maps for four: which copy of the start is the ally's (see MapDef). */
   ally?: number;
   /** For maps whose middle is water: the tiles the two armies of the Battle lab stand round. */
@@ -780,7 +785,14 @@ export function makeMap(raw: MapShapes): MapDef {
   const { width, height } = raw;
   const flips = flipsOf(raw);
   // The other start is across from the first, even where the ground isn't the same turned.
-  const starts = flipsOf({ ...raw, turned: 1 }).map((flip) => flipRect(raw, [...raw.hq, HQ_TILES, HQ_TILES], flip)) as [Rect, Rect, ...Rect[]];
+  const starts: Rect[] = [];
+  for (const [x, y] of [raw.hq, ...(raw.more ?? [])]) {
+    for (const flip of flipsOf({ ...raw, turned: 1 })) {
+      const s = flipRect(raw, [x, y, HQ_TILES, HQ_TILES], flip);
+      // A start on the middle line is its own copy.
+      if (!starts.some((o) => o[0] === s[0] && o[1] === s[1])) starts.push(s);
+    }
+  }
   const fields = [...raw.fields];
   for (const [across, down] of flips.slice(1)) {
     for (const f of raw.fields) {
@@ -793,7 +805,7 @@ export function makeMap(raw: MapShapes): MapDef {
     name: raw.name,
     width,
     height,
-    starts,
+    starts: starts as unknown as MapDef['starts'],
     hq: starts.map(([x, y]) => [x, y] as const) as unknown as MapDef['hq'],
     ally: raw.ally ?? 0,
     lab: raw.lab ?? null,
@@ -803,7 +815,7 @@ export function makeMap(raw: MapShapes): MapDef {
   };
 }
 
-/** Whether a map is for four players. */
+/** Whether a map is for four players or more. */
 export function isForFour(map: MapDef): boolean {
   return map.hq.length > 2;
 }
@@ -850,6 +862,9 @@ export const MAPS: readonly MapDef[] = [
   makeMap(map3Raw as unknown as MapShapes),
   makeMap(map4Raw as unknown as MapShapes),
   makeMap(map5Raw as unknown as MapShapes),
+  makeMap(map6Raw as unknown as MapShapes),
+  makeMap(map7Raw as unknown as MapShapes),
+  makeMap(map8Raw as unknown as MapShapes),
 ];
 export const MAP_MAP1 = 0;
 export const MAP_OPEN = 1;
@@ -857,3 +872,7 @@ export const MAP_OPEN = 1;
 export const MAP_CANYON = 4;
 /** Timber Valley, the second. */
 export const MAP_TIMBER = 5;
+/** The maps for five, six and eight. */
+export const MAP_CRATER = 6;
+export const MAP_DELTA = 7;
+export const MAP_JUNCTION = 8;
