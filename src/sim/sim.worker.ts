@@ -131,6 +131,7 @@ function tick(): void {
       message.crates = writeCrates(world.base, PLAYER_TEAM);
       transfer.push(message.crates.buffer);
     }
+    if (world.base.bridgeHp.length > 0) message.bridges = Int32Array.from(world.base.bridgeHp);
     transfer.push(message.buildings.buffer, message.players.buffer, message.fields.buffer);
     // The update just made was number tick - 1.
     if (world.fogOn && (freshFog || (world.tick - 1) % COMBAT.fog.everyTicks === 0)) {

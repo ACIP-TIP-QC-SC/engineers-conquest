@@ -116,8 +116,8 @@ function copyOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return c;
 }
 
-/** Puts everything on the map: large things into `group`, small ones into `small`. Returns those with a simple version. */
-export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, small: THREE.Group, casters: THREE.Object3D[]): ModelMesh[] {
+/** Puts everything on the map: large things into `group`, small ones into `small`. Returns those with a simple version, and the sides of each bridge. */
+export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, small: THREE.Group, casters: THREE.Object3D[]): { plants: ModelMesh[]; bridges: THREE.Object3D[] } {
   const paint = (material ??= kitMaterial());
   const wild = WILD[map.shapes.look] ?? WILD.snow!;
   const white = new THREE.Color(0xffffff);
@@ -151,15 +151,19 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
     const [x, y, w, h] = map.shapes.landmark;
     landmark(kitAt(x, y), x + w / 2, heights.at(x + w / 2, y + h / 2), y + h / 2, w, h, wild.city);
   }
-  for (const [x, y, w, h] of allRects(map.shapes, map.shapes.bridges)) bridgeSides(kitAt(x, y), x, y, w, h, LAKE_DEPTH);
   const still = new THREE.Matrix4();
-  for (const k of built.values()) {
-    const g = k.geometry();
-    add([g], 1, (m) => {
+  const stand = (k: Kit): THREE.Object3D =>
+    add([k.geometry()], 1, (m) => {
       const [arr, n] = m.next(white, white);
       still.toArray(arr, n * 16);
-    }, group, true);
-  }
+    }, group, true).mesh;
+  for (const k of built.values()) stand(k);
+  // Each by itself, because it may fall.
+  const bridges = allRects(map.shapes, map.shapes.bridges).map(([x, y, w, h]) => {
+    const k = new Kit(1);
+    bridgeSides(k, x, y, w, h, LAKE_DEPTH);
+    return stand(k);
+  });
 
   // Wild things.
   const spots = new Map<string, { plant: Plant; at: [x: number, y: number, z: number, size: number, turn: number, colour: number][] }>();
@@ -208,7 +212,7 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
     }, tiny ? small : group, !tiny);
     if (!tiny) both.push(mesh);
   }
-  return both;
+  return { plants: both, bridges };
 }
 
 function paved(map: MapDef, x: number, z: number): boolean {

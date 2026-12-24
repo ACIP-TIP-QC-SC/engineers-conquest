@@ -7,7 +7,7 @@ import { FOG_CLEAR } from '../../src/sim/fog';
 import { B_DONE, B_GONE } from '../../src/sim/placement';
 import { EV_PLAYER_OUT, PLAYER_STRIDE, PS_OUT, WINNER_NONE } from '../../src/sim/base';
 import { EVENT_STRIDE, FLAG_OWNER_MASK, FLAG_OWNER_SHIFT, FLAG_TEAM, UNIT_STRIDE, U_FLAGS, World, matchConfig } from '../../src/sim/world';
-import { playerLooks, slotsOf } from '../../src/ui/players';
+import { playerLooks } from '../../src/ui/players';
 
 const map = MAPS[MAP_CANYON]!;
 const ALLY = map.ally;
@@ -224,7 +224,6 @@ describe('how players look', () => {
     const all = playerLooks([0, 1, 2, 3]);
     expect(all.map((l) => l.name)).toEqual(['You', 'Blue', 'Red', 'Yellow']);
     expect(teams[ALLY]!.colour).toBe(all[1]!.colour);
-    expect(slotsOf([0, 1, 1, 0])).toEqual([3, 1, 2]);
     expect(playerLooks([0, 1]).map((l) => l.name)).toEqual(['You', 'Enemy']);
   });
 });

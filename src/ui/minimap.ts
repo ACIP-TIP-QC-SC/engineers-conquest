@@ -25,6 +25,8 @@ export interface MinimapState {
   units: readonly { colour: string; spots: readonly number[] }[];
   /** Squares marked for Capstone strikes: top-left tile and size each. */
   strikes?: readonly [number, number, number][];
+  /** Crates: positions in tiles (x, y pairs). */
+  crates?: readonly number[];
   /** Corners of the view on the ground in tiles (x, y pairs), or empty. */
   view: readonly number[];
 }
@@ -125,6 +127,14 @@ export class Minimap {
       const { colour, spots } = state.units[p]!;
       ctx.fillStyle = colour;
       for (let i = 0; i + 1 < spots.length; i += 2) ctx.fillRect(spots[i]! - dot / 2, spots[i + 1]! - dot / 2, dot, dot);
+    }
+    const box = Math.max(2.4, 5 / k);
+    for (let i = 0; i + 1 < (state.crates?.length ?? 0); i += 2) {
+      const [x, y] = [state.crates![i]!, state.crates![i + 1]!];
+      ctx.fillStyle = '#000';
+      ctx.fillRect(x - box / 2 - 1 / k, y - box / 2 - 1 / k, box + 2 / k, box + 2 / k);
+      ctx.fillStyle = '#ffb347';
+      ctx.fillRect(x - box / 2, y - box / 2, box, box);
     }
     for (const [x, y, n] of state.strikes ?? []) {
       ctx.fillStyle = 'rgb(255 59 38 / 0.45)';

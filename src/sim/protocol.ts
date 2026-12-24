@@ -73,6 +73,8 @@ export interface SnapshotMessage {
   strikes?: Int32Array;
   /** Match with crates: CRATE_SHOWN values for each crate the player knows of (crates.ts). */
   crates?: Int32Array;
+  /** Match whose bridges can be destroyed: the health left of each, 0 for one that fell (bridges.ts). */
+  bridges?: Int32Array;
 }
 
 export interface SavedMessage {

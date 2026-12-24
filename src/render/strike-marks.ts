@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { BUILDINGS } from '../sim/catalog';
-import { TICK_MS } from '../sim/protocol';
 import { MAX_STRIKES, STRIKE_STRIDE } from '../sim/strikes';
 
 /**
@@ -68,12 +67,12 @@ export class StrikeMarks {
     this.rocks = make(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x857c70 }), MAX_ROCKS);
   }
 
-  /** The strikes under way at rules update `tick`, or null for none. */
-  set(buf: Int32Array | null, tick: number, now: number): void {
+  /** The strikes under way at rules update `tick`, or null for none; an update lasts `updateMs`. */
+  set(buf: Int32Array | null, tick: number, now: number, updateMs: number): void {
     this.marks = [];
     for (let o = 0; buf && o < buf.length; o += STRIKE_STRIDE) {
       const s = BUILDINGS[buf[o]!]!.strike!;
-      this.marks.push({ kind: s.kind, tiles: s.tiles, x: buf[o + 2]! / SUB, z: buf[o + 3]! / SUB, hits: now + (buf[o + 4]! - tick) * TICK_MS, ends: now + (buf[o + 5]! - tick) * TICK_MS });
+      this.marks.push({ kind: s.kind, tiles: s.tiles, x: buf[o + 2]! / SUB, z: buf[o + 3]! / SUB, hits: now + (buf[o + 4]! - tick) * updateMs, ends: now + (buf[o + 5]! - tick) * updateMs });
     }
   }
 

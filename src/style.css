@@ -45,6 +45,7 @@
   --icon-nut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3.500h8l4.500 8.500-4.500 8.500H8L3.500 12zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7'/%3E%3C/svg%3E");
   --icon-power: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 3 5 14h6l-1 7 8-11h-6z'/%3E%3C/svg%3E");
   --icon-time: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M12 7.500V12l3 2'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314181c' stroke-width='3.500' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.500 10 17.500 19.500 7'/%3E%3C/svg%3E");
   --icon-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'/%3E%3C/svg%3E");
 }
 
@@ -413,30 +414,6 @@ button:active:not(:disabled) {
   width: min(460px, calc(100vw - 48px));
 }
 
-/* The main menu: its choices side by side, so that all of it fits the screen. */
-.sheet.menu {
-  width: min(920px, calc(100vw - 48px));
-}
-
-.choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 16px;
-}
-
-.choices .whole {
-  grid-column: 1 / -1;
-}
-
-#mm-four:not([hidden]) {
-  display: contents;
-}
-
-#mm-level-note {
-  align-self: center;
-  text-align: left;
-}
-
 .sheet h2 {
   margin: 0;
   font: 700 26px/1.1 var(--signs);
@@ -689,8 +666,7 @@ body[data-winner='1'] #over-title {
 #minimap[hidden],
 #place-bar[hidden],
 #watch[hidden],
-#capstones[hidden],
-#mm-four[hidden] {
+#capstones[hidden] {
   display: none;
 }
 
@@ -1365,9 +1341,410 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
   --accent: var(--who);
 }
 
+#mm-skirmish {
+  min-height: 56px;
+  font-size: 22px;
+}
+
+/* ---- skirmish setup ---- */
+
+/* It covers the buttons at the side. */
+#setup {
+  z-index: 3;
+}
+
+#setup .sheet {
+  width: min(1150px, calc(100vw - 24px));
+  height: min(770px, calc(100vh - 16px - var(--top-strip)));
+  max-height: none;
+  display: grid;
+  grid-template-columns: 1fr 318px;
+  gap: 14px;
+  padding: 22px 16px 14px;
+  overflow: hidden;
+}
+
+.su-left,
+.su-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 10px;
+}
+
+.su-right {
+  gap: 9px;
+}
+
+.su-right .title {
+  font-size: 34px;
+}
+
+.su-plate {
+  border-radius: 6px;
+  background: rgb(8 11 14 / 0.42);
+  box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.65), 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+.su-players {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 9px;
+}
+
+.su-rules {
+  display: grid;
+  grid-template-columns: 1fr 200px;
+  gap: 16px;
+  padding: 9px 12px 10px 10px;
+}
+
+#su-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.player {
+  --colour: transparent;
+  display: grid;
+  grid-template-columns: 172px minmax(150px, 1fr) 76px 76px 142px;
+  gap: 6px;
+  align-items: center;
+  padding-left: 9px;
+  border-radius: 5px;
+  background: linear-gradient(var(--colour), var(--colour)) 0 0 / 4px 100% no-repeat;
+}
+
+.player[hidden] {
+  display: none;
+}
+
+#su-room {
+  margin: auto 0 4px;
+  padding: 0 12px;
+  color: var(--dim);
+}
+
+.su-head {
+  margin-bottom: 5px;
+  background: none;
+  font: 600 14px/1.2 var(--signs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.su-head span {
+  padding-left: 3px;
+}
+
+.player.closed .pick:disabled {
+  opacity: 0.22;
+}
+
+.player .you {
+  padding-left: 12px;
+  font: 700 21px/44px var(--signs);
+  letter-spacing: 0.02em;
+}
+
+/* A button with a small arrow, that opens a list. */
+.pick {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 10px;
+  background: var(--brushed), linear-gradient(#262d34, #1a2026);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 255 255 / 0.12);
+  text-align: left;
+}
+
+.pick::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border: solid var(--dim);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.pick[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.pick .shown {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 18px;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.words small {
+  font: 500 13px/1.2 -apple-system, system-ui, sans-serif;
+  letter-spacing: 0;
+  color: var(--dim);
+  text-shadow: none;
+}
+
+.player.ally .pick[data-pick='Player'] .words {
+  color: #a8f0b0;
+}
+
+.swatch {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: linear-gradient(rgb(255 255 255 / 0.3), transparent 60%), var(--colour);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+
+.emblem {
+  flex: none;
+}
+
+.emblem.icon::before {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.greek {
+  flex: none;
+  width: 20px;
+  text-align: center;
+  font: 600 21px/1 Georgia, 'Times New Roman', serif;
+  color: color-mix(in srgb, var(--accent) 55%, #fff);
+}
+
+.pick-list {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 5px;
+  border-radius: 7px;
+  background: var(--brushed), linear-gradient(#39434c, #1d2329);
+  box-shadow: var(--edge), 0 14px 40px rgb(0 0 0 / 0.7);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.pick-list button {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px 4px 10px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 18px;
+  touch-action: pan-y;
+}
+
+.pick-list button + button {
+  box-shadow: 0 -1px 0 rgb(255 255 255 / 0.07);
+}
+
+.pick-list [aria-selected='true'] {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 30%, #1a2026);
+}
+
+.thumb {
+  flex: none;
+  width: 62px;
+  height: 44px;
+  object-fit: contain;
+}
+
+#su-switches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+}
+
+.switch {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 6px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 18px;
+}
+
+/* A box to tick. */
+.switch i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  background: #0d1114;
+  box-shadow: inset 0 1px 3px #000, 0 0 0 1.5px #66727d;
+}
+
+.switch[aria-checked='true'] i {
+  background: var(--tick) center / 20px no-repeat, var(--accent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, #000);
+}
+
+.su-sliders {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  padding-left: 14px;
+  border-left: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.su-sliders .label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+}
+
+.su-sliders .label b {
+  font-size: 18px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.stops {
+  --knob: 26px;
+  position: relative;
+  height: 44px;
+  touch-action: none;
+}
+
+.stops i {
+  position: absolute;
+  top: 18px;
+  left: calc(var(--knob) / 2);
+  right: calc(var(--knob) / 2);
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--accent) calc(var(--at) * 100%), #0d1114 0);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+/* A line at each stop. */
+.stops i::after {
+  content: '';
+  position: absolute;
+  inset: 12px -1px -7px;
+  background: repeating-linear-gradient(to right, var(--dim) 0 2px, transparent 2px calc((100% - 2px) / var(--gaps)));
+  opacity: 0.6;
+}
+
+.stops b {
+  position: absolute;
+  top: 9px;
+  left: calc(var(--at) * (100% - var(--knob)));
+  width: var(--knob);
+  height: var(--knob);
+  border-radius: 5px;
+  background: linear-gradient(#e2e8ec, #97a3ad);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 5px rgb(0 0 0 / 0.6);
+}
+
+/* The map fills what room there is, in its own shape. */
+.su-frame {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: inset 0 1px 5px rgb(0 0 0 / 0.8), 0 1px 0 rgb(255 255 255 / 0.1);
+  container-type: size;
+}
+
+#su-preview {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--shape));
+  aspect-ratio: var(--shape);
+}
+
+#su-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+}
+
+/* A finger's room round each number. */
+.spot {
+  position: absolute;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  margin: -20px 0 0 -20px;
+  padding: 0;
+  border: 7px solid transparent;
+  border-radius: 50%;
+  background: var(--colour) padding-box;
+  box-shadow: none;
+  color: #0c1013;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: none;
+  filter: drop-shadow(0 0 2px #000);
+}
+
+.spot.mine {
+  outline: 3px solid #fff;
+  outline-offset: -7px;
+}
+
+#su-trouble {
+  margin: 0;
+  text-align: center;
+  color: #ffb3a8;
+}
+
+#su-trouble:empty {
+  display: none;
+}
+
 #mm-start {
-  min-height: 52px;
-  font-size: 21px;
+  flex: none;
+  min-height: 56px;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#su-back {
+  flex: none;
 }
 
 button.wide {

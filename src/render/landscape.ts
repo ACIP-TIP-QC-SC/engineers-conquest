@@ -521,10 +521,45 @@ function soften(data: Uint8Array, w: number, h: number): void {
 }
 
 /** The two pictures the ground is painted with: its colours, and the share of each surface. */
-function groundPictures(map: MapDef): { colours: THREE.DataTexture; parts: THREE.DataTexture } {
+interface Pictures {
+  colours: THREE.DataTexture;
+  parts: THREE.DataTexture;
+}
+
+function groundPictures(map: MapDef): Pictures {
+  const [w, h] = [map.width * PX, map.height * PX];
+  const { colours, parts } = paintDots(map, 0, 0, w, h);
+  const texture = (data: Uint8Array, space: THREE.ColorSpace): THREE.DataTexture => {
+    const t = new THREE.DataTexture(data, w, h);
+    t.colorSpace = space;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  };
+  return { colours: texture(colours, THREE.SRGBColorSpace), parts: texture(parts, THREE.NoColorSpace) };
+}
+
+/** Paints the tiles of a part of the map again, after its ground changed. */
+function repaint(map: MapDef, pictures: Pictures, x: number, y: number, wide: number, high: number): void {
+  const across = map.width * PX;
+  const [x0, y0] = [Math.max(0, x) * PX, Math.max(0, y) * PX];
+  const [w, h] = [Math.min(map.width, x + wide) * PX - x0, Math.min(map.height, y + high) * PX - y0];
+  const fresh = paintDots(map, x0, y0, w, h);
+  for (const name of ['colours', 'parts'] as const) {
+    const data = pictures[name].image.data as Uint8Array;
+    // Not its outermost dots, which were blended with nothing.
+    for (let n = 1; n < h - 1; n++) data.set(fresh[name].subarray((n * w + 1) * 4, (n * w + w - 1) * 4), ((y0 + n) * across + x0 + 1) * 4);
+    pictures[name].needsUpdate = true;
+  }
+}
+
+/** The dots of both pictures, `w` by `h` of them from (x0, y0) on. */
+function paintDots(map: MapDef, x0: number, y0: number, w: number, h: number): { colours: Uint8Array; parts: Uint8Array } {
   const { width, height, ground, shapes } = map;
   const place = placeOf(map);
-  const [w, h] = [width * PX, height * PX];
   const colours = new Uint8Array(w * h * 4);
   const parts = new Uint8Array(w * h * 4);
   const paved = new Uint8Array(width * height);
@@ -538,9 +573,9 @@ function groundPictures(map: MapDef): { colours: THREE.DataTexture; parts: THREE
     const at = new Float32Array(across * (height + 1));
     for (let y = 0; y <= height; y++) for (let x = 0; x <= width; x++) at[y * across + x] = make(x, y);
     return (x, y) => {
-      const [x0, y0] = [Math.min(width - 1, x | 0), Math.min(height - 1, y | 0)];
-      const [u, v] = [x - x0, y - y0];
-      const o = y0 * across + x0;
+      const [tx, ty] = [Math.min(width - 1, x | 0), Math.min(height - 1, y | 0)];
+      const [u, v] = [x - tx, y - ty];
+      const o = ty * across + tx;
       return (at[o]! * (1 - u) + at[o + 1]! * u) * (1 - v) + (at[o + across]! * (1 - u) + at[o + across + 1]! * u) * v;
     };
   };
@@ -571,7 +606,7 @@ function groundPictures(map: MapDef): { colours: THREE.DataTexture; parts: THREE
   const town = between(away(ground, (k) => k === CITY));
   for (let py = 0; py < h; py++) {
     for (let px = 0; px < w; px++) {
-      const [x, y] = [(px + 0.5) / PX, (py + 0.5) / PX];
+      const [x, y] = [(x0 + px + 0.5) / PX, (y0 + py + 0.5) / PX];
       const here = (y | 0) * width + (x | 0);
       // Edges between kinds wander a little, except those of things people built.
       const bx = Math.max(0, Math.min(width - 1, (x + bendX(x, y) + (noise(x * 2.3, y * 2.3, 6) - 0.5) * 1.1) | 0));
@@ -617,9 +652,9 @@ function groundPictures(map: MapDef): { colours: THREE.DataTexture; parts: THREE
   // Salvage fields: scrap trodden into the ground.
   for (const f of map.fields) {
     const reach = f.radius + 1.6;
-    for (let py = Math.max(0, Math.floor((f.y - reach) * PX)); py < Math.min(h, (f.y + 1 + reach) * PX); py++) {
-      for (let px = Math.max(0, Math.floor((f.x - reach) * PX)); px < Math.min(w, (f.x + 1 + reach) * PX); px++) {
-        const [x, y] = [(px + 0.5) / PX, (py + 0.5) / PX];
+    for (let py = Math.max(0, Math.floor((f.y - reach) * PX) - y0); py < Math.min(h, (f.y + 1 + reach) * PX - y0); py++) {
+      for (let px = Math.max(0, Math.floor((f.x - reach) * PX) - x0); px < Math.min(w, (f.x + 1 + reach) * PX - x0); px++) {
+        const [x, y] = [(x0 + px + 0.5) / PX, (y0 + py + 0.5) / PX];
         const much = smooth(reach, f.radius - 0.4, Math.hypot(x - f.x - 0.5, y - f.y - 0.5) + (spots(x, y) - 0.5) * 3);
         const o = (py * w + px) * 4;
         const rust = [0x6b, 0x52, 0x3e];
@@ -629,17 +664,7 @@ function groundPictures(map: MapDef): { colours: THREE.DataTexture; parts: THREE
       }
     }
   }
-  const texture = (data: Uint8Array, space: THREE.ColorSpace): THREE.DataTexture => {
-    const t = new THREE.DataTexture(data, w, h);
-    t.colorSpace = space;
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = 4;
-    t.needsUpdate = true;
-    return t;
-  };
-  return { colours: texture(colours, THREE.SRGBColorSpace), parts: texture(parts, THREE.NoColorSpace) };
+  return { colours, parts };
 }
 
 /** What `buildLandscape` made. */
@@ -651,20 +676,23 @@ export interface Landscape {
   /** Trees and rocks, which have a simple version. */
   plants: ModelMesh[];
   ground: THREE.Material;
+  /** Shows the map again after bridge `k` fell: `map` has water where it stood. */
+  dropBridge: (k: number, map: MapDef, heights: Heights) => void;
 }
 
 /** The map's ground as 3D objects: ground, water, roads and scenery. `casters` get those that throw shadows. */
 export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Object3D[]): Landscape {
   const group = new THREE.Group();
-  const { colours, parts } = groundPictures(map);
-  const material = groundMaterial(colours, parts, map.width, map.height);
-  material.addEventListener('dispose', () => parts.dispose());
+  const pictures = groundPictures(map);
+  const material = groundMaterial(pictures.colours, pictures.parts, map.width, map.height);
+  material.addEventListener('dispose', () => pictures.parts.dispose());
   const ground = new THREE.Mesh(heights.geometry(false), material);
   ground.receiveShadow = true;
   group.add(ground);
   const place = placeOf(map);
+  let water: THREE.Mesh | null = null;
   if (map.ground.kind.includes(WATER)) {
-    const water = new THREE.Mesh(waterSheet(map), waterMaterial(place.water));
+    water = new THREE.Mesh(waterSheet(map), waterMaterial(place.water));
     water.receiveShadow = true;
     group.add(water);
   }
@@ -673,9 +701,20 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
   const marks = buildStreetMarks(map, heights);
   if (marks) group.add(marks);
   const small = new THREE.Group();
-  const plants = buildScenery(map, heights, group, small, casters);
+  const { plants, bridges } = buildScenery(map, heights, group, small, casters);
   group.add(small);
-  return { group, small, plants, ground: material };
+  const dropBridge = (k: number, now: MapDef, high: Heights): void => {
+    const change = (mesh: THREE.Mesh, to: THREE.BufferGeometry): void => {
+      mesh.geometry.dispose();
+      mesh.geometry = to;
+    };
+    change(ground, high.geometry(false));
+    if (water) change(water, waterSheet(now));
+    bridges[k]!.visible = false;
+    const [x, y, w, h] = allRects(map.shapes, map.shapes.bridges)[k]!;
+    repaint(now, pictures, x - 5, y - 5, w + 10, h + 10);
+  };
+  return { group, small, plants, ground: material, dropBridge };
 }
 
 /** The water's surface, a little wider than the lakes so that it meets the shore, with how deep it is at each corner (0..1). */
