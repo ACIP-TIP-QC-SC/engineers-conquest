@@ -72,7 +72,7 @@ test('the main menu offers the maps, and the Battle lab offers them and open gro
   const map = page.locator('#setup [data-pick="Map"]');
   await expect(map).toHaveText('Snowline City2 players');
   await map.click();
-  await expect(page.locator('.pick-list .words')).toHaveText(['Desert Lake2 players', 'Island City2 players', 'Snowline City2 players', 'Canyon Crossing4 players', 'Timber Valley4 players']);
+  await expect(page.locator('.pick-list .words')).toHaveText(['Desert Lake2 players', 'Island City2 players', 'Snowline City2 players', 'Canyon Crossing4 players', 'Timber Valley4 players', 'Crater Basin5 players', 'River Delta6 players', 'Grand Junction8 players']);
   await page.keyboard.press('Escape');
   await pick(page, 'Sort maps', 'Map name ↓');
   await map.click();
@@ -80,7 +80,7 @@ test('the main menu offers the maps, and the Battle lab offers them and open gro
   await page.keyboard.press('Escape');
   await page.locator('#su-back').click();
   await page.locator('#mm-lab').click();
-  await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City', 'Desert Lake', 'Island City', 'Canyon Crossing', 'Timber Valley']);
+  await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City', 'Desert Lake', 'Island City', 'Canyon Crossing', 'Timber Valley', 'Crater Basin', 'River Delta', 'Grand Junction']);
   // The map for four holds twice the units.
   await page.locator('#lab-maps [data-map="4"]').click();
   await expect(page.locator('#lab-total-0')).toContainText('/ 500');
