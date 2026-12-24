@@ -3,9 +3,15 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.30.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.30.1** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.30.1: units no longer stop moving (about 5 minutes)
+
+- [ ] **30-9 Force fire:** in a match, select a few soldiers together with a harvester, tap Force fire, then a spot of open ground close by. *The soldiers fire, the harvester goes on with its work, and everything else keeps moving.*
+- [ ] **30-10 The match that stopped:** if it is still under Continue, open it. *Units move again when you give an order.*
+- [ ] **30-11 Units far apart:** put units at your base and units near the middle of the map in one group, and send them to one spot. *Both halves set off at once.*
 
 ### v0.30.0: a new look and sound (about 15 minutes)
 

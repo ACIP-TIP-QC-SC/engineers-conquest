@@ -92,7 +92,15 @@ export interface LoadedMessage {
   error?: string;
 }
 
-export type FromWorker = SnapshotMessage | SavedMessage | LoadedMessage;
+/** The rules hit an error in the middle of a match, which can't go on. */
+export interface FailedMessage {
+  type: 'failed';
+  run: number;
+  tick: number;
+  error: string;
+}
+
+export type FromWorker = SnapshotMessage | SavedMessage | LoadedMessage | FailedMessage;
 
 /** Asks the repeat-check worker to play the same seed twice. */
 export interface VerifyRequest {

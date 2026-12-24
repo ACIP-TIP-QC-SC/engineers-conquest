@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.30.1: units no longer stop moving
+
+- **Force fire could stop the whole match.** With a unit without a weapon among those selected (a harvester, Sky
+  Crane, Tunnel Boring Machine, EMP Van, Recovery Rig or Fume Carrier), or with a Gyrocopter or Static Drone sent to a
+  spot far away, the rules hit an error in every update from then on. Units still answered, but nothing moved. Units
+  without a weapon now carry on with what they were doing, and aircraft fly there.
+- A saved match that stopped this way goes on again with Continue.
+- **An army spread over the map** no longer waits for its farthest units: those at the front could stand still for more
+  than a minute after an order. Units far apart now set off at once, as groups of their own.
+- Should the rules ever hit an error again, the game says so and keeps the last good save.
+
 ## 0.30.0: a new look and sound
 
 - **Infantry** rebuilt: every soldier is an engineer of their field, with the clothes, tools and gear of the trade.

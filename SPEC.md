@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.30.0)
+# Engineer's Conquest: game rules as built (v0.30.1)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -52,7 +52,7 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - **Attack move:** units stop to fight enemies within 13 tiles, then go on. When part of a group fights, the rest joins in.
 - Units hit by an enemy fire back; idle units help friends within 5 tiles.
 - **Walls** are obstacles, never targets. Units go round them. Only Force fire breaks one. The computer does the same, and force fires at a wall only when walls close off every way in.
-- **Force fire** hits whatever is at the spot, friend or foe, and stops when the unit or building aimed at is gone.
+- **Force fire** hits whatever is at the spot, friend or foe, and stops when the unit or building aimed at is gone. Units without a weapon don't take part and carry on with what they were doing.
 - **Routes:** when the way is blocked while units move, they take the next shortest way, or stop at the nearest spot they can reach.
 
 ## Allies

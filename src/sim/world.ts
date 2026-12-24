@@ -2461,6 +2461,8 @@ export class World {
         const fy = this.clampY(cmd.y ?? 0);
         const at = this.base ? this.whatStandsAt(fx, fy) : -1;
         for (const u of units) {
+          // Units without a weapon carry on with what they were doing.
+          if (this.base && UNITS[this.utype[u]!]!.weapon < 0) continue;
           this.resetOrder(u);
           this.order[u] = ORDER_FORCE_FIRE;
           this.fireX[u] = fx;
@@ -2818,8 +2820,43 @@ export class World {
       const cls = key >= cells || key < 0 ? this.classOf(list[0]!) : WIDE;
       const area = key >= cells ? key % cells : key;
       if (area < 0) continue;
-      this.startPart(list.sort((a, b) => a - b), want, mode, loop, thenGuard, cls, area);
+      for (const near of this.together(list.sort((a, b) => a - b), want)) this.startPart(near, want, mode, loop, thenGuard, cls, area, list.length);
     }
+  }
+
+  /**
+   * Units spread over the map don't wait for each other: those that stand close
+   * together make up a group each, starting with the ones nearest to the first
+   * stop. How close is close grows with the army, so one formation stays whole.
+   */
+  private together(units: number[], want: readonly number[]): number[][] {
+    const { groupReach, formationSpacing } = this.config.orders;
+    const reach = groupReach + ((this.columns(units.length) * formationSpacing * 3) >> 1);
+    const groups: number[][] = [];
+    let rest = units;
+    while (rest.length > 0) {
+      let first = rest[0]!;
+      let bestD = -1;
+      for (const u of rest) {
+        const d = F.distance(this.x[u]!, this.y[u]!, want[0]!, want[1]!);
+        if (bestD < 0 || d < bestD) {
+          first = u;
+          bestD = d;
+        }
+      }
+      const [x, y] = [this.x[first]!, this.y[first]!];
+      const close = (u: number): boolean => F.distance(this.x[u]!, this.y[u]!, x, y) <= reach;
+      groups.push(rest.filter(close));
+      rest = rest.filter((u) => !close(u));
+    }
+    return groups;
+  }
+
+  /** How many units stand side by side in a formation of n. */
+  private columns(n: number): number {
+    let cols = 1;
+    while (cols * cols < n) cols++;
+    return cols;
   }
 
   /** Ordered stops moved to the nearest ground in an area, a unit's width from rock. */
@@ -2844,14 +2881,15 @@ export class World {
     thenGuard: number,
     cls: number,
     area: number,
+    /** How many units got the order, this group and the others with it. */
+    total: number,
   ): void {
     const n = units.length;
     const gap = this.config.orders.formationSpacing;
     // Stops keep a unit's width from rock, the same as the leader point, so it can reach them.
     const map = this.viewOf(this.team[units[0]!]!);
     const stops = this.stopsFor(map, want, cls, area);
-    let cols = 1;
-    while (cols * cols < n) cols++;
+    const cols = this.columns(n);
     // Rows from the front (top of the map) back, then left to right in each row.
     const byRow = [...units].sort((a, b) => this.y[a]! - this.y[b]! || a - b);
     const rows = Math.ceil(n / cols);
@@ -2890,7 +2928,8 @@ export class World {
     };
     // A crowd can't all reach their exact places: the bigger the formation, the
     // farther from its place a blocked unit may stop and still count as arrived.
-    const slack = this.config.orders.stuckRadius + ((cols * gap) >> 1);
+    // Groups with the same order share the spot, so all of them count.
+    const slack = this.config.orders.stuckRadius + ((this.columns(total) * gap) >> 1);
     const order = mode === MOVE_ATTACK ? ORDER_ATTACK_MOVE : mode === MOVE_FORCE ? ORDER_FORCE_MOVE : ORDER_MOVE;
     for (const u of units) {
       this.order[u] = order;
@@ -3403,6 +3442,11 @@ export class World {
       case ORDER_HARVEST:
         return this.base ? this.base.steerHarvester(i) : 0;
       case ORDER_FORCE_FIRE: {
+        if (this.base && UNITS[this.utype[i]!]!.weapon < 0) {
+          // Matches saved before 0.30.1 can hold this order for a unit without a weapon.
+          this.resetOrder(i);
+          return 0;
+        }
         const [fx, fy] = this.fireSpot(i);
         if (UNITS[this.utype[i]!]!.passes) return this.flyOver(i, fx, fy);
         if (F.distance(x, y, fx, fy) <= this.nearFor(i, near, fx, fy) && this.canReach(i, fx, fy)) return 0;
@@ -3517,6 +3561,8 @@ export class World {
     const y = this.y[i]!;
     const cls = this.classOf(i);
     const team = this.team[i]!;
+    // Aircraft need no route, and there is none for them.
+    if (cls === AIR) goalCell = -1;
     const map = this.viewOf(team);
     const jammed = this.jam[i]! >= 2;
     let tx = px;
