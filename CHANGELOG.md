@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.35.0: faster big battles
+
+- **Drawing** a crowded battle takes the graphics chip about a quarter of the model work it took before. Shadows and far
+  crowds use plainer models, models share their corners, and only what is in view is sent. The look stays the same.
+- **Rules** take about a third less time in the 1,000-unit fight. Every battle plays out exactly as before.
+- When the frame rate stays below 56, the picture first becomes slightly less sharp, and only then do models become
+  simpler. Sharpness comes back when the fight calms down. The speed test now does this too, keeps its models, and its
+  end screen says how far the sharpness went down.
+- No rules changed, and saved matches still load.
+
 ## 0.31.0: volume sliders, enemy health bars, more trees, and a longer Bastion Cannon
 
 - **Volumes:** Music, Sound effects and Voices are sliders from Off to 100%. Your old setting carries over.

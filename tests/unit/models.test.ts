@@ -28,12 +28,12 @@ describe('unit models', () => {
     expect(far).toBeLessThan(usual * 0.7);
   });
 
-  it('has a barest version for shadows with far fewer triangles', () => {
-    for (const { id } of UNITS) {
+  it('has a barest version for shadows, about half as heavy for the soldiers who make up the crowds', () => {
+    for (const { id, look } of UNITS) {
       const [far, barest] = ([2, 3] as const).map((level) => parts(id).reduce((n, p) => n + build(p, level).triangles, 0)) as [number, number];
       expect(barest, id).toBeGreaterThan(20);
-      // The plain test tank has little left to take away.
-      expect(barest, id).toBeLessThan(far * (far > 300 ? 0.75 : 1));
+      // Vehicles are plain boxes by level 2, with little left to take away.
+      expect(barest, id).toBeLessThan(far * (look === 'infantry' ? 0.55 : 0.95));
     }
   });
 
