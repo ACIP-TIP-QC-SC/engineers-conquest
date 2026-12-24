@@ -7,6 +7,8 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.35.0 | 2026-12-24 19:28 | Faster big battles: plainer models for shadows and far crowds, faster rules with the same results, and a picture that loses a little sharpness before models get simpler. Also put v0.34.0 live |
+| 0.34.0 | 2026-12-24 19:28 (with 0.35.0) | Three maps: Crater Basin for five players, River Delta for six and Grand Junction for eight, with 1,000 units a match shared out equally |
 | 0.33.0 | 2026-12-24 18:56 | The skirmish setup screen: a row for each player with side, color, starting spot and team, maps in a list, and match options (short game, crates, Superweapons, build off allies, destroyable bridges, instant capture, game speed, credits). Also put v0.31.0, v0.31.1 and v0.32.0 live |
 | 0.32.0 | 2026-12-24 18:56 (with 0.33.0) | Engineers for all four factions, who repair buildings (Civil's are faster), and three tech buildings on the maps that only an Engineer can occupy: the Tech Oil Derrick makes your salvage fields refill faster, the Tech Hospital heals soldiers nearby, the Tech Outpost repairs vehicles nearby |
 | 0.31.1 | 2026-12-24 18:56 (with 0.33.0) | A fix for matches in which units answered but no longer moved, after Force fire with an unarmed unit or an aircraft; armies spread over the map set off at once |
