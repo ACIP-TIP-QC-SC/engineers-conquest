@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, FACTIONS, MAPS, MAP_CANYON, isForFour, labCapOf, unitCapOf, type MapDef } from '../../src/sim/catalog';
+import { BUILDINGS, FACTIONS, MAPS, MAP_CANYON, MAP_CRATER, MAP_DELTA, MAP_JUNCTION, isForFour, labCapOf, playerCapOf, unitCapOf, type MapDef } from '../../src/sim/catalog';
 import { FlowFieldBuilder } from '../../src/sim/flowfield';
 import { DIR_X, DIR_Y, HAUL, SMALL, TileMap, WIDE } from '../../src/sim/map';
 import { B_DONE, canPlace, PLACE_BLOCKED, PLACE_BRIDGE, PLACE_OK, PLACE_SLOPE } from '../../src/sim/placement';
@@ -30,13 +30,16 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
   const map = mapOf(m);
   const g = m.ground;
 
-  it('is the same turned half a turn, so neither start has an edge', () => {
+  it('is the same turned half a turn (for five: mirrored left to right), so neither start has an edge', () => {
+    const { across } = m.shapes;
     const last = m.width * m.height - 1;
     for (let c = 0; c <= last; c++) {
-      if (g.kind[c] !== g.kind[last - c] || g.level[c] !== g.level[last - c]) throw new Error(`tile ${c % m.width}, ${Math.trunc(c / m.width)} differs`);
+      const o = across ? c - (c % m.width) + m.width - 1 - (c % m.width) : last - c;
+      if (g.kind[c] !== g.kind[o] || g.level[c] !== g.level[o]) throw new Error(`tile ${c % m.width}, ${Math.trunc(c / m.width)} differs`);
     }
     for (const f of m.fields) {
-      expect(m.fields.some((o) => o.amount === f.amount && Math.abs(o.x - (m.width - 1 - f.x)) <= 5 && Math.abs(o.y - (m.height - 1 - f.y)) <= 5)).toBe(true);
+      const y = across ? f.y : m.height - 1 - f.y;
+      expect(m.fields.some((o) => o.amount === f.amount && Math.abs(o.x - (m.width - 1 - f.x)) <= 5 && Math.abs(o.y - y) <= 5)).toBe(true);
     }
   });
 
@@ -141,7 +144,7 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
     // As many for each start: every one has another across the map (or is its own).
     for (const t of m.tech) {
       const { w, h } = BUILDINGS[t.type]!;
-      expect(m.tech.some((o) => o.type === t.type && Math.abs(o.x - (m.width - w - t.x)) <= 1 && Math.abs(o.y - (m.height - h - t.y)) <= 1)).toBe(true);
+      expect(m.tech.some((o) => o.type === t.type && Math.abs(o.x - (m.width - w - t.x)) <= 1 && Math.abs(o.y - (m.shapes.across ? t.y : m.height - h - t.y)) <= 1)).toBe(true);
     }
   });
 
@@ -225,6 +228,42 @@ describe('the trees of Timber Valley', () => {
       const h = middle(m, p);
       for (const c of trees) expect(Math.hypot((c % m.width) - (h % m.width), Math.trunc(c / m.width) - Math.trunc(h / m.width))).toBeGreaterThan(15);
     }
+  });
+});
+
+describe.each([
+  [MAP_CRATER, 5],
+  [MAP_DELTA, 6],
+  [MAP_JUNCTION, 8],
+] as const)('map %i, for %i players', (k, players) => {
+  const m = MAPS[k]!;
+  /** The starts in the order they lie round the middle of the map. */
+  const ring = m.hq.map((_, p) => p).sort((a, b) => angle(a) - angle(b));
+  function angle(p: number): number {
+    return Math.atan2(m.hq[p]![1] + 2 - m.height / 2, m.hq[p]![0] + 2 - m.width / 2);
+  }
+  const far = (x: number, y: number, p: number): number => Math.hypot(m.hq[p]![0] + 2 - x, m.hq[p]![1] + 2 - y);
+
+  it('has a start for each player, with ways of much the same length to both neighbours', () => {
+    expect(m.hq.length).toBe(players);
+    expect(new Set(m.hq.map(String)).size).toBe(players);
+    const map = mapOf(m);
+    const ways = ring.map((p, n) => wayLength(map, middle(m, p), middle(m, ring[(n + 1) % players]!), WIDE));
+    expect(Math.min(...ways)).toBeGreaterThan(5 * 85);
+    expect(Math.max(...ways) / Math.min(...ways)).toBeLessThan(1.35);
+  });
+
+  it('gives each start two fields of its own close by, and as many within reach as the others', () => {
+    const near = m.hq.map((_, p) => m.fields.filter((f) => far(f.x, f.y, p) < 28).length);
+    const reach = m.hq.map((_, p) => m.fields.filter((f) => far(f.x, f.y, p) < 58).length);
+    expect(Math.min(...near)).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...reach) - Math.min(...reach)).toBeLessThanOrEqual(2);
+  });
+
+  it('shares out 1,000 units', () => {
+    expect(playerCapOf(players) * players).toBeLessThanOrEqual(1000);
+    expect(unitCapOf(m)).toBeGreaterThan(playerCapOf(players) * players);
+    expect(labCapOf(m)).toBe(500);
   });
 });
 

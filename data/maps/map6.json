@@ -1,0 +1,65 @@
+{
+  "_note": "See map1.json for how to read this. across 1: a map for five. The file has the left half, and every shape is there again mirrored left to right; what lies on the middle line is there once. more holds the starts after hq: the five make a ring, each about 108 tiles from its two neighbours. The high ground in the middle, with the lake in its crater, is given here as one half.",
+  "name": "Crater Basin",
+  "look": "ash",
+  "width": 232,
+  "height": 208,
+  "across": 1,
+  "hq": [114, 18],
+  "more": [[26, 82], [60, 184]],
+  "lab": [[66, 74], [66, 152]],
+  "plateaus": [
+    [[116, 82], [100, 82], [85, 97], [85, 121], [90, 137], [116, 137]]
+  ],
+  "ramps": [
+    [110, 75, 12, 7, "S"],
+    [78, 102, 7, 12, "E"],
+    [92, 137, 12, 7, "N"]
+  ],
+  "mountains": [
+    [[80, 60], [90, 54], [98, 62], [92, 72], [80, 72]],
+    [[58, 118], [68, 114], [74, 124], [70, 136], [58, 132]],
+    [[106, 158], [116, 154], [116, 172], [106, 168]],
+    [[0, 0], [50, 0], [42, 14], [22, 18], [14, 36], [0, 44]],
+    [[0, 160], [12, 164], [22, 182], [20, 208], [0, 208]]
+  ],
+  "water": [
+    [[116, 98], [107, 100], [103, 109], [106, 118], [116, 121]]
+  ],
+  "rough": [
+    [[60, 88], [72, 86], [72, 96], [62, 98]],
+    [[84, 150], [96, 150], [94, 160], [84, 158]]
+  ],
+  "blocks": [
+    [56, 66, 5, 5],
+    [64, 62, 5, 5],
+    [40, 124, 5, 5],
+    [40, 132, 5, 5],
+    [98, 176, 5, 5]
+  ],
+  "roads": [
+    [[116, 28], [116, 74]],
+    [[36, 90], [54, 104], [78, 108]],
+    [[68, 180], [82, 164], [98, 143]],
+    [[116, 34], [76, 46], [46, 74], [36, 88], [34, 118], [50, 156], [62, 178]]
+  ],
+  "fields": [
+    {"x": 98, "y": 12, "radius": 3, "amount": 12000},
+    {"x": 28, "y": 63, "radius": 3, "amount": 12000},
+    {"x": 14, "y": 100, "radius": 3, "amount": 12000},
+    {"x": 76, "y": 200, "radius": 3, "amount": 12000},
+    {"x": 42, "y": 178, "radius": 3, "amount": 12000},
+    {"x": 66, "y": 34, "radius": 3, "amount": 12000},
+    {"x": 24, "y": 138, "radius": 3, "amount": 12000},
+    {"x": 116, "y": 194, "radius": 3, "amount": 12000},
+    {"x": 116, "y": 90, "radius": 3, "amount": 12000},
+    {"x": 95, "y": 119, "radius": 3, "amount": 12000}
+  ],
+  "tech": [
+    {"id": "oilDerrick", "x": 115, "y": 52},
+    {"id": "oilDerrick", "x": 58, "y": 76},
+    {"id": "oilDerrick", "x": 78, "y": 156},
+    {"id": "techHospital", "x": 94, "y": 100},
+    {"id": "techOutpost", "x": 115, "y": 129}
+  ]
+}

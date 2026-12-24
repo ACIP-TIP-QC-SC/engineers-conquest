@@ -10,6 +10,17 @@
   end screen says how far the sharpness went down.
 - No rules changed, and saved matches still load.
 
+## 0.34.0: maps for five, six and eight players
+
+- **Crater Basin** for five: dark lava ground, bases in a ring, and a green plateau with a crater lake in the middle.
+- **River Delta** for six: a base between each two arms of the river, bridges to both neighbors, and an island with four fields.
+- **Grand Junction** for eight: autumn country round a city where the roads of all eight bases meet.
+- **Units:** a match holds 1,000 in all, shared out equally: 200 each with five players, 166 with six, 125 with eight.
+  With up to four players it stays 250 each.
+- **Speed:** when a building goes up or comes down, routes are worked out again only where the map changed. The slowest
+  updates of the rules take less than half as long, on the older maps too. Results are the same to the last unit.
+- Saved matches still load.
+
 ## 0.33.0: the skirmish setup screen and match options
 
 - **Skirmish setup** replaces the list of choices in the main menu. One row for each player: who plays there and how
