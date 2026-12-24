@@ -55,5 +55,7 @@ export default defineConfig({
     // GitHub's computers can be several times slower than usual. Speed is checked in tests/speed, by its own numbers.
     testTimeout: 60_000,
     environment: 'node',
+    // Whole matches are played in some tests; a slow build computer needs more than the usual 5 seconds.
+    testTimeout: 30_000,
   },
 });
