@@ -174,6 +174,8 @@ const RANGE_GROUND = new THREE.Color(0xffb03a);
 const RANGE_AIR = new THREE.Color(0x5ec8ff);
 /** Green for repair buildings. */
 const RANGE_REPAIR = new THREE.Color(0x6ee77a);
+/** The circle close round a defense that it can't fire into. */
+const RANGE_CLOSE = 0xff4a3a;
 const GHOST_MAX = 32;
 const GHOST_OK = new THREE.Color(0x6fe07a);
 const GHOST_BAD = new THREE.Color(0xff5a4a);
@@ -196,6 +198,8 @@ const MAX_MARKERS = 64;
 const BAR_W = 1.5;
 const BAR_H = 0.2;
 const BAR_Y = 1.7;
+/** A soldier's bar is shorter when it always shows, so that those of a crowd don't run together. */
+const BAR_W_SOLDIER = 0.7;
 /** How dark the fog of war is (0..255): ground seen before, and ground never seen. */
 const FOG_DIM = 115;
 const FOG_DARK = 205;
@@ -512,6 +516,8 @@ export class BattleScene {
   private playerColours: THREE.Color[] = [];
   /** Each player's colour, also with two players: tech buildings show who holds them. */
   private holderColours: THREE.Color[] = [];
+  /** Which players are the player's enemies: their health bars always show. */
+  private foes: readonly boolean[] = [];
   /** The last building snapshot, for blasts where a building fell. */
   private lastBuildings: Int32Array = new Int32Array(0);
   /** A green stub on the roof for each soldier inside. */
@@ -524,6 +530,9 @@ export class BattleScene {
   private ghostModel: ModelMesh | null = null;
   /** How far a defense being placed will fire: a faint disc with a bright edge, laid on the ground. */
   private readonly rangeMark: THREE.Group;
+  private readonly rangeParts: readonly THREE.Mesh[];
+  /** How near is too near for it: a red disc in the middle of that circle. */
+  private readonly closeMark: THREE.Group;
   /** Where the circle lies now: x, z and radius. */
   private rangeShown: [number, number, number] = [-1, -1, 0];
   /** Middles of the player's finished repair buildings, in tiles. */
@@ -638,9 +647,17 @@ export class BattleScene {
     edge.frustumCulled = false;
     disc.renderOrder = 2; // over the fog
     edge.renderOrder = 2;
+    this.rangeParts = [disc, edge];
     this.rangeMark = new THREE.Group().add(disc, edge);
     this.rangeMark.visible = false;
     this.scene.add(this.rangeMark);
+    const near = [new THREE.Mesh(roundSheet(0, 1, 6), overlay(RANGE_CLOSE, 0.22)), new THREE.Mesh(roundSheet(0.96, 1, 1), overlay(RANGE_CLOSE, 0.9))];
+    for (const m of near) {
+      m.frustumCulled = false;
+      m.renderOrder = 2;
+    }
+    this.closeMark = new THREE.Group().add(...near);
+    this.rangeMark.add(this.closeMark);
 
     // The selected building: a bright outline, and a flag on a line to its rally point.
     const lineMat = new THREE.LineBasicMaterial({ color: 0x7dff8a, depthTest: false, transparent: true });
@@ -824,10 +841,11 @@ export class BattleScene {
 
   /**
    * The factions in the match (player first), so units take their faction's colours; null for the tank tests.
-   * With more than two players, `colours` tells whose is whose.
+   * With more than two players, `colours` tells whose is whose. `foes`: which players are enemies.
    */
-  setFactions(f: readonly number[] | null, colours: readonly string[] = []): void {
+  setFactions(f: readonly number[] | null, colours: readonly string[] = [], foes: readonly boolean[] = []): void {
     this.factions = f;
+    this.foes = foes;
     this.playerColours = f && f.length > 2 ? colours.map((c) => new THREE.Color(c)) : [];
     this.holderColours = colours.map((c) => new THREE.Color(c));
     // Built now, so that the match doesn't stutter when the first of a kind goes up.
@@ -952,8 +970,8 @@ export class BattleScene {
         this.tmp.makeTranslation(cx + px, base + PILLBOX_ROOF, cz + pz).toArray(pip, ns++ * 16);
       }
       const hp = buf[o + BS_HP]!;
-      if (hp >= t.hp) continue;
-      // A bar over a damaged building, facing the camera.
+      if (hp >= t.hp && !(this.foes[owner] && t.role !== 'wall' && t.role !== 'fence')) continue;
+      // A bar over a damaged building and over every enemy one (whole walls aside), facing the camera.
       const f = Math.max(0, Math.min(1, hp / t.hp));
       const bw = Math.min(3, t.w * 0.8);
       const by = base + height + 0.9;
@@ -1107,6 +1125,11 @@ export class BattleScene {
     for (const h of this.heaps) h.end();
   }
 
+  /** How many health bars show over units. */
+  get unitBars(): number {
+    return this.barFills.count;
+  }
+
   /** The range circle shown now while placing a defense: centre and radius in tiles, or null. */
   get placingRange(): [number, number, number] | null {
     const m = this.rangeMark;
@@ -1164,8 +1187,25 @@ export class BattleScene {
     const reach = (t.mends || t.heals ? ECONOMY.bayRadius : mends ? t.scrubTiles * SUB : defenseReach(t)) / SUB;
     this.rangeMark.visible = reach > 0;
     if (reach > 0) {
+      const close = mends ? 0 : WEAPONS[t.weapon]!.minRange;
+      this.closeMark.visible = close > 0;
+      if (close > 0) this.layClose(tx + t.w / 2, ty + t.h / 2, (close + ((Math.max(t.w, t.h) * SUB) >> 1)) / SUB);
       this.layRange(tx + t.w / 2, ty + t.h / 2, reach, !mends);
       for (const m of this.rangeMaterials) m.color.copy(mends ? RANGE_REPAIR : WEAPONS[t.weapon]!.ground ? RANGE_GROUND : RANGE_AIR);
+    }
+  }
+
+  /** Lays the disc a defense can't fire into on the ground round (x, z). */
+  private layClose(x: number, z: number, reach: number): void {
+    for (const part of this.closeMark.children as THREE.Mesh[]) {
+      const pos = part.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const share = part.geometry.getAttribute('share') as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const r = share.getY(i) * reach;
+        const [dx, dz] = [Math.cos(share.getX(i)) * r, Math.sin(share.getX(i)) * r];
+        pos.setXYZ(i, dx, this.heightAt(x + dx, z + dz) + 0.12, dz);
+      }
+      pos.needsUpdate = true;
     }
   }
 
@@ -1176,7 +1216,7 @@ export class BattleScene {
     this.rangeShown = [x, z, reach];
     this.rangeMark.position.set(x, 0, z);
     const bonus = shoots && this.high(x, z) ? COMBAT.highGroundRange / SUB : 0;
-    for (const part of this.rangeMark.children as THREE.Mesh[]) {
+    for (const part of this.rangeParts) {
       const pos = part.geometry.getAttribute('position') as THREE.BufferAttribute;
       const share = part.geometry.getAttribute('share') as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) {
@@ -1210,10 +1250,10 @@ export class BattleScene {
   /** Outlines the selected building and shows its rally point, or hides both with null. */
   setBuildingMark(m: BuildingMark | null): void {
     this.outline.visible = m !== null;
-    // A selected repair building or Scrubber Tower shows its reach, unless a building being placed is showing its own.
+    // A selected repair building, Scrubber Tower or Bastion Cannon shows its reach, unless a building being placed is showing its own.
     if (!this.ghostMesh.visible) {
       const t = m?.type === undefined ? undefined : BUILDINGS[m.type]!;
-      if (m && t && helpsNear(t)) this.showRange(t, m.tx, m.ty);
+      if (m && t && (helpsNear(t) || (WEAPONS[t.weapon]?.minRange ?? 0) > 0)) this.showRange(t, m.tx, m.ty);
       else this.rangeMark.visible = false;
     }
     const rally = m !== null && m.rallyX !== undefined && m.rallyZ !== undefined;
@@ -1873,28 +1913,32 @@ export class BattleScene {
         this.pos.z += this.drawZ[i]!;
         this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(pip, aboard++ * 16);
       }
-      if (!(this.drawFlags[i]! & FLAG_ALIVE) || (!this.selected[i] && !this.underRepair(i, next))) continue;
+      if (!(this.drawFlags[i]! & FLAG_ALIVE)) continue;
       const x = this.drawX[i]!;
       const z = this.drawZ[i]!;
       const g = this.drawY[i]!;
+      const owner = (this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & 3;
+      const foe = this.foes[owner] === true;
+      if (foe ? !this.frustum.containsPoint(this.pos.set(x, g + 1, z)) : !this.selected[i] && !this.underRepair(i, next)) continue;
+      const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
+      const wide = foe && type?.look === 'infantry' ? BAR_W_SOLDIER : BAR_W;
       if (this.selected[i]) this.layRing(ring, picked++, x, g, z, this.drawAir[i] === 1);
       const bar = g + this.drawTall[i]! + BAR_Y;
       this.pos.set(x, bar, z);
-      const edge = this.playerColours[(this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & 3];
+      const edge = this.playerColours[owner];
       if (edge) {
-        this.scl.set(BAR_W + BAR_EDGE, BAR_H + BAR_EDGE, 1);
+        this.scl.set(wide + BAR_EDGE, BAR_H + BAR_EDGE, 1);
         this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, backs * 16);
         writeColour(backCol, backs++, edge);
       }
-      this.scl.set(BAR_W + 0.08, BAR_H + 0.08, 1);
+      this.scl.set(wide + 0.08, BAR_H + 0.08, 1);
       this.tmp.compose(this.pos, this.billboard, this.scl).toArray(back, backs * 16);
       writeColour(backCol, backs++, BAR_BACK);
-      const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
       const maxHp = !type || type.index === 0 ? CONFIG.tank.hp : fullHp(type.index, rank, (next[i * UNIT_STRIDE + U_STATE]! & STATE_PLATED) !== 0);
       const f = Math.max(0, Math.min(1, next[i * UNIT_STRIDE + U_HP]! / maxHp));
       // Start the fill at the bar's left edge, measured along the camera's right.
-      this.pos.set(-BAR_W / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(x, bar, z));
-      this.scl.set(Math.max(0.001, BAR_W * f), BAR_H, 1);
+      this.pos.set(-wide / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(x, bar, z));
+      this.scl.set(Math.max(0.001, wide * f), BAR_H, 1);
       this.tmp.compose(this.pos, this.billboard, this.scl).toArray(fill, k * 16);
       this.col.setHSL((f * 120) / 360, 0.85, 0.5);
       fillCol[k * 3] = this.col.r;

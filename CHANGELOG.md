@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.32.0: Engineers and tech buildings
+
+- **Engineers**, a new unit for every faction, trained at its barracks for 400 Scrap: unarmed, each dressed and equipped
+  as an engineer of their field. They repair buildings for free, 24 HP a second; Civil Engineers 36.
+- **Tech buildings** stand on every map and belong to nobody at first. Only an Engineer can occupy one, one Engineer in
+  each: the **Tech Oil Derrick** makes Scrap grow back faster in the fields your harvesters work, the **Tech Hospital**
+  heals your soldiers near it, and the **Tech Outpost** repairs your vehicles near it, as a repair building does.
+- A tech building can't be destroyed: shot down to nothing, its Engineer is driven out and it is free again.
+- The computer players train Engineers, occupy tech buildings and repair their bases with them.
+- Three new voice lines, for a tech building taken and lost. Saved matches still load; tech buildings come with a new match.
+
+## 0.31.0: volume sliders, enemy health bars, more trees, and a longer Bastion Cannon
+
+- **Volumes:** Music, Sound effects and Voices are sliders from Off to 100%. Your old setting carries over.
+- **Enemy units and buildings** always show their health bar while you can see them. Enemy walls show it once damaged.
+- **Bastion Cannon:** 20% more range (15.6 tiles instead of 13), and it sees far enough for it. It can't fire at
+  anything within 3 tiles of its walls. Placing or tapping it shows both circles: orange for its reach, red for too close.
+- **Timber Valley:** about 1,300 more trees, alone and in small groves. Units go round them, nothing can be built on
+  them, and shots pass over them. The main ways for armies stay open.
+- Saved matches still load.
+
 ## 0.30.0: a new look and sound
 
 - **Infantry** rebuilt: every soldier is an engineer of their field, with the clothes, tools and gear of the trade.

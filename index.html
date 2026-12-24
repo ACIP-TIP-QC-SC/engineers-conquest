@@ -263,31 +263,16 @@
         <section id="sound-settings" aria-label="Sound">
           <div class="pairs">
             <div class="group">
-              <span class="label">Music</span>
-              <div class="row">
-                <button type="button" data-volume="music" data-loud="0">Off</button>
-                <button type="button" data-volume="music" data-loud="1">Low</button>
-                <button type="button" data-volume="music" data-loud="2">Mid</button>
-                <button type="button" data-volume="music" data-loud="3">Full</button>
-              </div>
+              <span class="label">Music <output></output></span>
+              <input type="range" class="slider" data-volume="music" min="0" max="100" step="5" aria-label="Music">
             </div>
             <div class="group">
-              <span class="label">Sound effects</span>
-              <div class="row">
-                <button type="button" data-volume="effects" data-loud="0">Off</button>
-                <button type="button" data-volume="effects" data-loud="1">Low</button>
-                <button type="button" data-volume="effects" data-loud="2">Mid</button>
-                <button type="button" data-volume="effects" data-loud="3">Full</button>
-              </div>
+              <span class="label">Sound effects <output></output></span>
+              <input type="range" class="slider" data-volume="effects" min="0" max="100" step="5" aria-label="Sound effects">
             </div>
             <div class="group">
-              <span class="label">Voices</span>
-              <div class="row">
-                <button type="button" data-volume="voices" data-loud="0">Off</button>
-                <button type="button" data-volume="voices" data-loud="1">Low</button>
-                <button type="button" data-volume="voices" data-loud="2">Mid</button>
-                <button type="button" data-volume="voices" data-loud="3">Full</button>
-              </div>
+              <span class="label">Voices <output></output></span>
+              <input type="range" class="slider" data-volume="voices" min="0" max="100" step="5" aria-label="Voices">
             </div>
             <div class="group">
               <span class="label">Captions</span>
@@ -404,7 +389,8 @@
             <tr><th>Move</th><td>Tap the ground</td></tr>
             <tr><th>Attack</th><td>Tap an enemy unit or building. What your selected units are attacking is marked in red. Your units have your faction's trim; a darker body means the enemy when both sides play the same faction</td></tr>
             <tr><th>Attack everything on the way</th><td>Attack move, then tap the ground or an enemy building</td></tr>
-            <tr><th>Defenses</th><td>Fire on their own at enemies in range. Low power slows them; with no power they stop (the Pillbox needs none)</td></tr>
+            <tr><th>Defenses</th><td>Fire on their own at enemies in range. Low power slows them; with no power they stop (the Pillbox needs none). A Bastion Cannon reaches farthest of all, but not into the red circle close round it: keep something else there</td></tr>
+            <tr><th>Health bars</th><td>Enemies you can see always show theirs. Your own units show it while selected, your buildings once damaged</td></tr>
             <tr><th>Win</th><td>Destroy the enemy's HQ. Lose yours and the match is lost, whatever else still stands</td></tr>
             <tr><th>Computer levels</th><td>Easy, Moderate, Hard and Expert, chosen in the New match menu for every computer in the match, your ally too. The computer starts with the same HQ and Scrap as you, pays the same prices and sees only what its side sees. Higher levels build, expand, scout and attack better. When something of its base is destroyed, it builds it again</td></tr>
             <tr><th>Four players</th><td>Canyon Crossing and Timber Valley are for four: 2 v 2 with a computer ally, or free for all. Roofs, turrets and dots on the minimap take each player's color: you are green, your ally blue, and the others red and yellow (blue too in a free for all). You see what your ally sees. A player whose HQ falls is out. In 2 v 2 your ally fights on without you, and you win if they win. From minute 25 the computers attack with everything they have</td></tr>

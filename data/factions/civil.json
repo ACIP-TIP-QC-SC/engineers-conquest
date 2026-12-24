@@ -443,11 +443,12 @@
       "hp": 1690,
       "tier": 2,
       "requires": ["materialsTestingLab"],
-      "sight": 15,
+      "sight": 17,
       "weapon": {
         "type": "explosive",
         "damage": 170,
-        "range": 13312,
+        "range": 15974,
+        "minRange": 3072,
         "reload": 52,
         "speed": 2048,
         "splash": 768
