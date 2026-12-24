@@ -12,13 +12,12 @@ import { FILES, type Line } from './voices';
 export type Loop = 'treads' | 'wheels' | 'steps' | 'rotors' | 'fire' | 'hum' | 'gas' | 'wind' | 'water';
 /** How much of each loop is heard, and from which side. */
 export type Surround = Partial<Record<Loop, { loud: number; side: number }>>;
-/** Volume settings: 0 off, 1 low, 2 medium, 3 full. */
+/** Volume settings, in percent; 0 is off. */
 export interface Volumes {
   music: number;
   effects: number;
   voices: number;
 }
-const VOLUME = [0, 0.3, 0.6, 1] as const;
 const BUS = { music: 0.55, effects: 0.8, voices: 0.95 } as const;
 /** Music and effects step back while somebody speaks. */
 const DUCKED = 0.45;
@@ -39,7 +38,7 @@ export class Sound {
   private readonly loops = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode; silentSince: number }>();
   private readonly clips = new Map<string, Promise<ArrayBuffer | null>>();
   private voice: AudioBufferSourceNode | null = null;
-  private volumes: Volumes = { music: 2, effects: 2, voices: 2 };
+  private volumes: Volumes = { music: 60, effects: 60, voices: 60 };
   private song = 0;
   private bar = 0;
   private nextBar = -1;
@@ -105,7 +104,7 @@ export class Sound {
   setVolumes(v: Volumes): void {
     this.volumes = { ...v };
     if (!this.ctx) return;
-    for (const b of ['music', 'effects', 'voices'] as const) this.bus[b].gain.setTargetAtTime((VOLUME[v[b]] ?? 0) * BUS[b], this.ctx.currentTime, 0.05);
+    for (const b of ['music', 'effects', 'voices'] as const) this.bus[b].gain.setTargetAtTime((v[b] / 100) * BUS[b], this.ctx.currentTime, 0.05);
     if (v.voices === 0) this.hush();
   }
 

@@ -7,6 +7,7 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.30.0 | 2026-12-24 11:16 | A new look and sound: infantry that look like engineers of their field, new mechs and vehicles, richer buildings and ground, moving pictures for explosions, acid, fire and lightning, a new interface, and new sound effects |
 | 0.29.1 | 2026-12-23 13:13 | Roads that meet end to end carry on instead of fading out, as on the bridges of Timber Valley and Canyon Crossing |
 | 0.29.0 | 2026-12-23 12:38 | Pictures of units and buildings on the cards, map pictures, icons on the buttons, steel panels. This completes Phase 6 (art and sound). Also put v0.26.0, v0.27.0 and v0.28.0 live |
 | 0.28.0 | 2026-12-23 12:38 (with 0.29.0) | Sound effects, music for each faction, 77 voice lines with placeholder voices, volume settings and captions |

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { MapDef } from '../sim/catalog';
-import { BRIDGE, CITY, CLIFF, MOUNTAIN, RAMP, WATER, allRects } from '../sim/terrain';
+import { BRIDGE, CITY, CLIFF, FOREST, MOUNTAIN, RAMP, WATER, allRects } from '../sim/terrain';
 import { Kit, ModelMesh, stacked, type Levels, kitMaterial } from './kit';
 import { LAKE_DEPTH, insideBy, scatter, type Heights } from './landscape';
 import { bridgeSides, cityBlock, landmark, type CityLook } from './models/city';
@@ -26,6 +26,8 @@ interface Wild {
   /** On mountains: their feet, and the rest. */
   foot: readonly Growth[];
   slope: readonly Growth[];
+  /** The trees of forest tiles: one stands on each. */
+  forest: readonly Growth[];
   cliff: readonly Growth[];
   shore: readonly Growth[];
   /** On open low and high ground: small things only. */
@@ -45,6 +47,7 @@ const WILD: Record<string, Wild> = {
   snow: {
     foot: [{ plant: 'snowPine', chance: 480, colours: PINES, size: [0.8, 1.35] }, { plant: 'rocks', chance: 160, colours: grey, size: [0.8, 1.5] }],
     slope: [{ plant: 'rocks', chance: 170, colours: grey, size: [1, 2] }, { plant: 'snowPine', chance: 120, colours: PINES, size: [0.7, 1.1] }],
+    forest: [{ plant: 'snowPine', chance: 1000, colours: PINES, size: [0.8, 1.35] }],
     cliff: [{ plant: 'rocks', chance: 200, colours: grey, size: [0.5, 1] }, { plant: 'snowPine', chance: 45, colours: PINES, size: [0.55, 0.8] }],
     shore: [{ plant: 'reeds', chance: 260, colours: DRY, size: [0.7, 1.1] }, { plant: 'rock', chance: 100, colours: grey, size: [0.5, 1.2] }],
     low: [{ plant: 'grass', chance: 150, colours: [0x7f8a66, 0x8f9a7a, 0xa89a6c], size: [0.7, 1.3] }, { plant: 'pebbles', chance: 60, colours: grey, size: [0.7, 1.5] }],
@@ -54,6 +57,7 @@ const WILD: Record<string, Wild> = {
   desert: {
     foot: [{ plant: 'cactus', chance: 130, colours: [0x5f7a44, 0x6d8648], size: [0.8, 1.4] }, { plant: 'rocks', chance: 260, colours: SAND, size: [0.8, 1.6] }],
     slope: [{ plant: 'rocks', chance: 220, colours: SAND, size: [1, 2.1] }],
+    forest: [{ plant: 'palm', chance: 1000, colours: [0x5c7f3a, 0x6b8c3c], size: [0.9, 1.4] }],
     cliff: [{ plant: 'rocks', chance: 230, colours: SAND, size: [0.5, 1] }, { plant: 'cactus', chance: 30, colours: [0x5f7a44], size: [0.6, 0.9] }],
     shore: [{ plant: 'palm', chance: 300, colours: [0x5c7f3a, 0x6b8c3c], size: [0.9, 1.4] }, { plant: 'reeds', chance: 240, colours: [0x7c8a4a], size: [0.7, 1.1] }],
     low: [{ plant: 'grass', chance: 75, colours: DRY, size: [0.7, 1.3] }, { plant: 'pebbles', chance: 95, colours: SAND, size: [0.7, 1.5] }],
@@ -63,6 +67,7 @@ const WILD: Record<string, Wild> = {
   canyon: {
     foot: [{ plant: 'deadTree', chance: 70, colours: DRY, size: [0.8, 1.3] }, { plant: 'rocks', chance: 280, colours: RED, size: [0.8, 1.7] }, { plant: 'tree', chance: 110, colours: GREENS, size: [0.7, 1.1] }],
     slope: [{ plant: 'rocks', chance: 260, colours: RED, size: [1, 2.2] }],
+    forest: [{ plant: 'tree', chance: 1000, colours: GREENS, size: [0.8, 1.2] }],
     cliff: [{ plant: 'rocks', chance: 230, colours: RED, size: [0.5, 1.05] }, { plant: 'bush', chance: 80, colours: GREENS, size: [0.8, 1.4] }],
     shore: [{ plant: 'reeds', chance: 260, colours: [0x7c8a4a, 0x6a7a42], size: [0.7, 1.2] }, { plant: 'rock', chance: 130, colours: RED, size: [0.5, 1.3] }],
     low: [{ plant: 'grass', chance: 95, colours: DRY, size: [0.7, 1.3] }, { plant: 'pebbles', chance: 95, colours: RED, size: [0.7, 1.5] }],
@@ -72,7 +77,8 @@ const WILD: Record<string, Wild> = {
   pine: {
     foot: [{ plant: 'pine', chance: 760, colours: PINES, size: [0.85, 1.5] }],
     slope: [{ plant: 'pine', chance: 820, colours: PINES, size: [0.8, 1.4] }, { plant: 'rocks', chance: 60, colours: grey, size: [1, 1.8] }],
-    cliff: [{ plant: 'rocks', chance: 170, colours: grey, size: [0.5, 1] }, { plant: 'pine', chance: 130, colours: PINES, size: [0.55, 0.9] }, { plant: 'bush', chance: 80, colours: GREENS, size: [0.8, 1.3] }],
+    forest: [{ plant: 'pine', chance: 1000, colours: PINES, size: [0.8, 1.4] }],
+    cliff: [{ plant: 'rocks', chance: 170, colours: grey, size: [0.5, 1] }, { plant: 'pine', chance: 230, colours: PINES, size: [0.55, 0.9] }, { plant: 'bush', chance: 80, colours: GREENS, size: [0.8, 1.3] }],
     shore: [{ plant: 'reeds', chance: 330, colours: [0x6f8440, 0x7f9048], size: [0.8, 1.2] }, { plant: 'rock', chance: 110, colours: grey, size: [0.5, 1.3] }],
     low: [{ plant: 'grass', chance: 380, colours: [0x5c7a3a, 0x6f8c44, 0x4f6e34], size: [0.7, 1.4] }, { plant: 'flowers', chance: 26, colours: [0xf0ead8, 0xb08ad0, 0xe8c23a], size: [0.8, 1.2] }, { plant: 'bush', chance: 18, colours: GREENS, size: [0.5, 0.8] }, { plant: 'log', chance: 6, colours: GREENS, size: [0.8, 1.1] }, { plant: 'pebbles', chance: 20, colours: grey, size: [0.7, 1.5] }],
     high: [{ plant: 'grass', chance: 40, colours: [0x8f9a70], size: [0.6, 1] }, { plant: 'pebbles', chance: 40, colours: grey, size: [0.7, 1.5] }],
@@ -81,6 +87,7 @@ const WILD: Record<string, Wild> = {
   city: {
     foot: [{ plant: 'tree', chance: 420, colours: GREENS, size: [0.8, 1.3] }, { plant: 'rocks', chance: 150, colours: grey, size: [0.7, 1.4] }],
     slope: [{ plant: 'rocks', chance: 170, colours: grey, size: [1, 1.9] }, { plant: 'bush', chance: 200, colours: GREENS, size: [0.9, 1.6] }],
+    forest: [{ plant: 'tree', chance: 1000, colours: GREENS, size: [0.8, 1.3] }],
     cliff: [{ plant: 'rocks', chance: 190, colours: grey, size: [0.5, 1] }, { plant: 'bush', chance: 130, colours: GREENS, size: [0.8, 1.4] }],
     shore: [{ plant: 'reeds', chance: 180, colours: [0x6f8440], size: [0.7, 1.1] }, { plant: 'rock', chance: 150, colours: grey, size: [0.5, 1.2] }],
     low: [{ plant: 'grass', chance: 340, colours: [0x64803c, 0x7c9446, 0x587536], size: [0.7, 1.3] }, { plant: 'flowers', chance: 30, colours: [0xf0ead8, 0xe86a5a, 0xe8c23a], size: [0.8, 1.2] }, { plant: 'bush', chance: 14, colours: GREENS, size: [0.5, 0.8] }, { plant: 'pebbles', chance: 14, colours: grey, size: [0.7, 1.5] }],
@@ -176,7 +183,7 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
     const z = (c - x) / width;
     const here = kind[c]!;
     const growths =
-      here === MOUNTAIN ? (deep[c]! <= 2 ? wild.foot : wild.slope) : here === CLIFF ? wild.cliff : here === WATER ? (lake[c] === 1 ? wild.shore : null) : here === 0 ? (level[c] ? wild.high : wild.low) : null;
+      here === MOUNTAIN ? (deep[c]! <= 2 ? wild.foot : wild.slope) : here === FOREST ? wild.forest : here === CLIFF ? wild.cliff : here === WATER ? (lake[c] === 1 ? wild.shore : null) : here === 0 ? (level[c] ? wild.high : wild.low) : null;
     if (!growths || (here === WATER && [kindAt(x - 1, z), kindAt(x + 1, z), kindAt(x, z - 1), kindAt(x, z + 1)].includes(BRIDGE))) continue;
     if (here === CLIFF && [kindAt(x - 1, z), kindAt(x + 1, z), kindAt(x, z - 1), kindAt(x, z + 1)].includes(RAMP)) continue;
     if (here === 0 && (paved(map, x, z) || kindAt(x, z + 1) === CITY)) continue;
