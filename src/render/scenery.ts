@@ -113,7 +113,7 @@ const WILD: Record<string, Wild> = {
     slope: [{ plant: 'tree', chance: 500, colours: FALL, size: [0.75, 1.3] }, { plant: 'rocks', chance: 130, colours: grey, size: [1, 1.9] }],
     cliff: [{ plant: 'rocks', chance: 180, colours: grey, size: [0.5, 1] }, { plant: 'bush', chance: 150, colours: FALL, size: [0.8, 1.4] }],
     shore: [{ plant: 'reeds', chance: 280, colours: DRY, size: [0.7, 1.2] }, { plant: 'rock', chance: 120, colours: grey, size: [0.5, 1.2] }],
-    low: [{ plant: 'grass', chance: 320, colours: [0x9a8a3e, 0xb09a4a, 0x86803a], size: [0.7, 1.3] }, { plant: 'bush', chance: 18, colours: FALL, size: [0.5, 0.8] }, { plant: 'log', chance: 6, colours: DRY, size: [0.8, 1.1] }, { plant: 'pebbles', chance: 18, colours: grey, size: [0.7, 1.5] }],
+    low: [{ plant: 'grass', chance: 320, colours: [0x9a8a3e, 0xb09a4a, 0x86803a], size: [0.7, 1.3] }, { plant: 'bush', chance: 18, colours: FALL, size: [0.5, 0.8] }, { plant: 'log', chance: 3, colours: DRY, size: [0.8, 1.1] }, { plant: 'pebbles', chance: 18, colours: grey, size: [0.7, 1.5] }],
     high: [{ plant: 'grass', chance: 260, colours: [0xb8924a, 0xa88440], size: [0.7, 1.2] }, { plant: 'bush', chance: 20, colours: FALL, size: [0.5, 0.8] }, { plant: 'pebbles', chance: 22, colours: grey, size: [0.7, 1.5] }],
     city: { roof: 0x8d8078, tree: 0xb8702e },
   },

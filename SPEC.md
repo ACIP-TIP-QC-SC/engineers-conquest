@@ -6,9 +6,10 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 
 - One player against one computer opponent, on a map chosen in the main menu. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks a faction for each side: Civil, Mechanical, Electrical or Chemical. Both may play the same one.
 - **Four players:** Canyon Crossing (240 × 160, 20 fields) and Timber Valley (160 × 240, 20 fields), both mirrored both ways, are played by four, the player and three computers, each with their own faction: 2 v 2 or free for all. In 2 v 2 the ally has the other base on your bank of the river.
+- **Five, six and eight players:** Crater Basin (232 × 208, 18 fields, five bases round a crater lake on high ground), River Delta (240 × 224, 28 fields, six bases between the six arms of a river, with an island in the middle) and Grand Junction (264 × 240, 32 fields, eight bases round a city). The bases lie in a ring, each about as far from both its neighbors. Crater Basin is mirrored left to right only.
 - Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
 - **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. With four, a player whose HQ falls is out and everything they had left is destroyed within seconds (one building and 8 units an update). The last side standing wins. In 2 v 2 your ally fights on when you are out: you watch, can't give orders, win if they win, and can leave. In a free for all the match ends when you are out.
-- The match holds 512 units, at most 250 a side, harvesters included; a map for four players holds 1,024. There is no selection limit.
+- The match holds 512 units, at most 250 a side, harvesters included; a match of four holds 1,024. With more players the 1,000 units of a match are shared out equally: 200 each with five, 166 with six, 142 with seven, 125 with eight. There is no selection limit.
 - The rules run 15 updates a second. Distances are sub-tiles, 1,024 to a tile.
 
 ## Economy
