@@ -6,7 +6,7 @@ import script from '../../data/voice-lines.json';
 
 export type Speaker = 'base' | 'civil' | 'mechanical' | 'electrical' | 'chemical';
 export type BaseEvent =
-  | 'start' | 'built' | 'unit' | 'research' | 'refused' | 'power' | 'poor' | 'attack' | 'harvester' | 'lost' | 'cleared'
+  | 'start' | 'built' | 'unit' | 'research' | 'refused' | 'power' | 'poor' | 'attack' | 'harvester' | 'lost' | 'cleared' | 'taken' | 'driven'
   | 'charging' | 'ready' | 'launched' | 'incoming' | 'out' | 'won' | 'defeat';
 export type UnitEvent = 'select' | 'order' | 'attack' | 'hit' | 'lost';
 
@@ -46,6 +46,8 @@ const NEWS: Record<BaseEvent, { rest: number; urgent?: boolean }> = {
   harvester: { rest: 30, urgent: true },
   lost: { rest: 12 },
   cleared: { rest: 20 },
+  taken: { rest: 5 },
+  driven: { rest: 10, urgent: true },
   charging: { rest: 5, urgent: true },
   ready: { rest: 5 },
   launched: { rest: 5, urgent: true },

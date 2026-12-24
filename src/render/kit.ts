@@ -13,7 +13,8 @@ import { SKIN, bumps, skins, type Skin } from './skins';
 
 /**
  * How a part moves: not at all, turning wheel, running track, stepping leg, rotor about the upright, drill about +x,
- * kicking back with the gun, or as part of a soldier who walks: thigh, shin, everything above the hips, and a swinging arm.
+ * kicking back with the gun, as part of a soldier who walks (thigh, shin, everything above the hips, and a swinging arm),
+ * or nodding up and down by itself.
  */
 const RIG_NONE = 0;
 const RIG_WHEEL = 1;
@@ -26,6 +27,7 @@ const RIG_THIGH = 7;
 const RIG_SHIN = 8;
 const RIG_BODY = 9;
 const RIG_ARM = 10;
+const RIG_NOD = 11;
 /** Where a soldier's knee is, as a share of the height of the hip, and the hip as a share of the shoulder's. */
 export const KNEE = 0.53;
 const HIP = 0.6;
@@ -427,6 +429,11 @@ export class Kit {
     return [RIG_DRILL, y, 0, turns];
   }
 
+  /** Nods about the line across at (x, y), as a pump's beam does, `turns` times a second. */
+  static nod(x: number, y: number, turns: number): Rig {
+    return [RIG_NOD, x, y, turns];
+  }
+
   /** Kicks back when it fires. */
   static readonly recoil: Rig = [RIG_RECOIL, 0, 0, 0];
 
@@ -514,7 +521,7 @@ export class Kit {
   geometry(): THREE.BufferGeometry {
     shadeCorners(this.pos, this.nor, this.paint, (corner) => {
       const kind = this.rig[corner * 4]!;
-      return kind === RIG_WHEEL || kind === RIG_ROTOR || kind === RIG_DRILL;
+      return kind === RIG_WHEEL || kind === RIG_ROTOR || kind === RIG_DRILL || kind === RIG_NOD;
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -575,6 +582,10 @@ if (kind > 0.5) {
     transformed.yz = vec2(rig.y, 0.0) + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
   } else if (kind < 6.5) {
     transformed.x -= iMove.z;
+  } else if (kind > 10.5) {
+    float a = sin(uTime * rig.w * 6.2831853) * 0.24 * running;
+    vec2 q = transformed.xy - rig.yz;
+    transformed.xy = rig.yz + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
   } else {
     // A soldier's step: one leg swings forward and bends while the other bears him.
     float reach = floor(rig.w / 10.0) / 100.0;

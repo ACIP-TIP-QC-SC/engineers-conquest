@@ -1291,7 +1291,7 @@ export class Base {
   }
 
   /** Tech building `id` belongs to player `owner` from now on, or to NEUTRAL. */
-  private changeHands(id: number, owner: number): void {
+  private changeHands(id: number, owner: number, driven = 0): void {
     const b = this.buildings[id]!;
     const before = b.owner;
     b.owner = owner;
@@ -1302,15 +1302,15 @@ export class Base {
     b.fought = this.world.tick;
     // The player's side had it, has it, or sees it: it knows.
     if (this.sideOf(before) === 0 || this.sideOf(owner) === 0 || this.inSight(id, 0)) this.note(b);
-    this.world.emit(EV_OCCUPIED, id, b.type, owner, before, 0, 0);
+    this.world.emit(EV_OCCUPIED, id, b.type, owner, before, driven, 0);
   }
 
   /** The Engineer in tech building `id` comes out, and it is nobody's again. */
-  release(id: number): void {
+  release(id: number, driven = 0): void {
     const b = this.buildings[id]!;
     if (b.owner === NEUTRAL) return;
     this.unload(id);
-    this.changeHands(id, NEUTRAL);
+    this.changeHands(id, NEUTRAL, driven);
   }
 
   /** How much more Scrap a second grows back in each field: for every Tech Oil Derrick of a player whose harvesters work there. */
@@ -1727,7 +1727,7 @@ export class Base {
     if (b.hp <= 0 && t.role === 'tech') {
       // It can't be destroyed: whoever is inside is driven out.
       b.hp = Math.trunc((t.hp * TECH.holdPercent) / 100);
-      this.release(id);
+      this.release(id, 1);
     } else if (b.hp <= 0) {
       b.hp = 0;
       this.removeBuilding(id);

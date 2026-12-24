@@ -3,7 +3,7 @@ import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
 import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, FACTION_MECHANICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, placesFor, sidesOn, type MapDef } from './sim/catalog';
-import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, type Command } from './sim/commands';
+import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, ORDER_MEND, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import { playerLooks, shortName, slotsOf, type PlayerLook } from './ui/players';
 import {
@@ -29,6 +29,7 @@ import {
   EV_PLAYER_OUT,
   EV_RESEARCHED,
   EV_BUILT,
+  EV_OCCUPIED,
   PS_BKILLED,
   PS_BLOST,
   PS_BUILT,
@@ -393,7 +394,8 @@ function ownBuildingAt(tx: number, ty: number): number {
 
 /** Whether a player is on the other side: not you, nor an ally. */
 function isFoe(owner: number): boolean {
-  return (looks[owner]?.side ?? 1) !== 0;
+  // Tech buildings that nobody holds are no foe's.
+  return owner >= 0 && (looks[owner]?.side ?? 1) !== 0;
 }
 
 /** Whether your HQ fell while your ally fights on: you watch, and give no orders. */
@@ -901,6 +903,19 @@ const host: ControlsHost = {
   aimStrike,
   strikeCorner: (type, spot) => strikeCorner(BUILDINGS[type]!.strike!, spot.x, spot.y, map.width, map.height),
   soldier: (u) => canGarrison(typeOf(u)),
+  engineer: (u) => UNITS[typeOf(u)]?.engineer === 1,
+  techAt(spot) {
+    const id = buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), () => true);
+    const t = BUILDINGS[placed[id]?.type ?? -1];
+    if (t?.role !== 'tech') return null;
+    const { owner } = placed[id]!;
+    return { id, held: owner === 0 ? 'mine' : owner < 0 ? 'nobody' : isFoe(owner) ? 'foe' : 'friend', name: t.name, use: techUse(t) };
+  },
+  damagedAt(spot) {
+    const id = buildingAtTile(Math.floor(spot.x / SUB), Math.floor(spot.y / SUB), (owner) => owner >= 0 && !isFoe(owner));
+    const b = placed[id];
+    return b && b.state === B_DONE && bval(id, BS_HP) < BUILDINGS[b.type]!.hp ? id : -1;
+  },
   carrier(u) {
     const room = mode === 'match' ? (UNITS[typeOf(u)]?.carries ?? 0) : 0;
     if (room === 0) return null;
@@ -1302,7 +1317,7 @@ function syncSelection(): void {
   shownSelection = sel;
 }
 
-/** Marks in red the units and buildings the selection was told to attack. */
+/** Marks in red the units and buildings the selection was told to attack, and in blue those it goes into or repairs. */
 function syncTargets(): void {
   const buildings = new Set<number>();
   const units = new Set<number>();
@@ -1310,7 +1325,8 @@ function syncTargets(): void {
   const boarded = new Set<number>();
   for (const u of controls.selection) {
     const t = next[u * UNIT_STRIDE + U_AIMS_AT] ?? -1;
-    const enters = next[u * UNIT_STRIDE + U_ORDER] === ORDER_ENTER;
+    const order = next[u * UNIT_STRIDE + U_ORDER];
+    const enters = order === ORDER_ENTER || order === ORDER_MEND;
     if (t >= unitCount) (enters ? entered : buildings).add(t - unitCount);
     else if (t >= 0) (enters ? boarded : units).add(t);
   }
@@ -1444,8 +1460,21 @@ function airOnly(weapon: number): boolean {
   return weapon >= 0 && !WEAPONS[weapon]!.ground;
 }
 
+/** What a tech building does for whoever holds it. */
+function techUse(t: (typeof BUILDINGS)[number]): string {
+  if (t.heals) return 'heals your soldiers near it';
+  if (t.mends) return 'repairs your vehicles near it';
+  return 'Scrap grows back faster in the fields your harvesters work';
+}
+
+/** What a unit's card says of it: what an Engineer is for, or where the unit is trained. */
+function unitUse(u: number, where: readonly string[]): string {
+  return UNITS[u]!.engineer ? 'Repairs buildings, and occupies tech buildings on the map' : `Trained at the ${where.join(' or ')}`;
+}
+
 /** A short note on a building's card and panel, when what it does isn't obvious. */
 function purpose(t: (typeof BUILDINGS)[number]): string {
+  if (t.role === 'tech') return ` · ${techUse(t)}`;
   if (t.scrubTiles) return ' · minimap, and clears enemy gas near it';
   if (t.role === 'repair' && FACTIONS[t.faction]!.decon) return ' · repairs vehicles near it and washes acid off';
   if (t.replaces >= 0) return ` · draw it over ${BUILDINGS[t.replaces]!.name}s to thicken them`;
@@ -1600,11 +1629,11 @@ function refreshUnitCards(): void {
       b.classList.toggle('locked', makers.length === 0 || needs >= 0);
       const where = BUILDINGS.filter((x) => x.faction === matchFaction && x.trains.includes(u)).map((x) => x.name);
       const note = makers.length === 0 ? `Needs ${where.join(' or ')}` : needs >= 0 ? `Needs ${BUILDINGS[needs]!.name}` : '';
-      fillCard(b, t.name, pictureOf('unit', u), t.cost, `Trained at the ${where.join(' or ')}`, note);
+      fillCard(b, t.name, pictureOf('unit', u), t.cost, unitUse(u, where), note);
       addSpan(b.querySelector('.chips')!, 'time', `${Math.ceil(t.cost / 60)} s`);
       const n = queued(u);
       addSpan(b.querySelector('.well')!, 'count', n ? `${n} queued` : '');
-      b.addEventListener('click', () => explain(t.name, `Trained at the ${where.join(' or ')}`, note));
+      b.addEventListener('click', () => explain(t.name, unitUse(u, where), note));
       b.addEventListener('click', () => queueUnit(u));
       return b;
     }),
@@ -1648,7 +1677,7 @@ function refreshBuildingPanel(): void {
   }
   $('#bp-status').textContent =
     b.state === B_DONE
-      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${t.garrison ? ` · ${bval(id, BS_INSIDE)} of ${t.garrison} soldiers inside` : purpose(t)}${work & 16 ? ' · corroded: takes more damage' : ''}${repairing ? ` · repairing ${Math.floor((hp * 100) / t.hp)}%${halted}` : ''}`
+      ? `HP ${hp} / ${t.hp}${t.power ? ` · ${t.power > 0 ? '+' : ''}${t.power} power` : ''}${t.role === 'tech' ? `${purpose(t)} · tap Unload to call your Engineer out` : t.garrison ? ` · ${bval(id, BS_INSIDE)} of ${t.garrison} soldiers inside` : purpose(t)}${work & 16 ? ' · corroded: takes more damage' : ''}${repairing ? ` · repairing ${Math.floor((hp * 100) / t.hp)}%${halted}` : ''}`
       : `Going up: ${Math.floor(bval(id, BS_PROGRESS) / 10)}%${halted}`;
   $('#bpanel .hp i').style.width = `${Math.max(0, Math.min(100, (hp / t.hp) * 100))}%`;
   const training = b.state === B_DONE && t.trains.length > 0;
@@ -1713,7 +1742,7 @@ function refreshBuildingPanel(): void {
   pauseBtn.hidden = b.state === B_DONE && !repairing;
   setText(pauseBtn, work & 8 ? 'Continue' : 'Pause');
   stopRepairBtn.hidden = b.state !== B_DONE || !repairing;
-  sellBtn.hidden = t.role === 'hq';
+  sellBtn.hidden = t.role === 'hq' || t.role === 'tech';
   const back = b.state === B_DONE ? Math.floor(t.cost / 2) : Math.floor((t.cost * bval(id, BS_PROGRESS)) / 1000);
   setText(sellBtn, sellArmedFor === id ? `Tap again to sell (+${back})` : b.state === B_DONE ? 'Sell' : 'Cancel site');
   sellBtn.classList.toggle('armed', sellArmedFor === id);
@@ -1835,7 +1864,8 @@ function drawMinimap(): void {
     .map((b) => {
       const t = BUILDINGS[b.type]!;
       // With four players, whose building it is matters more than its faction.
-      const colour = b.state !== B_DONE ? '#d8d2c0' : looks.length > 2 ? looks[b.owner]!.colour : FACTIONS[t.faction]!.colour;
+      // The same goes for tech buildings, which have none; white ones are free to take.
+      const colour = b.state !== B_DONE ? '#d8d2c0' : t.role === 'tech' ? (looks[b.owner]?.colour ?? '#ffffff') : looks.length > 2 ? looks[b.owner]!.colour : FACTIONS[t.faction]!.colour;
       return { tx: b.tx, ty: b.ty, w: t.w, h: t.h, colour };
     });
   const spots: number[][] = looks.map(() => []);
@@ -1927,6 +1957,8 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
     sound.play('group');
   } else if (type === EV_STRIKE) {
     strikeNews(BUILDINGS[ev[e + 1]!]!, ev[e + 4]!, ev[e + 5]!, { x: ev[e + 2]!, y: ev[e + 3]! }, now);
+  } else if (type === EV_OCCUPIED) {
+    occupied(BUILDINGS[ev[e + 2]!]!, ev[e + 3]!, ev[e + 4]!, ev[e + 5] === 1);
   } else if (type === EV_PLAYER_OUT) {
     playerOut(ev[e + 1]!);
   } else if (type === EV_BUILDING_LOST && isOut(ev[e + 3]!)) {
@@ -1938,6 +1970,21 @@ function matchEvent(ev: Int32Array, e: number, now: number): void {
   } else if (type === EV_BUILDING_LOST) {
     toast(`${isFoe(ev[e + 3]!) ? 'Enemy' : "Your ally's"} ${BUILDINGS[ev[e + 2]!]!.name} destroyed`);
     if (isFoe(ev[e + 3]!)) news('cleared');
+  }
+}
+
+/** Says that a tech building changed hands: `before` held it, `owner` does now (below 0: nobody). `driven`: its Engineer was forced out. */
+function occupied(t: (typeof BUILDINGS)[number], owner: number, before: number, driven: boolean): void {
+  if (owner === 0) {
+    toast(`${t.name} is yours: ${techUse(t)}`, 4000);
+    sound.play('ready');
+    news('taken');
+  } else if (before === 0) {
+    toast(driven ? `${t.name} lost: your Engineer was driven out` : `Your Engineer left the ${t.name}`, 4000);
+    sound.play(driven ? 'alert' : 'cancel');
+    if (driven) news('driven');
+  } else if (owner > 0) {
+    toast(`${looks.length === 2 && isFoe(owner) ? 'The enemy' : playerName(owner)} took the ${t.name}`, 4000);
   }
 }
 

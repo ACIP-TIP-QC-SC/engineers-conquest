@@ -596,7 +596,7 @@ describe('repair buildings mend vehicles', () => {
     expect([id('motorPool'), id('repairGantry'), id('mainSubstation')]).toEqual([23, 24, 25]);
     expect(BUILDINGS.slice(25, 37).every((b) => b.faction === FACTION_ELECTRICAL)).toBe(true);
     expect(BUILDINGS.slice(37, 49).every((b) => b.faction === FACTION_CHEMICAL)).toBe(true);
-    expect(BUILDINGS.slice(49).map((b) => b.id)).toEqual(['bastionCannon', 'twinHowitzerTurret', 'capacitorBank', 'thickWall', 'helipad', 'pileDriverArray', 'grandTrebuchet', 'blackoutPulseEmitter', 'corrosionPlumeLauncher']);
+    expect(BUILDINGS.slice(49).map((b) => b.id)).toEqual(['bastionCannon', 'twinHowitzerTurret', 'capacitorBank', 'thickWall', 'helipad', 'pileDriverArray', 'grandTrebuchet', 'blackoutPulseEmitter', 'corrosionPlumeLauncher', 'oilDerrick', 'techHospital', 'techOutpost']);
     expect([UNITS.findIndex((u) => u.id === 'bulwark'), UNITS.findIndex((u) => u.id === 'inductionHauler')]).toEqual([9, 10]);
   });
 });
@@ -605,10 +605,10 @@ describe('the catalog', () => {
   it('barracks train infantry, factories harvesters and fighting vehicles; no builders; each side has a wall', () => {
     const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);
     for (const [camp, depot, wall, infantry, vehicles] of [
-      ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', ['hardhat', 'demolitionCrew'], ['dumpHauler', 'compactor']],
-      ['fittersBarracks', 'fabricationBay', 'steelPlateWall', ['rivetman', 'exoTrooper'], ['scrapCrawler', 'strider', 'bulwark']],
-      ['lineworkerDepot', 'motorWorks', 'fencePylon', ['voltRifleman', 'coilgunner'], ['inductionHauler', 'arcRover', 'stormcoilTank']],
-      ['musterHall', 'tankerDepot', 'chainLinkFence', ['maskedTrooper', 'sprayer', 'acidGrenadier', 'stimRunner'], ['slurryTanker', 'fumeCarrier']],
+      ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', ['hardhat', 'demolitionCrew', 'civilEngineer'], ['dumpHauler', 'compactor']],
+      ['fittersBarracks', 'fabricationBay', 'steelPlateWall', ['rivetman', 'exoTrooper', 'mechanicalEngineer'], ['scrapCrawler', 'strider', 'bulwark']],
+      ['lineworkerDepot', 'motorWorks', 'fencePylon', ['voltRifleman', 'coilgunner', 'electricalEngineer'], ['inductionHauler', 'arcRover', 'stormcoilTank']],
+      ['musterHall', 'tankerDepot', 'chainLinkFence', ['maskedTrooper', 'sprayer', 'acidGrenadier', 'stimRunner', 'chemicalEngineer'], ['slurryTanker', 'fumeCarrier']],
     ] as const) {
       // Tier 1; what needs a lab comes after.
       const first = (trains: number[]): number[] => trains.filter((u) => UNITS[u]!.requires.length === 0);

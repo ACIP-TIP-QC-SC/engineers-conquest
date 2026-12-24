@@ -95,6 +95,9 @@ const ANGLE_TO_RAD = (2 * Math.PI) / 4096;
 const TEAM_COLOURS = [new THREE.Color(0xe0a43a), new THREE.Color(0x4f8fd8)];
 const FACTION_COLOURS = FACTIONS.map((f) => new THREE.Color(f.colour));
 const FACTION_TRIMS = FACTIONS.map((f) => new THREE.Color(f.trim));
+/** What tech buildings are made of, and their trim while nobody holds them. */
+const TECH_COLOUR = new THREE.Color(0xb9b4a6);
+const NOBODYS = new THREE.Color(0x8d9196);
 /** Behind the health in a bar, and how far a player's colour shows round it (tiles). */
 const BAR_BACK = new THREE.Color(0x101010);
 const BAR_EDGE = 0.24;
@@ -507,6 +510,8 @@ export class BattleScene {
   private factions: readonly number[] | null = null;
   /** Each player's colour in a match of four, on trim and round health bars; empty with two. */
   private playerColours: THREE.Color[] = [];
+  /** Each player's colour, also with two players: tech buildings show who holds them. */
+  private holderColours: THREE.Color[] = [];
   /** The last building snapshot, for blasts where a building fell. */
   private lastBuildings: Int32Array = new Int32Array(0);
   /** A green stub on the roof for each soldier inside. */
@@ -824,11 +829,12 @@ export class BattleScene {
   setFactions(f: readonly number[] | null, colours: readonly string[] = []): void {
     this.factions = f;
     this.playerColours = f && f.length > 2 ? colours.map((c) => new THREE.Color(c)) : [];
+    this.holderColours = colours.map((c) => new THREE.Color(c));
     // Built now, so that the match doesn't stutter when the first of a kind goes up.
     BUILDINGS.forEach((t, type) => {
-      if (!f?.includes(t.faction)) return;
+      if (!f || (t.role !== 'tech' && !f.includes(t.faction))) return;
       this.buildingModel(type);
-      if (t.role !== 'wall') this.scaffoldOf(t);
+      if (t.role !== 'wall' && t.role !== 'tech') this.scaffoldOf(t);
     });
   }
 
@@ -890,12 +896,13 @@ export class BattleScene {
       const owner = buf[o + BS_OWNER]!;
       const rising = buf[o + BS_STATE] === B_RISING;
       const work = buf[o + BS_WORKING]!;
-      if (t.role === 'repair' && !rising && owner === 0) this.bays.push([cx, cz]);
+      if (t.mends && !rising && owner === 0) this.bays.push([cx, cz]);
       const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
       const height = buildingHeight(t) * p;
 
-      const body = FACTION_COLOURS[t.faction]!.clone().multiplyScalar(0.9);
-      const trim = (this.playerColours[owner] ?? FACTION_TRIMS[t.faction]!).clone();
+      const tech = t.role === 'tech';
+      const body = (tech ? TECH_COLOUR : FACTION_COLOURS[t.faction]!).clone().multiplyScalar(0.9);
+      const trim = ((tech ? this.holderColours : this.playerColours)[owner] ?? (tech ? NOBODYS : FACTION_TRIMS[t.faction]!)).clone();
       const tint = (colour: THREE.Color, much: number): void => {
         body.lerp(colour, much);
         trim.lerp(colour, much);
@@ -923,7 +930,7 @@ export class BattleScene {
           if (x >= 0 && x < this.mapWidth && walls.has((ty + dz) * this.mapWidth + x)) joins |= 1 << k;
         });
       }
-      this.standing.push({ id, type, cx, cz, base, body, trim, joins, risen: rising ? p : -1, out: (work & 32) > 0, health: buf[o + BS_HP]! / t.hp, working: (work & 4) > 0, aim: buf[o + BS_AIM]! * ANGLE_TO_RAD });
+      this.standing.push({ id, type, cx, cz, base, body, trim, joins, risen: rising ? p : -1, out: (work & 32) > 0 || owner < 0, health: buf[o + BS_HP]! / t.hp, working: (work & 4) > 0, aim: buf[o + BS_AIM]! * ANGLE_TO_RAD });
 
       // A live fence: two wires to the next pylon east, and south.
       const link = buf[o + BS_LINK]!;
@@ -935,7 +942,8 @@ export class BattleScene {
         }
       }
       // Soldiers inside stand round the edge of the roof: near side first, then far side, left and right.
-      const inside = buf[o + BS_INSIDE]!;
+      // The Engineer in a tech building doesn't show: its colours tell.
+      const inside = tech ? 0 : buf[o + BS_INSIDE]!;
       for (let k = 0; k < inside; k++) {
         const along = ((k % 4) - 1.5) * 0.4;
         const side = k >> 2;
@@ -1153,7 +1161,7 @@ export class BattleScene {
   /** The circle around a defense (how far it fires), a repair building (how far it mends), Catalyst Vats or a Scrubber Tower (how far it clears gas). */
   private showRange(t: BuildingType, tx: number, ty: number): void {
     const mends = helpsNear(t);
-    const reach = (t.role === 'repair' || t.heals ? ECONOMY.bayRadius : mends ? t.scrubTiles * SUB : defenseReach(t)) / SUB;
+    const reach = (t.mends || t.heals ? ECONOMY.bayRadius : mends ? t.scrubTiles * SUB : defenseReach(t)) / SUB;
     this.rangeMark.visible = reach > 0;
     if (reach > 0) {
       this.layRange(tx + t.w / 2, ty + t.h / 2, reach, !mends);
@@ -1263,7 +1271,7 @@ export class BattleScene {
     const unit = what === 'unit' ? UNITS[type]! : null;
     const faction = unit ? unit.faction : BUILDINGS[type]!.faction;
     const { base, top } = unit ? this.modelOf(type) : this.buildingModel(type);
-    return { base, top, body: FACTION_COLOURS[faction] ?? TEAM_COLOURS[0]!, trim: FACTION_TRIMS[faction] ?? TEAM_COLOURS[0]!, size: unit?.look === 'infantry' ? soldierSize(unit.radius) : 1 };
+    return { base, top, body: FACTION_COLOURS[faction] ?? (unit ? TEAM_COLOURS[0]! : TECH_COLOUR), trim: FACTION_TRIMS[faction] ?? (unit ? TEAM_COLOURS[0]! : NOBODYS), size: unit?.look === 'infantry' ? soldierSize(unit.radius) : 1 };
   }
 
   /** Told of every sound on the map as its effect starts. */
@@ -1396,6 +1404,15 @@ export class BattleScene {
         this.hear('punch', events[e + 4]! / SUB, events[e + 5]! / SUB, 1, dur);
       } else if (type === EV_PATCH) {
         const [x, z, bx, bz] = [2, 3, 4, 5].map((k) => events[e + k]! / SUB) as [number, number, number, number];
+        const welds = UNITS[this.drawFlags[events[e + 1]!]! >> FLAG_TYPE_SHIFT]?.engineer === 1;
+        if (welds) {
+          // An Engineer's torch, on the side of the building toward them.
+          const near = 0.55 / (Math.hypot(bx - x, bz - z) || 1);
+          const [wx, wz] = [x + (bx - x) * near, z + (bz - z) * near];
+          this.hear('weld', x, z, 0.5);
+          for (let k = 0; k < 3; k++) this.blasts.crackle(wx, this.heightAt(wx, wz) + 0.75, wz, now + k * 240);
+          continue;
+        }
         this.hear('pump', x, z, 0.5);
         for (let k = 0; k < 3; k++) {
           this.blasts.spurt([x, this.heightAt(x, z) + 0.9, z], [bx, this.heightAt(bx, bz) + 0.8, bz], 0.7, now + k * 160, SPRAY_MS * 1.5, CONCRETE);
@@ -2149,7 +2166,7 @@ const SUN_FROM = new THREE.Vector3(60, 105, -45);
 
 /** Whether a building does something for what is near it: mends vehicles or clears gas. */
 function helpsNear(t: BuildingType): boolean {
-  return t.role === 'repair' || t.scrubTiles > 0 || t.heals > 0;
+  return t.mends > 0 || t.scrubTiles > 0 || t.heals > 0;
 }
 
 /** A soft square, darkest in the middle: the shade under a thing. */
