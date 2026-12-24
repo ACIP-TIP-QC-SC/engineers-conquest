@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.30.1: units no longer stop moving
+## 0.31.1: units no longer stop moving
 
 - **Force fire could stop the whole match.** With a unit without a weapon among those selected (a harvester, Sky
   Crane, Tunnel Boring Machine, EMP Van, Recovery Rig or Fume Carrier), or with a Gyrocopter or Static Drone sent to a
@@ -10,6 +10,16 @@
 - **An army spread over the map** no longer waits for its farthest units: those at the front could stand still for more
   than a minute after an order. Units far apart now set off at once, as groups of their own.
 - Should the rules ever hit an error again, the game says so and keeps the last good save.
+
+## 0.31.0: volume sliders, enemy health bars, more trees, and a longer Bastion Cannon
+
+- **Volumes:** Music, Sound effects and Voices are sliders from Off to 100%. Your old setting carries over.
+- **Enemy units and buildings** always show their health bar while you can see them. Enemy walls show it once damaged.
+- **Bastion Cannon:** 20% more range (15.6 tiles instead of 13), and it sees far enough for it. It can't fire at
+  anything within 3 tiles of its walls. Placing or tapping it shows both circles: orange for its reach, red for too close.
+- **Timber Valley:** about 1,300 more trees, alone and in small groves. Units go round them, nothing can be built on
+  them, and shots pass over them. The main ways for armies stay open.
+- Saved matches still load.
 
 ## 0.30.0: a new look and sound
 

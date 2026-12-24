@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.30.1)
+# Engineer's Conquest: game rules as built (v0.31.1)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -29,6 +29,7 @@ Maps are in `data/maps/`; `src/sim/terrain.ts` turns their shapes into tiles. A 
 
 - **Two levels:** low ground and plateaus. A plateau's edge is a cliff one tile wide, which nothing crosses. Ramps join the levels and are entered only from their two ends.
 - **High ground:** a unit or defense on a plateau reaches 1 tile farther when it fires at low ground. Plateaus hide nothing: sight is a plain circle.
+- **Trees** (Timber Valley): about 1,300, alone and in small groves, with room for a tank between them. They stop units and buildings, but no shots. None within 15 tiles of an HQ, on roads, ramps and fields, or at the ends of bridges.
 - **Rock** (mountains and city blocks) stops movement and shots, for both sides, units and defenses. Shots pass over cliffs, water, buildings and walls. Units ordered to attack or force fire move until they have a clear line; units and defenses that choose for themselves pick targets they can hit.
 - **Rough ground** stops harvesters, except the Scrap Crawler.
 - **Water** stops everything on the ground, but no shots. **Bridges** cross it: 14 tiles wide, open to all units in both directions, no building on them, and they can't be destroyed.
@@ -61,6 +62,7 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - Idle units help an ally's units within 5 tiles as they help their own. An attack order on an ally's unit escorts it.
 - Scrap, power, repair buildings, garrisons and carriers are not shared. A Scrubber Tower or Decon Bay leaves an ally's gas alone.
 - Two enemies' gas on one spot hurts no more than one.
+- **Health bars:** always over enemy units and buildings you can see (over enemy walls and Fence Pylons once damaged); over your own units while selected or being mended, and over your own and your ally's buildings once damaged.
 - With four players, roofs, turrets, helmets, health bar edges and minimap marks take the player's color: you green, your ally blue, the others red and yellow (blue, red and yellow in a free for all).
 
 ## The computer opponent
@@ -100,7 +102,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Materials Testing Lab | 2 | 3 × 3 | 1200 | -50 | 1560 | Heavy Equipment Depot, Survey Tower | Unlocks Rockfall Launcher, Concrete Pumper, Sky Crane, Bastion Cannon, Thick Wall, Helipad |
 | Structural Research Center | 3 | 3 × 3 | 1600 | -100 | 1560 | Materials Testing Lab | Unlocks Tunnel Boring Machine |
 | Motor Pool | 1 | 3 × 3 | 800 | -30 | 1300 | Heavy Equipment Depot | Mends vehicles near it |
-| Bastion Cannon | 2 | 2 × 2 | 960 | -40 | 1690 | Materials Testing Lab | Explosive 170, range 13, every 3.5 s, splash 0.8 |
+| Bastion Cannon | 2 | 2 × 2 | 960 | -40 | 1690 | Materials Testing Lab | Explosive 170, range 15.6, not nearer than 3 tiles from its walls, every 3.5 s, splash 0.8 |
 | Thick Wall | 2 | 1 × 1 | 48 | 0 | 780 | Materials Testing Lab | Drawn over a Concrete Wall it thickens it at once for 24 |
 | Helipad | 2 | 3 × 3 | 480 | -20 | 1300 | Materials Testing Lab | Trains Sky Crane; hooks up its next Pillbox |
 | Pile Driver Array | 3 | 4 × 4 | 5000 | -200 | 2600 | Structural Research Center | Capstone: Seismic Strike |
@@ -214,7 +216,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 
 Values are in `data/combat.json`; sight, crushing and abilities are on each unit and building.
 
-- **Fog of war:** each side sees circles round its own units and buildings; nothing blocks sight. Sight in tiles: harvesters 7, soldiers 8, Compactor, Bulwark and Stormcoil Tank 9, Fume Carrier 9, Coilgunner 10, Strider, Arc Rover and Stim Runner 11; most buildings 8, HQ and defenses 11, a building going up 4, the Survey Tower, Gyro Tower, Signal Mast and Scrubber Tower 22 (8 in a power shortage). It is worked out 3 times a second. Enemy units out of sight are hidden, can't be targeted and make no sound or mark. Enemy buildings stay as last seen until someone looks again; attacking one that is already gone sends the units to look. A target that slips into the fog is searched for where it was. The computer follows the same rules, except that it always knows where your HQ is, as you do of its (both start spots are fixed).
+- **Fog of war:** each side sees circles round its own units and buildings; nothing blocks sight. Sight in tiles: harvesters 7, soldiers 8, Compactor, Bulwark and Stormcoil Tank 9, Fume Carrier 9, Coilgunner 10, Strider, Arc Rover and Stim Runner 11; most buildings 8, HQ and defenses 11, the Bastion Cannon 17, a building going up 4, the Survey Tower, Gyro Tower, Signal Mast and Scrubber Tower 22 (8 in a power shortage). It is worked out 3 times a second. Enemy units out of sight are hidden, can't be targeted and make no sound or mark. Enemy buildings stay as last seen until someone looks again; attacking one that is already gone sends the units to look. A target that slips into the fog is searched for where it was. The computer follows the same rules, except that it always knows where your HQ is, as you do of its (both start spots are fixed).
 - **Ranks:** a unit's rank comes from the price of what it destroys: Veteran at 3 times its own price (+10% damage and HP), Elite at 7 times (+20%, and 1% of HP back a second). One chevron or two.
 - **Crushing:** a Compactor on the move kills enemy soldiers under it.
 - **Abilities (Ability button):**
@@ -226,6 +228,7 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
   - EMP Vans send out a pulse: enemy vehicles, mechs, harvesters and defenses within 4 tiles neither move nor fire for 6 seconds. Soldiers aren't affected. 30 seconds between uses.
 - **Tier 2:** a unit that needs a lab can be ordered only while that lab stands. What was ordered before stays in the queue.
 - **Artillery:** outranges every Tier 1 defense and sees as far as it fires. Its shells take about a second to land, so moving targets are often missed. Mountains and city blocks stop them. No minimum range.
+- **Bastion Cannon:** can't fire at anything within 3 tiles of its walls (4 from its middle) and takes the nearest enemy outside that circle. An enemy that drives in under it is let go. Placing or tapping it shows both circles.
 - **Brace (Hammerfall Walker):** after moving it stands still for 1.3 seconds before it fires.
 - **Capstones:** one for each player, 5,000 Scrap, after the Tier 3 lab; the New match menu can leave them out. A finished one charges for 6 minutes, at half speed when its owner is short of power and not at all without any. Every player sees the time left. Its strike goes to any square of the map, explored or not; everybody sees the square for 4 seconds before it hits. Its damage ignores armor and hurts everyone in the square, the owner's own too. An HQ loses at most half of its full HP to one strike.
   - **Seismic Strike (Civil):** 6 × 6 tiles, 2,000 to buildings, 600 to ground units, and rubble that halves the speed of ground units for 30 seconds.
@@ -279,7 +282,7 @@ A match saves itself every minute and when you leave the app. One save, on the i
 - What you hear depends on where you look: loudest in the middle of the view, to the left or right of it on that side, quieter from high up, and gone two and a half screens away. Capstone strikes are heard everywhere. Enemies out of sight make no sound.
 - Music follows the fighting you can see: calm, watchful or battle. Each faction has its own tune.
 - Crews answer when selected or sent, and the site office reports news; urgent news cuts in, the rest waits its turn or is dropped after 5 seconds. The same news is not repeated for a while (base under attack: 25 seconds).
-- Music, Sound effects and Voices each have Off, Low, Mid and Full; Captions show every line as text. The game follows the iPad's silent mode and leaves other apps' music playing.
+- Music, Sound effects and Voices each have a slider from Off to 100%, in steps of 5; Captions show every line as text. The game follows the iPad's silent mode and leaves other apps' music playing.
 
 ## Not built yet
 

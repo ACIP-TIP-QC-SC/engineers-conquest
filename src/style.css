@@ -663,6 +663,36 @@ body[data-winner='1'] #over-title {
   gap: 10px 14px;
 }
 
+/* A slider as high as a finger, with the part that is on in the accent colour. --at: 0 to 1. */
+.slider {
+  --at: 0.6;
+  --knob: 30px;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(var(--accent), var(--accent)) 0 50% / calc(var(--knob) / 2 + var(--at) * (100% - var(--knob))) 10px no-repeat, linear-gradient(#11161a, #232b32) 0 50% / 100% 10px no-repeat;
+  touch-action: none;
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--knob);
+  height: 34px;
+  border: 1px solid rgb(6 8 10 / 0.9);
+  border-radius: 5px;
+  background: linear-gradient(#8b97a2, #4b555f);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 2px 5px rgb(0 0 0 / 0.5);
+}
+
+.label output {
+  float: right;
+  margin-right: 2px;
+  color: var(--ink);
+}
+
 /* ---- base building (match mode) ---- */
 
 #econ {
