@@ -2159,6 +2159,8 @@ function matchOver(winner: number, tick: number): void {
       return tr;
     }),
   );
+  // Up to four players fit the small sheet.
+  $('#over .sheet').classList.toggle('narrow', looks.length <= 4);
   $('#over-players').replaceChildren(
     overCell('th', ''),
     ...looks.map((l, player) => {

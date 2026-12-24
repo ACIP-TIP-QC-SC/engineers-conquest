@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.33.0: the skirmish setup screen and match options
+
+- **Skirmish setup** replaces the list of choices in the main menu. One row for each player: who plays there and how
+  well (or Closed), Side, Color (8), Start and Team (Alpha, Beta, Omega, Epsilon, Gamma, or none). The map is chosen
+  in a list that can be sorted by name or by players, and its picture shows who starts where.
+- **Game types:** Battle (teams by hand), Free for all, and Team alliance (two even teams).
+- **Options:** Short game, Crates appear, Superweapons, Build off allies, Destroyable bridges, Instant capture, Game
+  speed (Slow, Medium, Fast) and Credits (2,500 to 20,000).
+- **Crates** fall on parachutes. The first ground unit to reach one opens it: Scrap, a gift for the units near it,
+  repairs, a look at the enemies, or a new unit.
+- **Destroyable bridges** fall after a lot of Force fire or Capstone strikes, with everything on them.
+- **Instant capture off:** a player fights on without an HQ until the last building but walls is gone, and can start
+  no new ones.
+- Units and buildings wear the color chosen for each player in every match, also in a match of two.
+- Your choices from the old menu carry over, and saved matches still load.
+
 ## 0.31.0: volume sliders, enemy health bars, more trees, and a longer Bastion Cannon
 
 - **Volumes:** Music, Sound effects and Voices are sliders from Off to 100%. Your old setting carries over.

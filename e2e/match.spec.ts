@@ -149,7 +149,7 @@ test('the skirmish screen starts a match as it was set up, and keeps the choices
   await expect(page.locator('#su-credits-now')).toHaveText('20,000');
   await page.locator('#mm-start').click();
   await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['assemblyHall', 3]]);
-  await expect(page.locator('#scrap')).toContainText('20000');
+  await expect(page.locator('#scrap')).toContainText('20,000');
   await page.locator('#production-btn').click();
   await expect(page.locator('[data-building="combustionPlant"]')).toBeVisible();
   await openSetup(page);

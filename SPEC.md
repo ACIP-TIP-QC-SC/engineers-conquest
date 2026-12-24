@@ -1,15 +1,36 @@
-# Engineer's Conquest: game rules as built (v0.31.0)
+# Engineer's Conquest: game rules as built (v0.33.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
 ## The match
 
-- One player against one computer opponent, on a map chosen in the main menu. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks a faction for each side: Civil, Mechanical, Electrical or Chemical. Both may play the same one.
-- **Four players:** Canyon Crossing (240 × 160, 20 fields) and Timber Valley (160 × 240, 20 fields), both mirrored both ways, are played by four, the player and three computers, each with their own faction: 2 v 2 or free for all. In 2 v 2 the ally has the other base on your bank of the river.
-- Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
-- **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. With four, a player whose HQ falls is out and everything they had left is destroyed within seconds (one building and 8 units an update). The last side standing wins. In 2 v 2 your ally fights on when you are out: you watch, can't give orders, win if they win, and can leave. In a free for all the match ends when you are out.
+- One player against one computer opponent, on a map chosen on the skirmish setup screen. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks a faction for each side: Civil, Mechanical, Electrical or Chemical. Both may play the same one.
+- **Four players:** Canyon Crossing (240 × 160, 20 fields) and Timber Valley (160 × 240, 20 fields), both mirrored both ways, have room for four, the player and up to three computers, each with their own faction, in any teams.
+- Each side starts with an HQ and 5,000 Scrap, or as many Credits as the setup screen says. The opponent's base starts built up.
+- **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left (unless Instant capture is off, see Match options). With four, a player whose HQ falls is out and everything they had left is destroyed within seconds (one building and 8 units an update). The last side standing wins. In 2 v 2 your ally fights on when you are out: you watch, can't give orders, win if they win, and can leave. In a free for all the match ends when you are out.
 - The match holds 512 units, at most 250 a side, harvesters included; a map for four players holds 1,024. There is no selection limit.
 - The rules run 15 updates a second. Distances are sub-tiles, 1,024 to a tile.
+
+### Setting up a match
+
+- **Players:** one row for each starting spot of the map. Row 1 is you; the others are computers (Easy to Expert) or closed, so a map takes from two players up to all it has room for. Players on your team are allies, all others enemies.
+- **Side:** one of the four factions. **Color:** Blue, Red, Yellow, Green, Orange, Violet, Pink or Cyan. **Start:** a numbered spot, shown on the map's picture. No two players have the same color or spot: taking one that is in use swaps.
+- **Team:** Alpha, Beta, Omega, Epsilon, Gamma, or none (alone). A match needs two sides.
+- **Game type:** Battle leaves the teams to you, Free for all has none, Team alliance makes two teams as even as can be and puts allies side by side.
+- **Maps** are in a list, sorted by name or by number of players, up or down.
+
+### Match options
+
+All values are in `data/crates.json` and `data/combat.json`. The options are part of the match and its save.
+
+- **Short game** (off): building, training, research, income and Capstones go twice as fast, and the computer runs through its timetable twice as fast. Fighting and moving stay the same.
+- **Crates appear** (off): the first falls after a minute, then one every 30 seconds until one more than there are players lie on the map, never within 9 tiles of a building. It lands after 3 seconds. The first ground unit to reach it opens it. Inside, at random: 1,500 Scrap; for the player's units within 4 tiles, for good, 25% more damage, 25% less damage taken, 20% more speed, or a rank; all their units and buildings whole again; the enemies' places shown for 30 seconds; or a new unit. Blue crosses beside a unit show its gifts.
+- **Superweapons** (on): off leaves out the Capstones.
+- **Build off allies** (off): buildings may also stand near an ally's base.
+- **Destroyable bridges** (off): a bridge has 16,000 HP, as a building, and only Force fire and Capstone strikes hurt it. A damaged one shows a health bar. When it falls, all on it are lost and its tiles are deep water; routes change for everybody at once.
+- **Instant capture** (on): a fallen HQ puts a player out. Off, they fight on until their last building is gone (walls and fences don't count), but can start no new buildings. They keep training and research in what still stands.
+- **Game speed** (Medium): the whole match runs at 75, 100 or 150%.
+- **Credits** (5,000): the Scrap everybody starts with, 2,500 to 20,000.
 
 ## Economy
 
@@ -32,7 +53,7 @@ Maps are in `data/maps/`; `src/sim/terrain.ts` turns their shapes into tiles. A 
 - **Trees** (Timber Valley): about 1,300, alone and in small groves, with room for a tank between them. They stop units and buildings, but no shots. None within 15 tiles of an HQ, on roads, ramps and fields, or at the ends of bridges.
 - **Rock** (mountains and city blocks) stops movement and shots, for both sides, units and defenses. Shots pass over cliffs, water, buildings and walls. Units ordered to attack or force fire move until they have a clear line; units and defenses that choose for themselves pick targets they can hit.
 - **Rough ground** stops harvesters, except the Scrap Crawler.
-- **Water** stops everything on the ground, but no shots. **Bridges** cross it: 14 tiles wide, open to all units in both directions, no building on them, and they can't be destroyed.
+- **Water** stops everything on the ground, but no shots. **Bridges** cross it: 14 tiles wide, open to all units in both directions, no building on them, and they can't be destroyed unless the match option says so.
 - **Building:** the whole footprint on one level, and not on a ramp, cliff, rock or water.
 - **Groups** close up where the ground narrows, such as at a ramp, and spread out again behind it.
 - The stress test and the tank battle keep their old flat ground.
@@ -63,11 +84,11 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - Scrap, power, repair buildings, garrisons and carriers are not shared. A Scrubber Tower or Decon Bay leaves an ally's gas alone.
 - Two enemies' gas on one spot hurts no more than one.
 - **Health bars:** always over enemy units and buildings you can see (over enemy walls and Fence Pylons once damaged); over your own units while selected or being mended, and over your own and your ally's buildings once damaged.
-- With four players, roofs, turrets, helmets, health bar edges and minimap marks take the player's color: you green, your ally blue, the others red and yellow (blue, red and yellow in a free for all).
+- Roofs, turrets, helmets, health bar edges and minimap marks take the color chosen for each player.
 
 ## The computer opponent
 
-- Four levels, chosen in the New match menu for every computer in the match, an ally too: Easy, Moderate, Hard and Expert. They differ only in how well they play. All start with an HQ and the same Scrap as the player, pay the same prices, wait the same times and know only what their side sees. No level gets free Scrap, health or sight.
+- Four levels, chosen for each computer on the setup screen, an ally too: Easy, Moderate, Hard and Expert. They differ only in how well they play. All start with an HQ and the same Scrap as the player, pay the same prices, wait the same times and know only what their side sees. No level gets free Scrap, health or sight.
 - **Easy** has one refinery, one site at a time and a small army. It first attacks at about minute 7, later every 4 minutes, with few units.
 - **Moderate** has two refineries, scouts, attacks in waves from minute 5, uses abilities, and has all three tiers and in a long match a Capstone.
 - **Hard** builds two things at a time and takes more salvage fields, up to four refineries. It trains what does best against the units it has seen, and attacks from minute 5, every 2.5 minutes, with 85% of its army.
@@ -230,7 +251,7 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 - **Artillery:** outranges every Tier 1 defense and sees as far as it fires. Its shells take about a second to land, so moving targets are often missed. Mountains and city blocks stop them. No minimum range.
 - **Bastion Cannon:** can't fire at anything within 3 tiles of its walls (4 from its middle) and takes the nearest enemy outside that circle. An enemy that drives in under it is let go. Placing or tapping it shows both circles.
 - **Brace (Hammerfall Walker):** after moving it stands still for 1.3 seconds before it fires.
-- **Capstones:** one for each player, 5,000 Scrap, after the Tier 3 lab; the New match menu can leave them out. A finished one charges for 6 minutes, at half speed when its owner is short of power and not at all without any. Every player sees the time left. Its strike goes to any square of the map, explored or not; everybody sees the square for 4 seconds before it hits. Its damage ignores armor and hurts everyone in the square, the owner's own too. An HQ loses at most half of its full HP to one strike.
+- **Capstones:** one for each player, 5,000 Scrap, after the Tier 3 lab; the setup screen can leave them out (Superweapons). A finished one charges for 6 minutes, at half speed when its owner is short of power and not at all without any. Every player sees the time left. Its strike goes to any square of the map, explored or not; everybody sees the square for 4 seconds before it hits. Its damage ignores armor and hurts everyone in the square, the owner's own too. An HQ loses at most half of its full HP to one strike.
   - **Seismic Strike (Civil):** 6 × 6 tiles, 2,000 to buildings, 600 to ground units, and rubble that halves the speed of ground units for 30 seconds.
   - **Wrecking Slug (Mechanical):** 3 × 3 tiles, 4,000 to buildings and ground units.
   - **Blackout Pulse (Electrical):** 10 × 10 tiles, 200 to everything, aircraft too; vehicles, mechs, aircraft, defenses and power plants are off for 20 seconds.
