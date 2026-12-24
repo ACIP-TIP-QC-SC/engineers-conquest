@@ -35,7 +35,8 @@
       "flank": 0,
       "raidTicks": 0,
       "raidSize": 0,
-      "extras": 0
+      "extras": 0,
+      "tech": 1
     },
     {
       "name": "Moderate",
@@ -71,7 +72,8 @@
       "flank": 0,
       "raidTicks": 0,
       "raidSize": 0,
-      "extras": 0
+      "extras": 0,
+      "tech": 2
     },
     {
       "name": "Hard",
@@ -107,7 +109,8 @@
       "flank": 1,
       "raidTicks": 0,
       "raidSize": 0,
-      "extras": 1
+      "extras": 1,
+      "tech": 3
     },
     {
       "name": "Expert",
@@ -143,7 +146,8 @@
       "flank": 1,
       "raidTicks": 2700,
       "raidSize": 5,
-      "extras": 1
+      "extras": 1,
+      "tech": 4
     }
   ],
   "weights": {

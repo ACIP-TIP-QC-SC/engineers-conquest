@@ -173,6 +173,22 @@
       "ability": "burrow",
       "carries": 8,
       "lifts": 2
+    },
+    {
+      "id": "civilEngineer",
+      "later": 9,
+      "engineer": 1,
+      "sight": 8,
+      "name": "Engineer",
+      "role": "tank",
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 400,
+      "hp": 100,
+      "speed": 130,
+      "radius": 240,
+      "turn": 512,
+      "patch": 36
     }
   ],
   "buildings": [
@@ -255,7 +271,8 @@
       ],
       "trains": [
         "hardhat",
-        "demolitionCrew"
+        "demolitionCrew",
+        "civilEngineer"
       ]
     },
     {

@@ -119,6 +119,32 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
     }
   });
 
+  it('has tech buildings on open, level ground with room round them, away from the bases, that soldiers of every player can reach', () => {
+    expect(m.tech.length).toBeGreaterThanOrEqual(6);
+    const home = map.region[SMALL][middle(m, 0)];
+    for (const t of m.tech) {
+      const { id, w, h } = BUILDINGS[t.type]!;
+      const level = g.level[cellOf(m, t.x, t.y)];
+      for (let y = t.y - 2; y < t.y + h + 2; y++) {
+        for (let x = t.x - 2; x < t.x + w + 2; x++) {
+          const c = cellOf(m, x, y);
+          expect([id, x, y, g.noBuild[c], g.level[c], map.region[SMALL][c]]).toEqual([id, x, y, 0, level, home]);
+          for (const f of m.fields) expect([id, x, y, (x - f.x) ** 2 + (y - f.y) ** 2 > f.radius ** 2]).toEqual([id, x, y, true]);
+        }
+      }
+      for (const [hx, hy] of m.hq) expect([id, Math.hypot(t.x - hx, t.y - hy) >= 20]).toEqual([id, true]);
+      for (const [x, y, w2, h2] of allRects(m.shapes, m.shapes.bridges)) {
+        const gap = Math.max(x - (t.x + w), t.x - (x + w2), y - (t.y + h), t.y - (y + h2));
+        expect([id, gap >= 6]).toEqual([id, true]);
+      }
+    }
+    // As many for each start: every one has another across the map (or is its own).
+    for (const t of m.tech) {
+      const { w, h } = BUILDINGS[t.type]!;
+      expect(m.tech.some((o) => o.type === t.type && Math.abs(o.x - (m.width - w - t.x)) <= 1 && Math.abs(o.y - (m.height - h - t.y)) <= 1)).toBe(true);
+    }
+  });
+
   it('gives both sides ways of the same length', () => {
     const there = wayLength(map, middle(m, 0), middle(m, 1), WIDE);
     const back = wayLength(map, middle(m, 1), middle(m, 0), WIDE);

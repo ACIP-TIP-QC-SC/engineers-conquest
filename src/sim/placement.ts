@@ -109,6 +109,8 @@ export function canPlace(w: PlaceWorld, owner: number, faction: number, type: nu
   for (const b of w.buildings) {
     if (b.owner !== owner || b.state === B_GONE) continue;
     const bt = BUILDINGS[b.type]!;
+    // A tech building doesn't widen the base.
+    if (bt.role === 'tech') continue;
     if (gap(tx, ty, t.w, t.h, b.tx, b.ty, bt.w, bt.h) <= reach) {
       near = true;
       break;

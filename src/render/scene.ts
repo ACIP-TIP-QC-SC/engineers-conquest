@@ -118,6 +118,7 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   fence: 1.5,
   wall: 1.05,
   capstone: 3.2,
+  tech: 2.2,
 };
 /** The roof of a Pillbox, where the soldiers inside show. */
 const PILLBOX_ROOF = 0.82;

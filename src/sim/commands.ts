@@ -46,7 +46,7 @@ export const CMD_REPAIR = 15;
  * mechs go into Overdrive, Stim Runners run faster, Fume Carriers leave a gas trail.
  */
 export const CMD_ABILITY = 16;
-/** Match mode: soldiers go inside building `target`, as many as fit. */
+/** Match mode: soldiers go inside building `target`, as many as fit; or one Engineer into a tech building that is nobody's. */
 export const CMD_GARRISON = 17;
 /** Match mode: everyone inside building `target` comes out. */
 export const CMD_UNLOAD = 18;
@@ -60,6 +60,8 @@ export const CMD_BOARD = 21;
 export const CMD_GET_OUT = 22;
 /** Match mode: building `target` researches upgrade `upgrade` (a number in COMBAT.upgrades), or stops what it researches (-1) and gets the Scrap back. */
 export const CMD_RESEARCH = 23;
+/** Match mode: Engineers go to building `target` of their side and repair it until it is whole. */
+export const CMD_MEND = 24;
 
 /** Fire at targets of opportunity while driving. */
 export const MOVE_NORMAL = 0;
@@ -80,7 +82,7 @@ export interface Command {
   thenGuard?: number;
   /**
    * For CMD_ATTACK: the unit to attack or escort. For CMD_HARVEST: a field. For
-   * CMD_QUEUE, CMD_DEQUEUE, CMD_RALLY, CMD_SELL, CMD_REPAIR, CMD_GARRISON, CMD_UNLOAD,
+   * CMD_QUEUE, CMD_DEQUEUE, CMD_RALLY, CMD_SELL, CMD_REPAIR, CMD_GARRISON, CMD_UNLOAD, CMD_MEND,
    * CMD_PAUSE and CMD_CANCEL_REPAIR: a building. For CMD_BOARD: one of the player's carriers.
    */
   target?: number;
@@ -124,3 +126,5 @@ export const ORDER_AI = 7;
 export const ORDER_HARVEST = 9;
 /** On the way into a building that takes a garrison, or into a carrier. */
 export const ORDER_ENTER = 10;
+/** An Engineer repairing a building, or on its way there. */
+export const ORDER_MEND = 11;
