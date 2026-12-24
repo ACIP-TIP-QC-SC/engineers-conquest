@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Controls, type ControlsHost, type Placement, type Spot } from '../../src/ui/controls';
+import { Controls, type ControlsHost, type Placement, type Spot, type TechHere } from '../../src/ui/controls';
 import { BUILDINGS } from '../../src/sim/catalog';
 import { PLACE_OK, PLACE_TOO_FAR } from '../../src/sim/placement';
 import {
@@ -14,6 +14,7 @@ import {
   CMD_GET_OUT,
   CMD_HARVEST,
   CMD_GUARD,
+  CMD_MEND,
   CMD_MOVE,
   CMD_SCATTER,
   CMD_STOP,
@@ -741,5 +742,75 @@ describe('Capstones', () => {
     s.c.refreshPlacement();
     expect(s.c.placement).toBeNull();
     expect(s.sent).toEqual([]);
+  });
+});
+
+describe('Engineers and tech buildings', () => {
+  /** Units 0 and 1 are Engineers, 2 to 4 soldiers. A tech building (id 9) at y >= 8000, a damaged Pillbox (id 7) at 6000 <= y < 8000. */
+  function yard(held: TechHere['held'] = 'nobody') {
+    const s = setup();
+    const tech: TechHere = { id: 9, held, name: 'Tech Hospital', use: 'heals your soldiers near it' };
+    let damaged = true;
+    s.host.engineer = (u) => u < 2;
+    s.host.soldier = (u) => u < 5;
+    s.host.techAt = (p) => (p.y >= 8000 ? { ...tech } : null);
+    s.host.damagedAt = (p) => (damaged && p.y >= 6000 && p.y < 8000 ? 7 : -1);
+    s.host.buildingAt = (p) => (p.y >= 8000 ? (tech.held === 'mine' ? 9 : -1) : p.y >= 6000 ? 7 : -1);
+    s.host.enemyBuildingAt = (p) => (p.y >= 8000 && tech.held === 'foe' ? 9 : -1);
+    s.host.garrison = (b) => (b === 7 ? { inside: 0, room: 12 } : b === 9 ? { inside: 1, room: 1 } : null);
+    return { ...s, tech, whole: () => (damaged = false) };
+  }
+
+  it('Engineers go into a tech building nobody holds; others are told what it is and walk there', () => {
+    const s = yard();
+    s.tap(300, 850);
+    expect(s.sent).toEqual([]);
+    expect(s.said[0]).toBe('Tech Hospital: heals your soldiers near it. Send an Engineer in to occupy it');
+    s.c.select([0, 1, 3]);
+    s.tap(300, 850);
+    expect(s.sent).toEqual([{ kind: CMD_GARRISON, units: [0, 1], target: 9 }]);
+    s.c.select([3]);
+    s.tap(300, 850);
+    expect(s.sent[1]).toMatchObject({ kind: CMD_MOVE, units: [3] });
+    expect(s.said).toHaveLength(2);
+  });
+
+  it("a foe's tech building is attacked, but not by Engineers alone; an ally's is walked to", () => {
+    const s = yard('foe');
+    s.c.select([0]);
+    s.tap(300, 850);
+    expect(s.sent).toEqual([]);
+    expect(s.said[0]).toContain('Taken');
+    s.c.select([0, 3]);
+    s.tap(300, 850);
+    expect(s.sent).toEqual([{ kind: CMD_ATTACK, units: [0, 3], building: 9 }]);
+    s.tech.held = 'friend';
+    s.tap(300, 850);
+    expect(s.sent[1]).toMatchObject({ kind: CMD_MOVE, units: [0, 3] });
+  });
+
+  it('your own tech building is selected, and Ability calls the Engineer out', () => {
+    const s = yard('mine');
+    s.c.select([0]);
+    s.tap(300, 850);
+    expect(s.c.selectedBuilding).toBe(9);
+    expect(s.said).toEqual([]);
+    expect(s.c.ability()).toEqual({ label: 'Unload', ready: true, wait: 0 });
+    s.c.button('ability', 0);
+    expect(s.sent).toEqual([{ kind: CMD_UNLOAD, units: [], target: 9 }]);
+  });
+
+  it('Engineers repair a damaged building; soldiers with them still go inside, and a whole one is selected', () => {
+    const s = yard();
+    s.c.select([0, 1]);
+    s.tap(300, 650);
+    expect(s.sent).toEqual([{ kind: CMD_MEND, units: [0, 1], target: 7 }]);
+    s.c.select([1, 3]);
+    s.tap(300, 650);
+    expect(s.sent.slice(1)).toEqual([{ kind: CMD_MEND, units: [1], target: 7 }, { kind: CMD_GARRISON, units: [3], target: 7 }]);
+    s.whole();
+    s.host.garrison = () => null;
+    s.tap(300, 650);
+    expect(s.c.selectedBuilding).toBe(7);
   });
 });

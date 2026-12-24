@@ -8,7 +8,7 @@ import type { FlowField, SavedRoute } from './flowfield';
 import { AIR, HAUL, SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
 import { PLACE_NO_GROUND, PLACE_UNEXPLORED } from './placement';
-import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_REFUSED, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
+import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_OCCUPIED, EV_REFUSED, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
 import { CRATES, EV_CRATE, EV_CRATE_OPENED, PERK_ARMOR, PERK_FIRE, PERK_SPEED } from './crates';
 import { UPGRADE_ARMOR, UPGRADE_FIRE, UPGRADE_SPEED, ARMOR_AIR, ARMOR_INFANTRY, ARMOR_LIGHT, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, MAX_PLAYERS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
@@ -22,7 +22,7 @@ import {
   CMD_FORCE_FIRE,
   CMD_GARRISON,
   CMD_GET_OUT,
-  CMD_RESEARCH,
+  CMD_MEND,
   CMD_GUARD,
   CMD_MOVE,
   CMD_PAUSE,
@@ -38,6 +38,7 @@ import {
   ORDER_ATTACK,
   ORDER_ATTACK_MOVE,
   ORDER_ENTER,
+  ORDER_MEND,
   ORDER_FORCE_FIRE,
   ORDER_FORCE_MOVE,
   ORDER_GUARD,
@@ -926,7 +927,7 @@ export class World {
 
   /** Whether two players are enemies: on different sides. */
   foes(a: number, b: number): boolean {
-    return this.sideOf[a] !== this.sideOf[b];
+    return a >= 0 && b >= 0 && this.sideOf[a] !== this.sideOf[b];
   }
 
   /** Whether unit j is a living enemy that `team` can see and weapon w can hurt. */
@@ -2401,7 +2402,7 @@ export class World {
     }
     // Dug-in soldiers get up for any order that could move them.
     if (cmd.kind !== CMD_STOP && cmd.kind !== CMD_GUARD && cmd.kind !== CMD_ABILITY && cmd.kind !== CMD_GARRISON && cmd.kind !== CMD_PAUSE) for (const u of units) this.dug[u] = 0;
-    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_RESEARCH)) {
+    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_MEND)) {
       units.sort((a, b) => a - b);
       this.base?.command(cmd, units);
       return;
@@ -3462,6 +3463,8 @@ export class World {
     switch (o) {
       case ORDER_ENTER:
         return this.base ? this.base.steerEnter(i) : 0;
+      case ORDER_MEND:
+        return this.base ? this.base.steerMend(i) : 0;
       case ORDER_MOVE:
       case ORDER_ATTACK_MOVE:
       case ORDER_FORCE_MOVE: {
@@ -3795,7 +3798,7 @@ export class World {
         (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0) | (this.team[i]! << FLAG_OWNER_SHIFT) | (this.utype[i]! << FLAG_TYPE_SHIFT);
       out[o + U_HP] = this.hp[i]!;
       out[o + U_ORDER] = this.order[i]!;
-      const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE || this.order[i] === ORDER_ENTER;
+      const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE || this.order[i] === ORDER_ENTER || this.order[i] === ORDER_MEND;
       out[o + U_AIMS_AT] = this.alive[i] && attacks ? this.orderTarget[i]! : -1;
       out[o + U_STATE] =
         this.rank[i]! |
@@ -3852,6 +3855,9 @@ export class World {
           break;
         case EV_BUILDING_LOST:
           ok = all[e + 3] === viewer || this.base!.inSight(a, this.sideOf[viewer]!);
+          break;
+        case EV_OCCUPIED:
+          ok = all[e + 3] === viewer || all[e + 4] === viewer || this.base!.inSight(a, this.sideOf[viewer]!);
           break;
         case EV_BUILT:
         case EV_UNIT_READY:

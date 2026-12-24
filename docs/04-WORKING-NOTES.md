@@ -26,6 +26,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - **An error in the rules stops the match for good:** every update throws again, while the screen, selecting and the crews' answers go on, so it looks as if units ignore orders. `tests/unit/freeze.test.ts` gives random orders of every kind to every unit type of each faction; a new command or unit belongs in it. A unit can lack a weapon (`weapon` is -1), and there are no routes for size class `AIR`.
 - **Groups:** `World.together` splits an order's units into groups of those that stand close; within a group, units ahead wait for the leader point.
 - **Players and sides:** never compare `team` or `owner` with `===` to tell friend from foe, and never write `1 - team`: ask `World.foes`. Anything one side knows (fog bits, `seenBy`, `ghostFor`, `linkSeen`, `viewOf`) is indexed by side, not player.
+- `e2e/fixtures/engineers.json` is a match on Snowline City with an Engineer and a hurt Hardhat by the Tech Hospital and an Engineer below the damaged HQ. Make it again when `SAVE_FORMAT` goes up.
 - `e2e/fixtures/hq-falling.json` is a match of four saved seconds before the player's HQ falls. Make it again when `SAVE_FORMAT` goes up.
 
 - **Making the rules faster:** profile the 1,000-unit fight (bundle a small script with `npx rolldown`, run it with `node --cpu-prof`) and compare the checksum at the end before and after. Only changes that keep it are speed work; the rest is a rules change.
@@ -38,6 +39,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - **Match options** are optional fields of `MatchSetup`, and what is left out must play as before: older saves and most tests have none. Which spot a player has is `Base.start(p)`, never `map.hq[p]`, and a map may have more spots than there are players: count `sideOf.length`. The colors are for the screen only.
 - **A fallen bridge** changes the map during a match (`bridges.ts`, `sink`): its tiles turn into water, all routes are thrown away, and a loaded save sinks it again. The screen gets every bridge's health with each picture and takes the bridge, its road and its rails away.
 - **Game speed** is only how long the worker waits between updates (`tickMs`); the rules never see it. Anything on the screen that counts seconds must use `seconds()` in `main.ts`, or it is wrong on Slow and Fast.
+- **Tech buildings** have role `tech`, faction -1 and owner `NEUTRAL` (-1) while nobody holds them. So never use an owner or faction as an index before checking it; `isFoe(-1)` and `World.foes` are false. `Base.changeHands` is the only place that sets their owner, and `EV_OCCUPIED` tells the screen. On screen they show their holder's colour also with two players, and stand still with their lights off while nobody holds them.
 - **Capstones** (`src/sim/strikes.ts`): `Building.charge` fills up, `Base.strikes` holds the strikes under way, and `EV_STRIKE` tells every player each phase. `BuildingType.strike` has the numbers. On screen `src/render/strike-marks.ts` draws the squares, the slug and the rubble, and `controls.ts` aims with the placing code (`Placement.strike`).
 - **Live fences** (`Base.updateFences`): each pylon holds its links (`link`) and what the other side last saw (`linkSeen`). `Base.fence` is the real fence, for running into things; `TileMap.fence` on a side's own map is what it plans with.
 - **Balance of a new faction:** compare armies of equal Scrap, each unit against each and mixed armies, from both starting sides. The side that is attacked in its lab formation has an edge, so always average the two.
@@ -78,7 +80,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 ## Known gaps
 
 - Civil loses battles of equal Scrap in the open against Electrical, and Chemical beats Electrical by too much there (see "Balance to watch" in the hand-off).
-- The computer knows at once when a building it had seen is sold or destroyed out of its sight (`targetable`).
+- The computer knows at once when a building it had seen is sold or destroyed out of its sight (`targetable`), and when a tech building changes hands.
 - Battles of 250 against 250 take 5 to 8 ms at their slowest on the build computer, near the 8 ms limit of the speed check.
 - One rules update of 161 ms and a dip to 13 fps on the owner's iPad (v0.10.0, 124 units, over 250 buildings, screen being recorded). Not reproduced: the slowest here was 27 ms with walls going up and being sold, attack waves and 60 separate squads.
 - Fog is drawn as a flat sheet over the ground, so the top of a tall building at the edge of sight can look darker than its foot.

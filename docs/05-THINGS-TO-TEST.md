@@ -17,6 +17,17 @@ Results go in as the owner reports them. Newest version first.
 - [ ] **33-6 Instant capture off:** destroy the enemy HQ. *The match goes on until the last building but walls is gone. They build nothing new.*
 - [ ] **33-7 Build off allies:** Canyon Crossing, Team alliance, with that option on. *You can place buildings beside your ally's base.*
 
+### v0.32.0: Engineers and tech buildings (about 15 minutes, in a match)
+
+- [ ] **32-1 Train one:** start a new match, build a barracks, open Units and tap Engineer. *Its picture, name and price show. Does your Engineer look like an engineer of the faction's field? Look at all four in the Battle lab.*
+- [ ] **32-2 Repair:** with an Engineer selected, tap a damaged building of yours. *The building is marked blue, the Engineer walks there, sparks fly, and the health goes up without costing Scrap. A Civil Engineer is faster than the others.*
+- [ ] **32-3 Find and occupy:** send an Engineer to a grey tech building near your base and tap it. *One goes in, the building shows your colour, its lights come on, and a message says what it does. A second Engineer can't go in.*
+- [ ] **32-4 Only Engineers:** tap a grey tech building with soldiers or tanks selected. *They don't go in, and a message tells you to send an Engineer.*
+- [ ] **32-5 Tech Hospital and Tech Outpost:** put hurt soldiers near your hospital and damaged vehicles near your outpost. *Inside the green circle (tap the building to see it) they get better.*
+- [ ] **32-6 Tech Oil Derrick:** hold one while your harvesters work. *Do you notice that your fields last longer? Is it worth an Engineer?*
+- [ ] **32-7 Fight over one:** attack a tech building the enemy holds. *At the end its Engineer comes out and it turns grey, so yours can go in. The computer also tries to take yours.*
+- [ ] **32-8 Unload:** tap your tech building, then Unload. *Your Engineer comes out and the building is grey again.*
+
 ### v0.31.1: units no longer stop moving (about 5 minutes)
 
 - [ ] **31-5 Force fire:** in a match, select a few soldiers together with a harvester, tap Force fire, then a spot of open ground close by. *The soldiers fire, the harvester goes on with its work, and everything else keeps moving.*

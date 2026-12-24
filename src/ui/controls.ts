@@ -6,6 +6,7 @@ import {
   CMD_BUILD_WALL,
   CMD_FORCE_FIRE,
   CMD_GARRISON,
+  CMD_MEND,
   CMD_GET_OUT,
   CMD_HARVEST,
   CMD_GUARD,
@@ -110,6 +111,21 @@ export interface ControlsHost {
   rider?(unit: number, carrier: number): boolean;
   /** Whether a unit can go inside such a building. */
   soldier?(unit: number): boolean;
+  /** Whether a unit is an Engineer: repairs buildings and occupies tech buildings. */
+  engineer?(unit: number): boolean;
+  /** The tech building at a ground spot: whether you, a friend, a foe or nobody holds it, and its name and use. Null when there is none. */
+  techAt?(spot: Spot): TechHere | null;
+  /** The damaged building of the player or an ally at a ground spot, or -1. */
+  damagedAt?(spot: Spot): number;
+}
+
+/** A tech building that was tapped. */
+export interface TechHere {
+  id: number;
+  held: 'mine' | 'friend' | 'foe' | 'nobody';
+  name: string;
+  /** What it does, as in "heals your soldiers near it". */
+  use: string;
 }
 
 /** What the Ability button shows. */
@@ -548,6 +564,18 @@ export class Controls {
         return;
       }
     }
+    if (spot && !enemy && this.tapTech(spot)) return;
+    if (spot && !enemy && have) {
+      // Engineers tapped onto a damaged building go and repair it; soldiers with them may still go inside.
+      const damaged = this.host.damagedAt?.(spot) ?? -1;
+      const engineers = damaged >= 0 ? this.engineers() : [];
+      if (engineers.length) {
+        this.send({ kind: CMD_MEND, units: engineers, target: damaged }, spot, 'guard');
+        const rest = this.sel.filter((u) => !engineers.includes(u) && this.host.soldier?.(u));
+        if (rest.length && this.host.garrison?.(damaged)) this.host.send({ kind: CMD_GARRISON, units: rest, target: damaged });
+        return;
+      }
+    }
     if (spot && !enemy) {
       // Your own building: select it (its panel shows queue, Repair and Sell).
       const own = this.host.buildingAt?.(spot) ?? -1;
@@ -567,7 +595,7 @@ export class Controls {
           this.send({ kind: CMD_GARRISON, units: soldiers, target: own }, spot, 'guard');
           return;
         }
-        if (soldiers.length) this.host.say(`Full: ${garrison.inside} soldiers inside`);
+        if (soldiers.length && garrison.room > 1) this.host.say(`Full: ${garrison.inside} soldiers inside`);
       }
       if (own >= 0) {
         this.selectBuilding(own);
@@ -596,6 +624,37 @@ export class Controls {
     } else if (spot && have) {
       this.send({ kind: CMD_MOVE, units: this.sel, x: spot.x, y: spot.y, mode: MOVE_NORMAL }, spot, 'move');
     }
+  }
+
+  /** The Engineers among the units selected. */
+  private engineers(): number[] {
+    return this.sel.filter((u) => this.host.engineer?.(u));
+  }
+
+  /**
+   * A tap on a tech building: Engineers go into one that nobody holds, and anyone else is told what it is for.
+   * True when that was all; a foe's is attacked, and your own selected, as other buildings are.
+   */
+  private tapTech(spot: Spot): boolean {
+    const tech = this.host.techAt?.(spot);
+    if (!tech || tech.held === 'mine' || tech.held === 'friend') return false;
+    const engineers = this.engineers();
+    if (tech.held === 'nobody') {
+      if (engineers.length) {
+        // One is enough: the nearest goes, the rest stay with you.
+        this.send({ kind: CMD_GARRISON, units: engineers, target: tech.id }, spot, 'guard');
+        return true;
+      }
+      this.host.say(`${tech.name}: ${tech.use}. Send an Engineer in to occupy it`);
+      if (this.sel.length) return false;
+      this.host.sound('select');
+      if (this.building >= 0) this.selectBuilding(-1);
+      return true;
+    }
+    if (engineers.length === 0 || engineers.length < this.sel.length) return false;
+    this.host.say(`Taken: attack the ${tech.name} until its Engineer leaves, then send yours in`);
+    this.host.sound('cancel');
+    return true;
   }
 
   /** Selected units tapped onto one of the player's carriers that can take them go in, as many as there is room for; false when they don't. */

@@ -45,8 +45,8 @@ interface Body {
   /** Where the hands are; the usual hold is on a long weapon in front of the chest. */
   right?: Spot;
   left?: Spot;
-  /** Arms hang and swing, with fists. */
-  swinging?: boolean;
+  /** Arms hang and swing, with fists: both, or only the one on this side (1 right, -1 left). */
+  swinging?: boolean | 1 | -1;
 }
 
 /** Everything from the hips up moves with the step. */
@@ -91,9 +91,10 @@ function body(k: Kit, { legs, chest, sleeves, bare, gloves = FLESH, boots = { pa
     k.tube(0.042 * w, 0.04 * w, 0.06, 0, 0.845, 0, bare || !gloves ? FLESH : chest, 8);
   });
   const arm = (s: 1 | -1): void => {
+    const hangs = swinging === true || swinging === s;
     const shoulder: Spot = [0, 0.765, 0.172 * w * s];
-    const hand: Spot = swinging ? [0.075 * w, 0.42, 0.25 * w * s] : s > 0 ? right : left;
-    const elbow: Spot = swinging ? [-0.01, 0.59, 0.255 * w * s] : s > 0 ? [-0.035, 0.6, 0.235 * w] : [0.13, 0.565, -0.205 * w];
+    const hand: Spot = hangs ? [0.075 * w, 0.42, 0.25 * w * s] : s > 0 ? right : left;
+    const elbow: Spot = hangs ? [-0.01, 0.59, 0.255 * w * s] : s > 0 ? [-0.035, 0.6, 0.235 * w] : [0.13, 0.565, -0.205 * w];
     const build = (): void => {
       k.limb(shoulder, elbow, 0.057 * w, 0.045 * w, sleeves, 8);
       const wrist: Spot = [elbow[0] + (hand[0] - elbow[0]) * 0.82, elbow[1] + (hand[1] - elbow[1]) * 0.82, elbow[2] + (hand[2] - elbow[2]) * 0.82];
@@ -105,7 +106,7 @@ function body(k: Kit, { legs, chest, sleeves, bare, gloves = FLESH, boots = { pa
       k.box(0.045 * w, 0.03 * w, 0.055 * w, hand[0] + 0.02, hand[1] + 0.018, hand[2] - s * 0.012, tiny(gloves));
       k.limb([hand[0] - 0.005, hand[1] + 0.02, hand[2] - s * 0.02], [hand[0] + 0.03, hand[1] + 0.035, hand[2] - s * 0.03], 0.012, 0.01, tiny(gloves), 5);
     };
-    if (swinging) k.rigged(Kit.arm(0, 0.765, s > 0 ? 1 : 0, 0.42), build);
+    if (hangs) k.rigged(Kit.arm(0, 0.765, s > 0 ? 1 : 0, 0.42), build);
     else above(k, build);
   };
   k.both(arm);
@@ -787,5 +788,222 @@ export function apexMutant(k: Kit): void {
       k.loft([[0.025, 0.09, 0.08, -0.012], [0.066, 0.076, 0.068, -0.014], [0.1, 0.034, 0.034, -0.016]], 0, HEAD_Y, 0, { paint: 'trim', skin: 'hull', scale: 4 }, 10);
       k.limb([-0.01, HEAD_Y + 0.09, 0], [-0.05, HEAD_Y + 0.2, 0], 0.024, 0.003, claw, 7);
     });
+  });
+}
+
+// ---- Engineers: one of every faction, unarmed, with a tool box and a white hat ----
+
+const WHITE: Look = { paint: 0xf1f0ea, skin: 'plain', scale: 3 };
+/** Where an Engineer's right hand holds the tool. */
+const TOOL_HAND: Spot = [0.2, 0.6, 0.1];
+
+/** A tool box in the owner's colour, hanging from the left hand and swinging with it. */
+function toolBox(k: Kit, w = 1): void {
+  k.rigged(Kit.arm(0, 0.765, 0, 0.42), () => {
+    const [x, z] = [0.085 * w, -0.262 * w];
+    k.box(0.25, 0.105, 0.115, x, 0.3, z, { paint: 'trim', skin: 'hull', scale: 4, shade: 1.15 });
+    k.block(0.25, 0.04, 0.115, 0.22, 0.05, 0, x, 0.372, z, { paint: 'trim', skin: 'plain', shade: 1.3 });
+    k.box(0.256, 0.012, 0.121, x, 0.35, z, fine(GUNMETAL));
+    k.both((s) => {
+      k.box(0.02, 0.045, 0.014, x + s * 0.07, 0.345, z - 0.06, tiny(STEELY));
+      k.rod([x + s * 0.06, 0.39, z], [x + s * 0.05, 0.425, z], 0.008, fine(STEELY));
+      k.box(0.022, 0.108, 0.12, x + s * 0.117, 0.3, z, fine({ ...GUNMETAL, skin: 'hull' }));
+    });
+    k.pipe(0.014, 0.014, 0.12, x, 0.428, z, fine({ paint: BLACK, skin: 'webbing', scale: 8 }), 7);
+    // Handles sticking out of it.
+    k.limb([x - 0.05, 0.375, z + 0.03], [x - 0.13, 0.43, z + 0.035], 0.012, 0.014, fine({ paint: 0xc8402c, skin: 'plain' }), 6);
+    k.box(0.07, 0.014, 0.02, x + 0.07, 0.4, z + 0.03, tiny({ ...STEELY, turn: [0, 0, 0.5] }));
+  });
+}
+
+/** A white hard hat with a band in the owner's colour. */
+function whiteHat(k: Kit, lamp = false): void {
+  hardHat(k, WHITE, lamp);
+  k.loft([[0.012, 0.0955, 0.0845], [0.03, 0.0915, 0.081]], -0.002, HEAD_Y + 0.03, 0, { paint: 'trim', skin: 'plain', shade: 1.2 }, 14);
+}
+
+/** Civil: vest and white hat, a drawing on its board in the hand, a levelling instrument with its tripod on the back. */
+export function civilEngineer(k: Kit): void {
+  body(k, { legs: cloth(KHAKI, 0.95), chest: cloth(0xdfe3e2), sleeves: cloth(0xdfe3e2), bare: true, gloves: LEATHER, taped: true, pads: { paint: DARK, skin: 'plain' }, boots: { paint: 0xa9743a, skin: 'leather', scale: 3 }, right: [0.19, 0.565, 0.13], swinging: -1 });
+  toolBox(k);
+  above(k, () => {
+    vest(k, { ...cloth('body'), shade: 1.4 });
+    belt(k, 1, LEATHER, [0.75, 2.3, 3.6]);
+    // Hammer and trowel on the belt.
+    k.rod([-0.03, 0.4, 0.165], [-0.02, 0.53, 0.155], 0.009, tiny({ paint: 0xa98455, skin: 'wood' }));
+    k.box(0.06, 0.026, 0.026, -0.02, 0.535, 0.155, fine(STEELY));
+    k.block(0.05, 0.075, 0.008, 0.008, 0.008, 0, 0.055, 0.42, 0.15, tiny({ ...STEELY, turn: [0, 0, PI] }));
+    // The drawing: white lines on blue, clipped to a board, held where it can be read.
+    k.at(0.29, 0.6, 0.035, () => {
+      k.box(0.2, 0.012, 0.27, 0, 0, 0, { paint: 0xa98455, skin: 'wood', scale: 4, turn: [0, 0, -0.42] });
+      k.box(0.18, 0.012, 0.245, 0.004, 0.008, 0, { paint: 0x2f6fc0, skin: 'plain', turn: [0, 0, -0.42] });
+      for (const [along, across, wide, deep] of [[0.0, -0.05, 0.1, 0.006], [0.0, 0.03, 0.1, 0.006], [-0.05, -0.01, 0.006, 0.086], [0.05, -0.01, 0.006, 0.086], [0.0, -0.01, 0.006, 0.08], [0.06, 0.08, 0.03, 0.05]] as const) {
+        k.box(wide, 0.006, deep, 0.007 + along * 0.913, 0.017 - along * 0.408, across, fine({ paint: 0xf2f6fa, skin: 'plain', turn: [0, 0, -0.42] }));
+      }
+      k.box(0.03, 0.02, 0.07, -0.085, 0.05, 0, tiny(STEELY));
+    });
+    // Tripod legs in yellow and wood, strapped across the back, and the instrument on top.
+    k.box(0.08, 0.18, 0.19, -0.14, 0.67, 0, { paint: 0x5b5344, skin: 'cloth', scale: 3 });
+    for (const [n, x] of [-0.205, -0.225, -0.205].entries()) {
+      const z = (n - 1) * 0.034;
+      k.rod([x, 0.42, 0.12 + z], [x, 0.98, -0.09 + z * 0.5], 0.015, { paint: n === 1 ? 0xb08a52 : HAZARD, skin: 'plain' }, 7);
+      k.limb([x, 0.42, 0.12 + z], [x, 0.38, 0.135 + z], 0.016, 0.004, fine(STEELY), 6);
+    }
+    for (const t of [0.24, 0.72]) k.box(0.06, 0.024, 0.12, -0.21, 0.42 + 0.56 * t, 0.12 - 0.21 * t, fine({ ...WEB, turn: [0.36, 0, 0] }));
+    k.tube(0.038, 0.034, 0.024, -0.212, 1.0, -0.097, fine(GUNMETAL), 9);
+    k.box(0.07, 0.07, 0.06, -0.212, 1.045, -0.1, { paint: 'trim', skin: 'hull', scale: 5, shade: 1.3 });
+    k.pipe(0.024, 0.028, 0.12, -0.2, 1.052, -0.1, { paint: 0x2f3236, skin: 'plain' }, 9);
+    k.pipe(0.022, 0.022, 0.004, -0.139, 1.052, -0.1, tiny({ paint: 0x8fd0ff, skin: 'glass', scale: 'fit' }), 9);
+    radio(k);
+    face(k);
+    glasses(k);
+    whiteHat(k);
+  });
+}
+
+/** Mechanical: boiler suit and braces, a great spanner in the hand, gas bottles and a cutting torch on the back, a welding mask pushed up. */
+export function mechanicalEngineer(k: Kit): void {
+  body(k, { legs: cloth('body', 0.95), chest: cloth('body', 1.05), sleeves: cloth('body', 1.05), bare: true, gloves: { ...LEATHER, paint: 0x8f6236 }, pads: LEATHER, boots: { paint: 0x3a2a20, skin: 'leather', scale: 3 }, right: TOOL_HAND, swinging: -1 });
+  toolBox(k);
+  above(k, () => {
+    // Braces, a shirt pocket with a rule, a cog badge, a rag in the back pocket.
+    k.both((s) => {
+      k.limb([0.108, 0.55, s * 0.075], [0.112, 0.7, s * 0.07], 0.013, 0.013, LEATHER, 4);
+      k.limb([0.112, 0.7, s * 0.07], [0.02, 0.828, s * 0.08], 0.013, 0.013, LEATHER, 4);
+    });
+    k.box(0.012, 0.05, 0.052, 0.112, 0.7, -0.105, fine(cloth('body', 0.85)));
+    k.box(0.006, 0.07, 0.012, 0.116, 0.715, -0.115, tiny({ paint: 0xf2efe4, skin: 'plain' }));
+    k.tube(0.028, 0.028, 0.01, 0.116, 0.7, 0.03, fine({ ...BRASSY, skin: 'hub', scale: 'fit', turn: [0, 0, PI / 2] }), 10);
+    belt(k, 1, { ...LEATHER, paint: 0x4a3322 }, [0.8, 1.9, -0.7]);
+    k.block(0.02, 0.1, 0.05, 0.02, 0.075, 0, -0.1, 0.45, 0.07, fine({ paint: 0xb33a2a, skin: 'cloth', scale: 5 }));
+    // Oxygen and gas, with valves, hoses and the torch hung on the side.
+    k.box(0.03, 0.16, 0.2, -0.118, 0.68, 0, { ...LEATHER, paint: 0x4a3322 });
+    for (const [s, paint] of [[1, 0x2f6fae], [-1, 0x8e2f2a]] as const) {
+      k.limb([-0.178, 0.55, s * 0.058], [-0.178, 0.84, s * 0.058], 0.054, 0.054, { paint, skin: 'plain', scale: 2 }, 10);
+      k.tube(0.02, 0.016, 0.045, -0.178, 0.91, s * 0.058, fine(BRASSY), 8);
+      k.ring(0.022, 0.006, -0.178, 0.935, s * 0.058, tiny({ paint: 0x24262a, skin: 'plain' }), 9);
+      dial(k, -0.232, 0.875, s * 0.058, 0.02, [0, PI, 0]);
+      hose(k, 0.01, fine({ paint, skin: 'plain' }), [-0.178, 0.91, s * 0.058], [-0.16, 0.88, 0.15 + s * 0.01], [-0.09, 0.64, 0.205 + s * 0.012], [-0.04, 0.5, 0.18 + s * 0.012]);
+    }
+    for (const y of [0.62, 0.77]) k.box(0.125, 0.022, 0.235, -0.178, y, 0, fine({ paint: 'trim', skin: 'plain', shade: 1.2 }));
+    k.rod([-0.05, 0.53, 0.175], [-0.02, 0.36, 0.185], 0.012, fine(BRASSY));
+    k.limb([-0.02, 0.36, 0.185], [0.03, 0.32, 0.187], 0.011, 0.007, tiny({ paint: COPPER, skin: 'plain' }), 6);
+    // The spanner: a long flat shaft with an open jaw above and a ring below.
+    k.at(0.225, 0.585, 0.105, () => {
+      const lean = -0.85;
+      const at = (y: number): [number, number] => [-Math.sin(lean) * y, Math.cos(lean) * y];
+      const [mx, my] = at(0.07);
+      k.box(0.044, 0.42, 0.022, mx, my, 0, { paint: 0xb9bec4, skin: 'plain', scale: 2, turn: [0, 0, lean] });
+      const [hx, hy] = at(0.305);
+      k.tube(0.062, 0.062, 0.03, hx, hy, 0, { paint: 0xc6cbd0, skin: 'plain', turn: [PI / 2, 0, 0] }, 10);
+      k.both((s) => k.box(0.036, 0.085, 0.032, hx + Math.cos(lean) * s * 0.045 - Math.sin(lean) * 0.05, hy + Math.sin(lean) * s * 0.045 + Math.cos(lean) * 0.05, 0, { paint: 0xc6cbd0, skin: 'plain', turn: [0, 0, lean] }));
+      const [rx, ry] = at(-0.17);
+      k.ring(0.036, 0.013, rx, ry, 0, fine({ paint: 0xc6cbd0, skin: 'plain', turn: [PI / 2, 0, 0] }), 12);
+    });
+    face(k, 0x4a2a18);
+    // A moustache; the cap; the white mask tipped up over it.
+    k.box(0.014, 0.014, 0.05, 0.067, HEAD_Y - 0.032, 0, fine({ paint: 0x4a2a18, skin: 'cloth', scale: 6 }));
+    k.loft([[0, 0.08, 0.074, -0.006], [0.03, 0.088, 0.082, -0.01], [0.058, 0.074, 0.07, -0.012], [0.068, 0.04, 0.04, -0.012]], 0, HEAD_Y + 0.045, 0, { ...cloth('trim'), shade: 1.2 }, 12);
+    k.block(0.17, 0.05, 0.17, 0.12, 0.12, -0.012, 0.055, HEAD_Y + 0.12, 0, { ...WHITE, turn: [0, 0, 0.5] });
+    k.box(0.05, 0.014, 0.1, 0.066, HEAD_Y + 0.158, 0, { paint: 0x24443a, skin: 'glass', scale: 'fit', turn: [0, 0, 0.5] });
+    k.both((s) => k.tube(0.018, 0.018, 0.014, 0.0, HEAD_Y + 0.06, s * 0.088, fine({ ...GUNMETAL, turn: [PI / 2, 0, 0] }), 8));
+  });
+}
+
+/** Electrical: orange gloves and harness, a tester in the hand, a reel of cable on the back, the face shield tipped up. */
+export function electricalEngineer(k: Kit): void {
+  const right: Spot = [0.21, 0.595, 0.1];
+  body(k, { legs: cloth('trim', 1.1), chest: cloth('body', 1.1), sleeves: cloth('body', 1.1), gloves: { paint: GLOVE_ORANGE, skin: 'plain' }, taped: true, boots: { paint: 0x26221f, skin: 'leather', scale: 3 }, right, swinging: -1 });
+  toolBox(k);
+  above(k, () => {
+    vest(k, { ...cloth(0xf0a52a), shade: 1 });
+    harness(k, { paint: 'trim', skin: 'webbing', scale: 4, shade: 1.2 });
+    belt(k, 1, { ...LEATHER, paint: 0x5a3c26 }, [0.8, 2.4, -0.7]);
+    // Screwdrivers and pliers in the pouch.
+    for (const [n, paint] of [0xc83a2a, 0xe8c22a, 0x3a6ad0].entries()) k.limb([0.055 + n * 0.014, 0.52, 0.115 - n * 0.006], [0.06 + n * 0.014, 0.575, 0.122 - n * 0.006], 0.008, 0.009, tiny({ paint, skin: 'plain' }), 5);
+    // The rubber cuff of the glove.
+    k.limb([0.05, 0.598, 0.185], [0.17, 0.595, 0.122], 0.05, 0.04, { paint: GLOVE_ORANGE, skin: 'plain', scale: 2 }, 8);
+    // The tester: a yellow box with a lit screen, a knob and two probes on wires.
+    k.at(0.265, 0.625, 0.085, () => {
+      const tip: Look['turn'] = [0, 0, -0.5];
+      k.box(0.15, 0.05, 0.1, 0, 0, 0, { paint: HAZARD, skin: 'plain', turn: tip });
+      k.box(0.055, 0.012, 0.076, 0.043, 0.004, 0, { paint: 0x8dffc0, skin: 'lamp', glow: true, turn: tip });
+      k.tube(0.022, 0.022, 0.016, -0.018, 0.034, 0, fine({ paint: BLACK, skin: 'plain', turn: tip }), 9);
+      k.both((s) => {
+        const wire: Look = { paint: s > 0 ? 0xc8302a : 0x1c1d20, skin: 'plain' };
+        hose(k, 0.007, fine(wire), [-0.06, 0.03, s * 0.03], [-0.01, -0.07, s * 0.075], [0.09, -0.07, s * 0.06], [0.14, 0.02, s * 0.03]);
+        k.limb([0.14, 0.02, s * 0.03], [0.17, 0.075, s * 0.025], 0.011, 0.009, fine(wire), 6);
+        k.limb([0.17, 0.075, s * 0.025], [0.182, 0.1, s * 0.024], 0.004, 0.003, tiny(STEELY), 5);
+      });
+    });
+    // The reel: two discs with the cable wound between them, in a frame.
+    k.box(0.05, 0.22, 0.2, -0.128, 0.68, 0, { paint: 'trim', skin: 'hull', scale: 4, shade: 1.1 });
+    k.both((s) => {
+      k.tube(0.13, 0.13, 0.016, -0.25, 0.7, s * 0.082, { paint: 0xa98455, skin: 'wood', scale: 4, turn: [PI / 2, 0, 0] }, 14);
+      k.tube(0.03, 0.03, 0.022, -0.25, 0.7, s * 0.086, fine({ ...STEELY, skin: 'hub', scale: 'fit', turn: [PI / 2, 0, 0] }), 10);
+      k.rod([-0.13, 0.72, s * 0.1], [-0.25, 0.7, s * 0.1], 0.011, fine(STEELY));
+    });
+    for (const z of [-0.048, 0, 0.048]) k.ring(0.088, 0.027, -0.25, 0.7, z, { paint: 0xd9642a, skin: 'webbing', scale: 6, turn: [PI / 2, 0, 0] }, 14);
+    hose(k, 0.011, fine({ paint: 0xd9642a, skin: 'plain' }), [-0.25, 0.81, 0.055], [-0.17, 0.83, 0.16], [-0.07, 0.6, 0.215], [-0.03, 0.47, 0.185]);
+    // An insulated stick with a hook, beside the reel.
+    k.rod([-0.14, 0.42, -0.12], [-0.17, 1.02, -0.125], 0.011, { paint: 0xe8c22a, skin: 'plain' }, 7);
+    discsUp(k, -0.166, 0.94, -0.125, 3, 0.03, 0.024);
+    k.ring(0.022, 0.007, -0.172, 1.045, -0.125, fine({ ...STEELY, turn: [PI / 2, 0, 0] }), 9);
+    face(k, 0x2a211a, 0xa8764e);
+    whiteHat(k, true);
+    // The shield, tipped up over the hat.
+    k.loft([[-0.008, 0.07, 0.092, 0.02], [0.008, 0.07, 0.092, 0.02]], 0, HEAD_Y + 0.045, 0, fine({ paint: BLACK, skin: 'plain' }), 14);
+    k.block(0.13, 0.02, 0.17, 0.12, 0.15, 0.004, 0.115, HEAD_Y + 0.105, 0, { paint: 0x9fd8e2, skin: 'glass', scale: 'fit', turn: [0, 0, 0.55] });
+  });
+}
+
+/** Insulator discs one above the other. */
+function discsUp(k: Kit, x: number, y: number, z: number, n: number, step: number, r: number): void {
+  for (let i = 0; i < n; i++) k.tube(r, r * 0.72, step * 0.6, x, y + i * step, z, { paint: 0x8a4b36, skin: 'plain', fine: i % 2 === 1 }, 9);
+}
+
+/** Chemical: white laboratory coat over the coverall, goggles and half mask, a sealant gun fed from two drums on the back. */
+export function chemicalEngineer(k: Kit): void {
+  const coat: Look = { paint: 0xeceeea, skin: 'cloth', scale: 2 };
+  body(k, { legs: COVERALL(0.8), chest: COVERALL(), sleeves: coat, gloves: NITRILE, boots: RUBBER_BOOTS, right: TOOL_HAND, swinging: -1 });
+  toolBox(k);
+  above(k, () => {
+    // The coat: buttoned open at the front, tails behind and at the sides, badge and pens.
+    k.loft([[0.55, 0.095, 0.134, -0.014], [0.64, 0.101, 0.152, -0.012], [0.72, 0.106, 0.169, -0.01], [0.795, 0.079, 0.141, -0.01], [0.825, 0.053, 0.074, -0.008]], 0, 0, 0, coat, 14);
+    k.block(0.03, 0.2, 0.27, 0.03, 0.23, 0.03, -0.112, 0.465, 0, { ...coat, turn: [0, 0, -0.03] });
+    k.both((s) => {
+      k.block(0.17, 0.2, 0.022, 0.15, 0.022, 0.006, -0.02, 0.465, s * 0.146, { ...coat, turn: [s * 0.08, 0, -0.04] });
+      k.block(0.014, 0.19, 0.06, 0.014, 0.036, -0.008, 0.1, 0.68, s * 0.05, { ...coat, shade: 1.06, turn: [s * 0.08, 0, 0.04] });
+    });
+    k.box(0.01, 0.2, 0.06, 0.098, 0.66, 0, { paint: 'body', skin: 'cloth', scale: 3 });
+    k.box(0.01, 0.05, 0.045, 0.106, 0.71, -0.105, fine({ paint: 'trim', skin: 'plain', shade: 1.2 }));
+    for (const [n, z] of [-0.117, -0.105, -0.093].entries()) k.rod([0.112, 0.715, z], [0.112, 0.755, z], 0.004, tiny({ paint: [0xc8402c, 0x2f5d9a, 0x222222][n]!, skin: 'plain' }));
+    belt(k, 1.02, { paint: 'trim', skin: 'webbing', scale: 4 }, [1.5]);
+    for (const a of [0.6, 1.0]) flask(k, Math.cos(a) * 0.115, 0.485, Math.sin(a) * 0.158, 0.026, a > 0.8 ? 0xffb03a : ACID);
+    meter(k, 0.115, 0.71, 0.075);
+    // Two drums of sealant, resin and hardener, in a frame with a mixing valve.
+    k.box(0.04, 0.26, 0.23, -0.128, 0.68, 0, { paint: 'trim', skin: 'hull', scale: 4 });
+    for (const [s, paint] of [[1, 0x3aa860], [-1, 0xe0b52a]] as const) {
+      k.limb([-0.2, 0.59, s * 0.062], [-0.2, 0.79, s * 0.062], 0.056, 0.056, { paint, skin: 'plain', scale: 2 }, 10);
+      for (const y of [0.61, 0.77]) k.tube(0.06, 0.06, 0.02, -0.2, y, s * 0.062, fine(STEELY), 10);
+      k.rod([-0.2, 0.84, s * 0.062], [-0.2, 0.885, s * 0.02], 0.01, fine(STEELY));
+      k.box(0.006, 0.05, 0.05, -0.256, 0.69, s * 0.062, tiny({ paint: 0xf4f0e2, skin: 'plain', turn: [PI / 4, 0, 0] }));
+    }
+    k.ball(0.024, -0.2, 0.89, 0, fine(BRASSY), 1, 8);
+    dial(k, -0.23, 0.9, 0, 0.022, [0, PI, 0]);
+    hose(k, 0.015, { paint: 0x24262a, skin: 'ribs', scale: 14 }, [-0.2, 0.89, 0.01], [-0.17, 0.86, 0.15], [-0.07, 0.6, 0.225], [0.07, 0.5, 0.2], [0.2, 0.57, 0.1]);
+    // The gun: a grip, a clear mixing tube, and a flat nozzle with a bead of sealant.
+    k.box(0.09, 0.05, 0.042, 0.215, 0.645, 0.1, { paint: 'trim', skin: 'plain', shade: 1.2 });
+    k.box(0.026, 0.075, 0.03, 0.195, 0.6, 0.1, fine({ ...GUNMETAL, turn: [0, 0, -0.25] }));
+    k.pipe(0.022, 0.022, 0.15, 0.33, 0.65, 0.1, { paint: 0x9fe0b8, skin: 'glass', scale: 'fit' }, 9);
+    for (const x of [0.28, 0.33, 0.38]) k.pipe(0.025, 0.025, 0.01, x, 0.65, 0.1, tiny(STEELY), 9);
+    k.pipe(0.026, 0.008, 0.07, 0.435, 0.65, 0.1, GUNMETAL, 8);
+    k.ball(0.014, 0.475, 0.648, 0.1, fine({ paint: 0x7dffb0, skin: 'lamp', glow: true }), 1, 6);
+    // Goggles, half mask and hat.
+    face(k, 0x2a2420);
+    k.box(0.03, 0.045, 0.12, 0.066, HEAD_Y + 0.008, 0, { paint: 'trim', skin: 'plain', shade: 1.2 });
+    k.box(0.01, 0.03, 0.1, 0.083, HEAD_Y + 0.008, 0, { paint: 0xa8f0ff, skin: 'glass', scale: 'fit' });
+    respirator(k, 'trim', false);
+    whiteHat(k);
   });
 }

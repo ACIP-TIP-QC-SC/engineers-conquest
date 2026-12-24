@@ -42,7 +42,23 @@ All values are in `data/crates.json` and `data/combat.json`. The options are par
 - **Queues:** each barracks and factory has its own queue, up to 20 of each unit it trains. All of the first kind are made before the next kind starts.
 - **Repairing a building:** runs until it is whole; waits when Scrap runs out. It can be paused, carried on with, and cancelled (what was mended stays). So can a building that is going up. A full repair costs half the price, at 25% of the building speed. Civil buildings mend 50% faster.
 - **Repairing vehicles:** a Motor Pool, Repair Gantry, Rewind Shop or Decon Bay mends its side's vehicles, mechs and harvesters within 9 tiles of its middle: 2.5% of full HP a second (Mechanical 3.75%), a full repair costing 25% of the vehicle's price. Two do not mend faster. Soldiers are not mended.
+- **Engineers:** every faction's barracks trains them, 400 Scrap, 100 HP, no weapon. An Engineer repairs the building of its side it was sent to, or while standing still the nearest damaged one within 3.5 tiles, for 24 HP a second (Civil 36), free, also in a fight. Several Engineers add up.
 - **Selling:** half the price back for a finished building, everything paid so far for one still going up. The HQ can't be sold.
+
+## Tech buildings
+
+- They stand on every map from the start, the same for every player, and belong to nobody. All players know where they are.
+- **Occupying:** only an Engineer can go in, one for each building. It belongs to that Engineer's player as long as the Engineer is inside. Unload (tap the building) lets the Engineer out and sets it free.
+- **Fighting over one:** one that nobody holds can't be attacked and mends itself by 2% a second. One an enemy holds can: at 0 HP the Engineer inside steps out unhurt, and the building is free again with 25% of its HP. It is never destroyed or sold, needs no power, and doesn't let you build near it.
+- Losing your HQ in a match of four sets yours free. They don't count as buildings you have left.
+
+| Building | Size | HP | What it does for its player |
+| --- | --- | --- | --- |
+| Tech Oil Derrick | 2 × 2 | 1200 | Every salvage field your harvesters work grows back 6 Scrap a second more (4 without). Several add up |
+| Tech Hospital | 3 × 3 | 1500 | Soldiers within 9 tiles heal 3% of full HP a second |
+| Tech Outpost | 3 × 3 | 1500 | Mends vehicles within 9 tiles as a repair building does, at the same price |
+
+The numbers are in `data/tech.json`, the places in `data/maps/`.
 
 ## Terrain
 
@@ -97,6 +113,7 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - **Defending:** units at home go for enemies near its buildings, with twice the attackers' worth. It builds an anti-air defense for every two enemy aircraft in sight, up to its level's limit.
 - **Attacking:** the nearest enemy base it knows of. With four players, from minute 25 everything it has attacks, and new units as soon as they are trained. Matches of four computers end after 15 to 31 minutes on both maps.
 - **Special units:** from Moderate on it keeps an EMP Van or a Recovery Rig, and mans its Pillboxes with four soldiers each. Hard and Expert also keep a Fume Carrier, or a Sky Crane and a Tunnel Boring Machine. An EMP Van drives in among enemy vehicles and pulses once most of them are round it; a Fume Carrier lays its trail through soldiers without masks. A Sky Crane sets Pillboxes down at refineries with fewer than two defenses. A Tunnel Boring Machine takes six soldiers or more to the far side of the enemy HQ. Demolition Crews go for buildings near them.
+- **Engineers:** from minute 3 it trains one at a time for the tech buildings it wants: Easy 1, Moderate 2, Hard 3, Expert 4. It leaves those with armed enemies near them alone. Engineers left over repair its base.
 - **From the side:** Hard and Expert send the quickest third of a wave of twelve units or more round the flank, to the other side each time.
 - **Raids:** every 3 minutes from minute 6, Expert sends five quick units at the harvesters of the enemy refinery farthest from its HQ.
 - **Danger:** units of Hard and Expert leave a square that a Capstone is about to hit, and soldiers without masks leave gas.
@@ -114,7 +131,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Generator Yard | 1 | 2 × 2 | 480 | +100 | 975 | None |  |
 | Batching Plant | 1 | 3 × 3 | 1440 | -20 | 1560 | Generator Yard | Comes with one harvester |
 | Quarry Pit | 1 | 3 × 3 | 800 | -10 | 1040 | Batching Plant | +150 Scrap a minute, at most 3 |
-| Worker Camp | 1 | 3 × 2 | 320 | -10 | 1040 | Generator Yard | Trains Hardhat, Demolition Crew |
+| Worker Camp | 1 | 3 × 2 | 320 | -10 | 1040 | Generator Yard | Trains Hardhat, Demolition Crew, Engineer |
 | Heavy Equipment Depot | 1 | 4 × 3 | 1440 | -25 | 1950 | Batching Plant | Trains Dump Hauler, Compactor, Rockfall Launcher, Concrete Pumper, Tunnel Boring Machine |
 | Survey Tower | 1 | 2 × 2 | 640 | -40 | 1040 | Batching Plant | Turns on the minimap |
 | Pillbox | 1 | 2 × 2 | 400 | 0 | 1170 | Worker Camp | Ballistic 18, range 7, every 0.7 s |
@@ -133,6 +150,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Dump Hauler | 1550 | 600 | heavy | 2.2 | None | Harvester, 600 Scrap a load |
 | Hardhat | 130 | 125 | infantry | 1.8 | Ballistic 12, range 5, every 1.0 s |  |
 | Demolition Crew | 440 | 140 | infantry | 2.1 | Explosive 600, range 1, every 6.0 s, buildings only, blows after 5 s |  |
+| Engineer | 400 | 100 | infantry | 1.9 | None | Repairs buildings, 36 HP a second; occupies tech buildings |
 | Compactor | 1200 | 1200 | heavy | 2.5 | Explosive 110, range 7, every 2.8 s, splash 0.5 |  |
 | Rockfall Launcher | 1300 | 450 | light | 1.8 | Explosive 170, range 11, every 5.0 s, splash 1.5 | Artillery |
 | Concrete Pumper | 900 | 480 | light | 2.5 | Explosive 14, range 5, every 1.3 s | Sprays a cone that halves speed for 5 s; patches buildings and walls |
@@ -146,7 +164,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Assembly Hall | 1 | 4 × 4 | Start | 0 | 3000 | None | HQ. Losing it loses the match |
 | Combustion Plant | 1 | 2 × 2 | 600 | +100 | 750 | None |  |
 | Salvage Mill | 1 | 3 × 3 | 1800 | -20 | 1200 | Combustion Plant | Comes with one harvester |
-| Fitters' Barracks | 1 | 3 × 2 | 400 | -10 | 800 | Combustion Plant | Trains Rivetman, Exo Trooper |
+| Fitters' Barracks | 1 | 3 × 2 | 400 | -10 | 800 | Combustion Plant | Trains Rivetman, Exo Trooper, Engineer |
 | Fabrication Bay | 1 | 4 × 3 | 1800 | -30 | 1500 | Salvage Mill | Trains Scrap Crawler, Strider, Bulwark, Hammerfall Walker, Recovery Rig, Gyrocopter, Colossus Walker |
 | Gyro Tower | 1 | 2 × 2 | 800 | -40 | 800 | Salvage Mill | Turns on the minimap |
 | Rotary Cannon Turret | 1 | 2 × 2 | 600 | -15 | 900 | Fitters' Barracks | Ballistic 12, range 7, every 0.3 s |
@@ -163,6 +181,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Scrap Crawler | 1400 | 550 | heavy | 2.3 | None | Harvester, 500 Scrap a load |
 | Rivetman | 120 | 115 | infantry | 1.8 | Ballistic 11, range 5, every 0.9 s |  |
 | Exo Trooper | 350 | 200 | infantry | 1.3 | Explosive 40, range 5, every 2.0 s | Takes 75% of Ballistic damage |
+| Engineer | 400 | 100 | infantry | 1.9 | None | Repairs buildings, 24 HP a second; occupies tech buildings |
 | Strider | 600 | 500 | light | 4.0 | Ballistic 20, range 6, every 0.4 s, also aircraft at 50% |  |
 | Bulwark | 1000 | 1050 | heavy | 2.3 | Explosive 95, range 7, every 2.7 s, splash 0.5 |  |
 | Hammerfall Walker | 1300 | 520 | light | 2.0 | Explosive 150, range 11, every 4.1 s, splash 1.2 | Artillery; stands still 1.3 s before it fires; Overdrive |
@@ -177,7 +196,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Main Substation | 1 | 4 × 4 | Start | 0 | 3000 | None | HQ. Losing it loses the match |
 | Turbine Plant | 1 | 2 × 2 | 600 | +150 | 750 | None |  |
 | Smelter | 1 | 3 × 3 | 1800 | -20 | 1200 | Turbine Plant | Comes with one harvester |
-| Lineworker Depot | 1 | 3 × 2 | 400 | -10 | 800 | Turbine Plant | Trains Volt Rifleman, Coilgunner |
+| Lineworker Depot | 1 | 3 × 2 | 400 | -10 | 800 | Turbine Plant | Trains Volt Rifleman, Coilgunner, Engineer |
 | Motor Works | 1 | 4 × 3 | 1800 | -30 | 1500 | Smelter | Trains Induction Hauler, Arc Rover, Stormcoil Tank, EMP Van, Static Drone, Railgun Carriage |
 | Signal Mast | 1 | 2 × 2 | 800 | -40 | 800 | Smelter | Turns on the minimap |
 | Fence Pylon | 1 | 1 × 1 | 100 | -5 | 300 | Turbine Plant | Live fence to the next pylon, up to 5 tiles away |
@@ -194,6 +213,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Induction Hauler | 1400 | 550 | heavy | 2.3 | None | Harvester, 500 Scrap a load, unloads twice as fast |
 | Volt Rifleman | 150 | 115 | infantry | 1.8 | Electric 14, range 4.5, every 1.6 s, jumps to 1 more |  |
 | Coilgunner | 400 | 130 | infantry | 1.5 | Electric 70, range 8, every 3.0 s |  |
+| Engineer | 400 | 100 | infantry | 1.9 | None | Repairs buildings, 24 HP a second; occupies tech buildings |
 | Arc Rover | 600 | 430 | light | 4.2 | Electric 22, range 5, every 0.8 s, jumps to 2 more |  |
 | Stormcoil Tank | 1000 | 920 | heavy | 2.4 | Electric 70, range 6.5, every 2.7 s, jumps to 1 more |  |
 | EMP Van | 900 | 430 | light | 3.5 | None | Pulse |
@@ -208,7 +228,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Process Control Center | 1 | 4 × 4 | Start | 0 | 2400 | None | HQ. Losing it loses the match |
 | Biogas Digester | 1 | 2 × 2 | 500 | +100 | 600 | None |  |
 | Leach Refinery | 1 | 3 × 3 | 1800 | -20 | 960 | Biogas Digester | Comes with one harvester |
-| Muster Hall | 1 | 3 × 2 | 300 | -10 | 640 | Biogas Digester | Trains Masked Trooper, Sprayer, Acid Grenadier, Stim Runner, Catalyzed Bruiser, Apex Mutant |
+| Muster Hall | 1 | 3 × 2 | 300 | -10 | 640 | Biogas Digester | Trains Masked Trooper, Sprayer, Acid Grenadier, Stim Runner, Catalyzed Bruiser, Apex Mutant, Engineer |
 | Tanker Depot | 1 | 4 × 3 | 1600 | -30 | 1200 | Leach Refinery | Trains Slurry Tanker, Fume Carrier, Corroder, Canister Mortar Truck, Crop Duster |
 | Scrubber Tower | 1 | 2 × 2 | 800 | -40 | 640 | Leach Refinery | Turns on the minimap; clears enemy gas within 6 tiles |
 | Vapor Sprayer | 1 | 2 × 2 | 600 | -15 | 720 | Muster Hall | Chemical 26, range 6, every 1.0 s, sprays a cone and leaves gas |
@@ -226,6 +246,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Sprayer | 200 | 118 | infantry | 1.9 | Chemical 9, range 3.5, every 1.3 s, leaves gas | Sprays a cone; triple damage to a soldier inside a garrison |
 | Acid Grenadier | 300 | 125 | infantry | 1.7 | Chemical 74, range 6, every 2.4 s, splash 0.6 | Corrodes what it hits |
 | Stim Runner | 150 | 105 | infantry | 2.9 | Ballistic 5, range 4.5, every 0.3 s | Stim |
+| Engineer | 400 | 100 | infantry | 1.9 | None | Repairs buildings, 24 HP a second; occupies tech buildings |
 | Fume Carrier | 700 | 520 | light | 3.8 | None | Carries 5 soldiers; gas trail |
 | Catalyzed Bruiser | 600 | 345 | infantry | 2.3 | Explosive 85, range 1.5, every 1.1 s, splash 0.5 | Takes 75% of Ballistic damage; heals 1.5% a second; can't be run over |
 | Corroder | 1000 | 950 | heavy | 2.4 | Chemical 130, range 6.5, every 2.7 s, splash 0.5 | Corrodes what it hits |

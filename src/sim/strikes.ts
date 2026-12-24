@@ -128,7 +128,7 @@ export function bestStrike(base: Base, p: number, s: Strike): [Fixed, Fixed] | n
   const w = base.world;
   const half = (s.tiles * F.ONE) >> 1;
   /** An HQ costs nothing, but losing it loses the match. */
-  const worth = (b: Building): number => BUILDINGS[b.type]!.cost || COMBAT.strikes.hqWorth;
+  const worth = (b: Building): number => BUILDINGS[b.type]!.role === 'tech' ? 0 : BUILDINGS[b.type]!.cost || COMBAT.strikes.hqWorth;
   const seen = base.buildings.filter((b, id) => b.state === B_DONE && (!w.foes(b.owner, p) || BUILDINGS[b.type]!.role === 'hq' || base.known(id, p)));
   let best: [Fixed, Fixed] | null = null;
   let most = COMBAT.strikes.leastWorth;

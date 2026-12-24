@@ -16,6 +16,17 @@
 - Units and buildings wear the color chosen for each player in every match, also in a match of two.
 - Your choices from the old menu carry over, and saved matches still load.
 
+## 0.32.0: Engineers and tech buildings
+
+- **Engineers**, a new unit for every faction, trained at its barracks for 400 Scrap: unarmed, each dressed and equipped
+  as an engineer of their field. They repair buildings for free, 24 HP a second; Civil Engineers 36.
+- **Tech buildings** stand on every map and belong to nobody at first. Only an Engineer can occupy one, one Engineer in
+  each: the **Tech Oil Derrick** makes Scrap grow back faster in the fields your harvesters work, the **Tech Hospital**
+  heals your soldiers near it, and the **Tech Outpost** repairs your vehicles near it, as a repair building does.
+- A tech building can't be destroyed: shot down to nothing, its Engineer is driven out and it is free again.
+- The computer players train Engineers, occupy tech buildings and repair their bases with them.
+- Three new voice lines, for a tech building taken and lost. Saved matches still load; tech buildings come with a new match.
+
 ## 0.31.1: units no longer stop moving
 
 - **Force fire could stop the whole match.** With a unit without a weapon among those selected (a harvester, Sky
