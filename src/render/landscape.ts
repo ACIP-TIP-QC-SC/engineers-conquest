@@ -650,6 +650,8 @@ export interface Landscape {
   small: THREE.Group;
   /** Trees and rocks, which have a simple version. */
   plants: ModelMesh[];
+  /** The same for what is in `small`. */
+  pebbles: ModelMesh[];
   ground: THREE.Material;
 }
 
@@ -673,9 +675,9 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
   const marks = buildStreetMarks(map, heights);
   if (marks) group.add(marks);
   const small = new THREE.Group();
-  const plants = buildScenery(map, heights, group, small, casters);
+  const { plants, pebbles } = buildScenery(map, heights, group, small, casters);
   group.add(small);
-  return { group, small, plants, ground: material };
+  return { group, small, plants, pebbles, ground: material };
 }
 
 /** The water's surface, a little wider than the lakes so that it meets the shore, with how deep it is at each corner (0..1). */

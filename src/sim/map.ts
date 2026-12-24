@@ -30,6 +30,10 @@ export class TileMap {
   readonly rock: Uint8Array;
   /** 1 where a live fence keeps soldiers out (vehicles pass), on a side's own map. Call refresh() after changing it. */
   readonly fence: Uint8Array;
+  /** 1 where this tile or one of the eight round it is blocked, rough or fenced: everywhere else there is nothing to run into. */
+  readonly near: Uint8Array;
+  /** Goes up with every change, so that what was worked out from the map can be told to be out of date. */
+  version = 1;
   /**
    * Per size class (SMALL, WIDE, HAUL): bit d set when a unit may step from a tile in
    * direction d. Wide units (tanks) need a gap of two tiles; soldiers fit through one.
@@ -53,6 +57,7 @@ export class TileMap {
     this.building = new Int32Array(cells).fill(-1);
     this.rock = ground.rock;
     this.fence = new Uint8Array(cells);
+    this.near = new Uint8Array(cells);
     this.blocked = ground.rock.slice();
     this.queue = new Int32Array(cells);
     const steps = [new Uint8Array(cells), new Uint8Array(cells)] as const;
@@ -67,12 +72,14 @@ export class TileMap {
 
   /** Puts building `id` on a rectangle of tiles, or clears it with -1. Call refresh() after. */
   setFootprint(tx: number, ty: number, w: number, h: number, id: number): void {
+    this.version++;
     for (let y = ty; y < ty + h; y++) {
       for (let x = tx; x < tx + w; x++) {
         if (x < 0 || y < 0 || x >= this.width || y >= this.height) continue;
         const c = y * this.width + x;
         this.building[c] = id;
         this.blocked[c] = this.rock[c] || id >= 0 ? 1 : 0;
+        if (this.blocked[c]) this.markNear(c);
       }
     }
   }
@@ -91,6 +98,7 @@ export class TileMap {
 
   /** Works out steps and areas from the blocked tiles (nothing here needs saving). */
   relabel(): void {
+    this.version++;
     const rough = this.ground.hasRough;
     const fenced = this.fence.includes(1);
     this.findSteps(fenced ? -1 : SMALL, WIDE, false);
@@ -100,6 +108,26 @@ export class TileMap {
     this.label(WIDE);
     if (rough) this.label(HAUL);
     else this.mainRegion[HAUL] = this.mainRegion[WIDE];
+    this.findNear();
+  }
+
+  private findNear(): void {
+    const { blocked, fence, near } = this;
+    const kind = this.ground.kind;
+    near.fill(0);
+    for (let c = 0; c < blocked.length; c++) {
+      if (!blocked[c] && !fence[c] && kind[c] !== ROUGH) continue;
+      this.markNear(c);
+    }
+  }
+
+  private markNear(c: number): void {
+    const { width, height, near } = this;
+    const x = c % width;
+    const y = (c - x) / width;
+    for (let ty = Math.max(0, y - 1); ty <= Math.min(height - 1, y + 1); ty++) {
+      for (let tx = Math.max(0, x - 1); tx <= Math.min(width - 1, x + 1); tx++) near[ty * width + tx] = 1;
+    }
   }
 
   /** Steps for soldiers (`one`) and for vehicles (`two`), -1 for none; with `rough`, rough ground is closed too. Live fences close ground to soldiers done on their own. */

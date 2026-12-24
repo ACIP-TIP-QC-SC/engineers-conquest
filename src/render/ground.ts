@@ -196,15 +196,17 @@ bool side = up.y < 0.8;
 bool alongX = abs(up.x) < abs(up.z);
 vec2 uv = (side ? (alongX ? vAt.xy : vAt.zy) * vec2(1.0, 1.25) : vAt.xz) / ${COVERS.toFixed(1)};
 share = mix(share, vec4(0.0, 0.0, 1.0, 0.0), steep);
-vec4 a = texture(uClose, vec3(uv, 0.0));
-vec4 b = texture(uClose, vec3(uv, 1.0));
-vec4 c = texture(uClose, vec3(uv, 2.0));
-vec4 d = texture(uClose, vec3(uv, 3.0));
+// Only the two surfaces there is most of are looked up: hardly any spot has more.
+vec2 most = share.x >= share.y ? vec2(0.0, share.x) : vec2(1.0, share.y);
+vec2 next = share.x >= share.y ? vec2(1.0, share.y) : vec2(0.0, share.x);
+if (share.z > most.y) { next = most; most = vec2(2.0, share.z); } else if (share.z > next.y) next = vec2(2.0, share.z);
+if (share.w > most.y) { next = most; most = vec2(3.0, share.w); } else if (share.w > next.y) next = vec2(3.0, share.w);
+vec4 a = texture(uClose, vec3(uv, most.x));
+vec4 b = texture(uClose, vec3(uv, next.x));
 // Where two surfaces meet, the higher parts of each stand out.
-vec4 w = share * (0.12 + vec4(a.a, b.a, c.a, d.a));
+vec2 w = vec2(most.y, next.y) * (0.12 + vec2(a.a, b.a));
 w *= w;
-w /= max(1e-4, w.x + w.y + w.z + w.w);
-vec4 close = a * w.x + b * w.y + c * w.z + d * w.w;
+vec4 close = (a * w.x + b * w.y) / max(1e-4, w.x + w.y);
 paint *= close.b * 2.0;
 // Large, faint patches keep the close-up from showing that it repeats.
 float far = texture(uClose, vec3(vAt.xz / 61.0 + 0.37, 4.0)).a + texture(uClose, vec3(vAt.zx / 23.0, 4.0)).a - 1.0;

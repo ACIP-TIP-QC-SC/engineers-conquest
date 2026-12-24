@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MapDef } from '../sim/catalog';
 import { BRIDGE, CITY, CLIFF, MOUNTAIN, RAMP, WATER, allRects } from '../sim/terrain';
-import { Kit, ModelMesh, kitMaterial } from './kit';
+import { Kit, ModelMesh, stacked, type Levels, kitMaterial } from './kit';
 import { LAKE_DEPTH, insideBy, scatter, type Heights } from './landscape';
 import { bridgeSides, cityBlock, landmark, type CityLook } from './models/city';
 import { NATURE, type Plant } from './models/nature';
@@ -92,11 +92,14 @@ const WILD: Record<string, Wild> = {
 /** Plants too small to throw a shadow worth drawing. */
 const SMALL: ReadonlySet<Plant> = new Set<Plant>(['grass', 'flowers', 'pebbles', 'reeds', 'bush', 'log']);
 
+/** The level of detail that throws a plant's shadow. */
+const PLANT_SHADOW = 2;
+
 let material: THREE.Material | null = null;
 /** Each plant in its levels of detail. */
-const shapes = new Map<Plant, THREE.BufferGeometry[]>();
+const shapes = new Map<Plant, Levels>();
 
-function shapeOf(plant: Plant): THREE.BufferGeometry[] {
+function shapeOf(plant: Plant): Levels {
   let g = shapes.get(plant);
   if (!g) {
     const make = (level: number): THREE.BufferGeometry => {
@@ -104,25 +107,26 @@ function shapeOf(plant: Plant): THREE.BufferGeometry[] {
       NATURE[plant](k);
       return k.geometry();
     };
-    shapes.set(plant, (g = [0, 1, 2].map(make)));
+    shapes.set(plant, (g = stacked([0, 1, 2].map(make))));
   }
   return g;
 }
 
 /** The same shape with room for its own instances: the corners are shared. */
-function copyOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
+function copyOf({ shape, ranges }: Levels): Levels {
   const c = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(g.attributes)) c.setAttribute(name, a);
-  return c;
+  for (const [name, a] of Object.entries(shape.attributes)) c.setAttribute(name, a);
+  c.setIndex(shape.index);
+  return { shape: c, ranges };
 }
 
-/** Puts everything on the map: large things into `group`, small ones into `small`. Returns those with a simple version. */
-export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, small: THREE.Group, casters: THREE.Object3D[]): ModelMesh[] {
+/** Puts everything on the map: large things into `group`, small ones into `small`. Returns the plants of each, which have simpler versions. */
+export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, small: THREE.Group, casters: THREE.Object3D[]): { plants: ModelMesh[]; pebbles: ModelMesh[] } {
   const paint = (material ??= kitMaterial());
   const wild = WILD[map.shapes.look] ?? WILD.snow!;
   const white = new THREE.Color(0xffffff);
-  const add = (levels: readonly THREE.BufferGeometry[], count: number, fill: (m: ModelMesh) => void, into: THREE.Group, shadow: boolean): ModelMesh => {
-    const m = new ModelMesh(levels, paint, count);
+  const add = (levels: Levels, count: number, fill: (m: ModelMesh) => void, into: THREE.Group, shadow: boolean): ModelMesh => {
+    const m = new ModelMesh(levels, paint, count, PLANT_SHADOW);
     m.begin();
     fill(m);
     m.end();
@@ -155,7 +159,7 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
   const still = new THREE.Matrix4();
   for (const k of built.values()) {
     const g = k.geometry();
-    add([g], 1, (m) => {
+    add(stacked([g]), 1, (m) => {
       const [arr, n] = m.next(white, white);
       still.toArray(arr, n * 16);
     }, group, true);
@@ -191,7 +195,8 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
       break;
     }
   }
-  const both: ModelMesh[] = [];
+  const plants: ModelMesh[] = [];
+  const pebbles: ModelMesh[] = [];
   const colour = new THREE.Color();
   const m4 = new THREE.Matrix4();
   const spin = new THREE.Quaternion();
@@ -200,15 +205,15 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
   const grow = new THREE.Vector3();
   for (const { plant, at } of spots.values()) {
     const tiny = SMALL.has(plant);
-    const mesh = add(shapeOf(plant).map(copyOf), at.length, (m) => {
+    const mesh = add(copyOf(shapeOf(plant)), at.length, (m) => {
       for (const [x, y, z, size, turn, hex] of at) {
         const [arr, n] = m.next(colour.set(hex), white);
         m4.compose(place.set(x, y, z), spin.setFromAxisAngle(up, turn), grow.setScalar(size)).toArray(arr, n * 16);
       }
     }, tiny ? small : group, !tiny);
-    if (!tiny) both.push(mesh);
+    (tiny ? pebbles : plants).push(mesh);
   }
-  return both;
+  return { plants, pebbles };
 }
 
 function paved(map: MapDef, x: number, z: number): boolean {

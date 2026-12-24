@@ -707,8 +707,12 @@ export class Base {
     for (let k = 1; k < link >> 3; k++) each(c + k * this.world.map.width);
   }
 
+  /** Whether there is a live fence anywhere. */
+  fenced = false;
+
   private layFences(): void {
     this.fence.fill(0);
+    this.fenced = this.buildings.some((b) => b.link > 0);
     for (const b of this.buildings) if (b.link) this.eachFenceTile(b, b.link, (c) => (this.fence[c]! |= 1 << this.sideOf(b.owner)));
   }
 
