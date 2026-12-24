@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MapDef } from '../sim/catalog';
 import { BRIDGE, CITY, CLIFF, FOREST, MOUNTAIN, RAMP, WATER, allRects } from '../sim/terrain';
-import { Kit, ModelMesh, kitMaterial } from './kit';
+import { Kit, ModelMesh, stacked, type Levels, kitMaterial } from './kit';
 import { LAKE_DEPTH, insideBy, scatter, type Heights } from './landscape';
 import { bridgeSides, cityBlock, landmark, type CityLook } from './models/city';
 import { NATURE, type Plant } from './models/nature';
@@ -100,7 +100,7 @@ const WILD: Record<string, Wild> = {
   ash: {
     foot: [{ plant: 'rocks', chance: 300, colours: BASALT, size: [0.8, 1.7] }, { plant: 'deadTree', chance: 110, colours: [0x5a4c40, 0x6a5a4a], size: [0.8, 1.3] }],
     slope: [{ plant: 'rocks', chance: 280, colours: BASALT, size: [1, 2.2] }],
-    forest: [{ plant: 'deadTree', chance: 1000, colours: [0x5a4c40, 0x6a5a4a], size: [0.9, 1.4] }],
+    forest: [{ plant: 'deadTree', chance: 1000, colours: [0x5a4c40, 0x6a5a4a], size: [0.8, 1.3] }],
     cliff: [{ plant: 'rocks', chance: 240, colours: BASALT, size: [0.5, 1.05] }, { plant: 'bush', chance: 90, colours: MOSS, size: [0.8, 1.3] }],
     shore: [{ plant: 'rock', chance: 220, colours: BASALT, size: [0.5, 1.3] }, { plant: 'reeds', chance: 160, colours: MOSS, size: [0.7, 1.1] }],
     low: [{ plant: 'pebbles', chance: 130, colours: BASALT, size: [0.7, 1.6] }, { plant: 'grass', chance: 110, colours: MOSS, size: [0.6, 1.1] }],
@@ -132,11 +132,14 @@ const WILD: Record<string, Wild> = {
 /** Plants too small to throw a shadow worth drawing. */
 const SMALL: ReadonlySet<Plant> = new Set<Plant>(['grass', 'flowers', 'pebbles', 'reeds', 'bush', 'log']);
 
+/** The level of detail that throws a plant's shadow. */
+const PLANT_SHADOW = 2;
+
 let material: THREE.Material | null = null;
 /** Each plant in its levels of detail. */
-const shapes = new Map<Plant, THREE.BufferGeometry[]>();
+const shapes = new Map<Plant, Levels>();
 
-function shapeOf(plant: Plant): THREE.BufferGeometry[] {
+function shapeOf(plant: Plant): Levels {
   let g = shapes.get(plant);
   if (!g) {
     const make = (level: number): THREE.BufferGeometry => {
@@ -144,25 +147,26 @@ function shapeOf(plant: Plant): THREE.BufferGeometry[] {
       NATURE[plant](k);
       return k.geometry();
     };
-    shapes.set(plant, (g = [0, 1, 2].map(make)));
+    shapes.set(plant, (g = stacked([0, 1, 2].map(make))));
   }
   return g;
 }
 
 /** The same shape with room for its own instances: the corners are shared. */
-function copyOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
+function copyOf({ shape, ranges }: Levels): Levels {
   const c = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(g.attributes)) c.setAttribute(name, a);
-  return c;
+  for (const [name, a] of Object.entries(shape.attributes)) c.setAttribute(name, a);
+  c.setIndex(shape.index);
+  return { shape: c, ranges };
 }
 
-/** Puts everything on the map: large things into `group`, small ones into `small`. Returns those with a simple version, and the sides of each bridge. */
-export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, small: THREE.Group, casters: THREE.Object3D[]): { plants: ModelMesh[]; bridges: THREE.Object3D[] } {
+/** Puts everything on the map: large things into `group`, small ones into `small`. Returns the plants of each, which have simpler versions, and the sides of each bridge. */
+export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, small: THREE.Group, casters: THREE.Object3D[]): { plants: ModelMesh[]; pebbles: ModelMesh[]; bridges: THREE.Object3D[] } {
   const paint = (material ??= kitMaterial());
   const wild = WILD[map.shapes.look] ?? WILD.snow!;
   const white = new THREE.Color(0xffffff);
-  const add = (levels: readonly THREE.BufferGeometry[], count: number, fill: (m: ModelMesh) => void, into: THREE.Group, shadow: boolean): ModelMesh => {
-    const m = new ModelMesh(levels, paint, count);
+  const add = (levels: Levels, count: number, fill: (m: ModelMesh) => void, into: THREE.Group, shadow: boolean): ModelMesh => {
+    const m = new ModelMesh(levels, paint, count, PLANT_SHADOW);
     m.begin();
     fill(m);
     m.end();
@@ -193,7 +197,7 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
   }
   const still = new THREE.Matrix4();
   const stand = (k: Kit): THREE.Object3D =>
-    add([k.geometry()], 1, (m) => {
+    add(stacked([k.geometry()]), 1, (m) => {
       const [arr, n] = m.next(white, white);
       still.toArray(arr, n * 16);
     }, group, true).mesh;
@@ -235,7 +239,8 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
       break;
     }
   }
-  const both: ModelMesh[] = [];
+  const plants: ModelMesh[] = [];
+  const pebbles: ModelMesh[] = [];
   const colour = new THREE.Color();
   const m4 = new THREE.Matrix4();
   const spin = new THREE.Quaternion();
@@ -244,15 +249,15 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
   const grow = new THREE.Vector3();
   for (const { plant, at } of spots.values()) {
     const tiny = SMALL.has(plant);
-    const mesh = add(shapeOf(plant).map(copyOf), at.length, (m) => {
+    const mesh = add(copyOf(shapeOf(plant)), at.length, (m) => {
       for (const [x, y, z, size, turn, hex] of at) {
         const [arr, n] = m.next(colour.set(hex), white);
         m4.compose(place.set(x, y, z), spin.setFromAxisAngle(up, turn), grow.setScalar(size)).toArray(arr, n * 16);
       }
     }, tiny ? small : group, !tiny);
-    if (!tiny) both.push(mesh);
+    (tiny ? pebbles : plants).push(mesh);
   }
-  return { plants: both, bridges };
+  return { plants, pebbles, bridges };
 }
 
 function paved(map: MapDef, x: number, z: number): boolean {

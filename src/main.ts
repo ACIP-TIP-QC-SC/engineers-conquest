@@ -260,6 +260,8 @@ const hud = new Hud($('#hud'));
 const perf = new PerfMonitor();
 /** Draws simpler models when the device can't keep up. */
 const ease = new Ease();
+/** The smallest share of the dots drawn in this match. */
+let leastSharp = 1;
 const run = new StressRun(storage());
 
 /** Where the battlefield starts on screen: below the black strip under the status bar. */
@@ -520,8 +522,10 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   next = new Int32Array(0);
   unitCount = 0;
   scene.reset();
-  scene.eased = 0;
   ease.reset(true);
+  scene.eased = 0;
+  scene.sharp = 1;
+  leastSharp = 1;
   controls.reset();
   recognizer.reset();
   hideGestureMarks();
@@ -986,9 +990,13 @@ perf.onSample((sample) => {
   hud.update(sample, perf.recent);
   run.addSample(sample);
   if (isLab() && !paused && !overShown && !document.hidden) fight.add(sample);
-  // Tests of speed show what the device does with everything on.
-  if (run.running || setup === SPEED_TEST || settings.fps30 || paused || document.hidden) ease.reset(false);
-  else if (ease.add(sample.fps)) scene.eased = ease.steps;
+  // The long test shows what the device does with everything on; the speed test plays as a match does, but keeps its models.
+  if (run.running || settings.fps30 || paused || document.hidden) ease.reset(false);
+  else if (ease.add(sample.fps, scene.crowd, setup !== SPEED_TEST)) {
+    scene.eased = ease.steps;
+    scene.sharp = ease.sharp;
+    leastSharp = Math.min(leastSharp, ease.sharp);
+  }
 });
 
 let lastFrame = performance.now();
@@ -2186,7 +2194,7 @@ function matchOver(winner: number, tick: number): void {
   $('#over-time').textContent = `${isLab() ? 'Battle lab' : FACTIONS[matchFaction]!.name} · ${playTime(tick)}${level ? ` · ${level.name}` : ''}`;
   const speed = $('#over-speed');
   speed.hidden = !isLab() || !fight.measured;
-  if (!speed.hidden) speed.textContent = `${setup === SPEED_TEST ? 'Speed test, 1,000 units: ' : ''}${fight.report()}`;
+  if (!speed.hidden) speed.textContent = `${setup === SPEED_TEST ? 'Speed test, 1,000 units: ' : ''}${fight.report()}${leastSharp < 1 ? ` Sharpness went down to ${Math.round(leastSharp * 100)}% to keep up.` : ''}`;
   const p = (side: number, field: number): string => String(playerBuf[side * PLAYER_STRIDE + field] ?? 0);
   const rows: [string, number][] = isLab()
     ? [

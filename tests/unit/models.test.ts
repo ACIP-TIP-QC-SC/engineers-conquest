@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Kit } from '../../src/render/kit';
+import { Kit, stacked } from '../../src/render/kit';
 import { BUILDING_MODELS, scaffold } from '../../src/render/models/buildings';
 import { UNIT_MODELS } from '../../src/render/models/units';
 import { BUILDINGS, UNITS } from '../../src/sim/catalog';
 
 const parts = (id: string): ((k: Kit) => void)[] => [UNIT_MODELS[id]!.base, UNIT_MODELS[id]!.top].filter((p) => p !== undefined);
-/** Level 0 is for a close look, 1 for the usual view, 2 for far away and the largest battles. */
-type Level = 0 | 1 | 2;
+/** Level 0 is for a close look, 1 for the usual view, 2 for far away and the largest battles, 3 for shadows and far crowds. */
+type Level = 0 | 1 | 2 | 3;
 const build = (make: (k: Kit) => void, level: Level = 0): Kit => {
   const k = new Kit(level);
   make(k);
@@ -26,6 +26,34 @@ describe('unit models', () => {
     expect(far).toBeLessThan(['infantry', 'tank'].includes(UNITS.find((u) => u.id === id)!.look) ? 1250 : 1650);
     expect(usual).toBeLessThan(near * 0.75);
     expect(far).toBeLessThan(usual * 0.7);
+  });
+
+  it('has a barest version for shadows, about half as heavy for the soldiers who make up the crowds', () => {
+    for (const { id, look } of UNITS) {
+      const [far, barest] = ([2, 3] as const).map((level) => parts(id).reduce((n, p) => n + build(p, level).triangles, 0)) as [number, number];
+      expect(barest, id).toBeGreaterThan(20);
+      // Vehicles are plain boxes by level 2, with little left to take away.
+      expect(barest, id).toBeLessThan(far * (look === 'infantry' ? 0.55 : 0.95));
+    }
+  });
+
+  it('shares its corners, so the graphics chip works out each one once', () => {
+    for (const { id } of UNITS) {
+      const k = build(UNIT_MODELS[id]!.base, 2);
+      const g = k.geometry();
+      expect(g.index!.count, id).toBe(k.triangles * 3);
+      expect(g.attributes.position!.count, id).toBeLessThan(k.triangles * 3 * 0.75);
+      expect(Math.max(...(g.index!.array as Uint32Array)), id).toBe(g.attributes.position!.count - 1);
+    }
+  });
+
+  it('keeps every level in one buffer, each in its own range', () => {
+    const levels = ([0, 1, 2, 3] as const).map((level) => build(UNIT_MODELS[UNITS[0]!.id]!.base, level).geometry());
+    const counts = levels.map((g) => g.index!.count);
+    const { shape, ranges } = stacked(levels);
+    expect(ranges.map(([, count]) => count)).toEqual(counts);
+    expect(ranges.map(([start]) => start)).toEqual(counts.map((_, i) => counts.slice(0, i).reduce((a, b) => a + b, 0)));
+    expect(shape.index!.count).toBe(counts.reduce((a, b) => a + b, 0));
   });
 
   it.each(UNITS.map((u) => u.id))('%s has a proper number at every corner and stands on the ground', (id) => {

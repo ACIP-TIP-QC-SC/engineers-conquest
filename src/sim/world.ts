@@ -218,6 +218,12 @@ export function matchConfig(base: StressConfig = CONFIG, map: MapDef = MAPS[0]!)
 }
 
 const BUCKET_TILES_LOG2 = 2; // 4 x 4 tile buckets
+/** Farther than any unit gets from its bucket before the units are sorted into buckets again (sub-tiles). */
+const DRIFT = 2 * F.ONE;
+/** More than there are ever groups at once. */
+const CALL_GROUPS = 1 << 16;
+/** Numbers kept for each unit in World.places.from. */
+const PLACE_FROM = 6;
 /** The largest radius of any unit. */
 const WIDEST = Math.max(CONFIG.tank.radius, ...UNITS.map((u) => u.radius));
 
@@ -534,6 +540,7 @@ export class World {
     this.grid = new BucketGrid(config.map.tiles, BUCKET_TILES_LOG2);
 
     const n = unitCount;
+    this.places = { from: new Int32Array(n * PLACE_FROM), spot: new Int32Array(n * 3) };
     this.x = new Int32Array(n);
     this.y = new Int32Array(n);
     this.hull = new Int32Array(n);
@@ -688,6 +695,7 @@ export class World {
       if (this.tick % COMBAT.fog.everyTicks === 0) this.updateFog();
     }
     this.grid.rebuild(this.x, this.y, this.base ? this.onMap : this.alive, this.count);
+    this.grid.noteSides(this.team, this.sideOf);
     if (this.mode !== 'stress' && this.tick % this.config.orders.parkedTicks === 0) this.findParked();
     if (this.base) {
       this.updateCombatMatch();
@@ -955,6 +963,14 @@ export class World {
     return F.distance(x, y, px, py);
   }
 
+  /** Whether target t is at most `reach` from (x, y). The same as asking for the distance, without a square root. */
+  private within(x: Fixed, y: Fixed, t: number, reach: number): boolean {
+    if (t >= this.count) return this.targetDistance(x, y, t) <= reach;
+    const dx = this.x[t]! - x;
+    const dy = this.y[t]! - y;
+    return reach >= 0 && dx * dx + dy * dy < (reach + 1) * (reach + 1);
+  }
+
   /**
    * Nearest unit within `radius` of (x, y) that an enemy of `team` with weapon
    * w can hurt, or -1 (nearest first, lowest number on a tie).
@@ -965,22 +981,37 @@ export class World {
     const { start, items, side } = this.grid;
     const { x: xs, y: ys, team: teams, sideOf } = this;
     const own = sideOf[team];
+    const holds = this.grid.holds;
+    const foes = ~(1 << own!);
+    const wide = this.grid.bucketTiles * F.ONE;
     const bx = this.grid.bucketCoord(x);
     const by = this.grid.bucketCoord(y);
     let best = r2 + 1;
     let found = -1;
-    for (let gy = Math.max(0, by - reach); gy <= Math.min(side - 1, by + reach); gy++) {
-      for (let gx = Math.max(0, bx - reach); gx <= Math.min(side - 1, bx + reach); gx++) {
-        const b = gy * side + gx;
-        for (let k = start[b]!; k < start[b + 1]!; k++) {
-          const j = items[k]!;
-          if (sideOf[teams[j]!] === own) continue;
-          const dx = xs[j]! - x;
-          const dy = ys[j]! - y;
-          const d2 = dx * dx + dy * dy;
-          if ((d2 < best || (d2 === best && j < found)) && this.canHitUnit(j, team, w) && (!fits || fits(j))) {
-            best = d2;
-            found = j;
+    // Ring after ring of buckets outward from the spot: once one is found, what lies farther off needn't be looked at.
+    for (let ring = 0; ring <= reach; ring++) {
+      const off = (ring - 1) * wide - DRIFT;
+      if (off > 0 && off * off > best) break;
+      const y0 = Math.max(0, by - ring);
+      const y1 = Math.min(side - 1, by + ring);
+      const x0 = Math.max(0, bx - ring);
+      const x1 = Math.min(side - 1, bx + ring);
+      for (let gy = y0; gy <= y1; gy++) {
+        const whole = gy === by - ring || gy === by + ring;
+        for (let gx = whole ? x0 : bx - ring; gx <= x1; gx += whole ? 1 : 2 * ring) {
+          if (gx < 0) continue;
+          const b = gy * side + gx;
+          if (!(holds[b]! & foes)) continue;
+          for (let k = start[b]!, end = start[b + 1]!; k < end; k++) {
+            const j = items[k]!;
+            if (sideOf[teams[j]!] === own) continue;
+            const dx = xs[j]! - x;
+            const dy = ys[j]! - y;
+            const d2 = dx * dx + dy * dy;
+            if ((d2 < best || (d2 === best && j < found)) && this.canHitUnit(j, team, w) && (!fits || fits(j))) {
+              best = d2;
+              found = j;
+            }
           }
         }
       }
@@ -1083,6 +1114,9 @@ export class World {
     this.base!.updateDefenses();
   }
 
+  /** The pairs in `calls`, as one number each. */
+  private readonly called = new Set<number>();
+
   /** Notes which targets units are after and which are under fire, for units that could join in. */
   private findFights(): void {
     const n = this.count + this.base!.buildings.length;
@@ -1096,6 +1130,7 @@ export class World {
     this.looks = 0;
     this.underFire.fill(0);
     this.calls.length = 0;
+    this.called.clear();
     this.need.clear();
     for (let i = 0; i < this.count; i++) {
       const t = this.target[i]!;
@@ -1103,7 +1138,13 @@ export class World {
       this.after[t]!++;
       if (this.inside[i]! < 0 ? !this.canShoot(i, t) : this.targetDistance(this.x[i]!, this.y[i]!, t) > this.rangeOf(i)) continue;
       this.underFire[t] = 1;
-      if (this.groupOf[i]! >= 0) this.calls.push(t, this.groupOf[i]!);
+      const g = this.groupOf[i]!;
+      if (g < 0) continue;
+      // Once for each target and group, however many of the group fire at it.
+      const call = t * CALL_GROUPS + g;
+      if (this.called.has(call)) continue;
+      this.called.add(call);
+      this.calls.push(t, g);
     }
   }
 
@@ -1225,8 +1266,8 @@ export class World {
           this.validTarget(i, tgt, w) &&
           (!hunting && !guard
             ? this.canShoot(i, tgt)
-            : (this.underFire[tgt] && this.targetDistance(cx, cy, tgt) <= reach) || tgt < this.count || hunting
-              ? this.targetDistance(cx, cy, tgt) <= radius
+            : (this.underFire[tgt] && this.within(cx, cy, tgt, reach)) || tgt < this.count || hunting
+              ? this.within(cx, cy, tgt, radius)
               : this.canShoot(i, tgt));
         if (!keep) tgt = -1;
       }
@@ -1793,7 +1834,7 @@ export class World {
     const xi = this.x[i]!;
     const yi = this.y[i]!;
     const near = this.nearestInSights(team, xi, yi, w);
-    if (near >= 0 && (radius <= w.range || this.targetDistance(cx, cy, near) <= radius)) return near;
+    if (near >= 0 && (radius <= w.range || this.within(cx, cy, near, radius))) return near;
     const breaks = World.hitPercent(w, ARMOR_STRUCTURE) > 0;
     if (breaks) {
       // No unit to fire at: buildings in range. On an attack move (or with charges), any
@@ -2341,6 +2382,11 @@ export class World {
     const tx1 = (x + r) >> F.FRACTION_BITS;
     const ty0 = (y - r) >> F.FRACTION_BITS;
     const ty1 = (y + r) >> F.FRACTION_BITS;
+    if (r <= F.ONE && (soldierOf < 0 || !this.base!.fenced) && !map.near[(y >> F.FRACTION_BITS) * width + (x >> F.FRACTION_BITS)]) {
+      this.outX = x;
+      this.outY = y;
+      return;
+    }
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const c = ty * width + tx;
@@ -3146,12 +3192,36 @@ export class World {
    * point, so on a ramp or between blocks its units follow in a longer column.
    */
   private placeOf(u: number, grp: MoveGroup): [Fixed, Fixed] {
+    const map = this.viewOf(this.team[u]!);
+    const { from, spot } = this.places;
+    // While the leader point waits and the map stays as it is, the place does too.
+    const o = u * PLACE_FROM;
+    const [ox, oy, kind] = [this.offX[u]!, this.offY[u]!, this.team[u]! * 8 + this.classOf(u)];
+    if (from[o] === grp.ax && from[o + 1] === grp.ay && from[o + 2] === ox && from[o + 3] === oy && from[o + 4] === map.version && from[o + 5] === kind) {
+      this.pulledIn = spot[u * 3 + 2]!;
+      return [spot[u * 3]!, spot[u * 3 + 1]!];
+    }
+    const at = this.findPlace(u, grp, map);
+    from[o] = grp.ax;
+    from[o + 1] = grp.ay;
+    from[o + 2] = ox;
+    from[o + 3] = oy;
+    from[o + 4] = map.version;
+    from[o + 5] = kind;
+    spot[u * 3] = at[0];
+    spot[u * 3 + 1] = at[1];
+    spot[u * 3 + 2] = this.pulledIn;
+    return at;
+  }
+  /** The last answers of placeOf by unit, and what they were worked out from. Nothing to save: they are only found again. */
+  private readonly places: { from: Int32Array; spot: Int32Array };
+
+  private findPlace(u: number, grp: MoveGroup, map: TileMap): [Fixed, Fixed] {
     const ox = this.offX[u]!;
     const oy = this.offY[u]!;
     const len = Math.abs(ox) + Math.abs(oy);
     const steps = Math.max(1, Math.ceil(len / F.HALF));
     const cls = this.classOf(u);
-    const map = this.viewOf(this.team[u]!);
     const region = map.region[cls]!;
     const area = region[this.map.cellAt(grp.ax, grp.ay)]!;
     // Never over a cliff or beyond rock: out from the leader point, stop at the first of either.
@@ -3727,7 +3797,7 @@ export class World {
     if (cls === AIR) return true;
     const r = cls !== SMALL ? this.config.orders.wideClearance : this.config.orders.soldierClearance;
     const r2 = r * r;
-    const { width: size, height, blocked, ground, fence } = this.viewOf(team);
+    const { width: size, height, blocked, ground, fence, near } = this.viewOf(team);
     const kind = cls === HAUL && ground.hasRough ? ground.kind : null;
     const parkedMap = this.parkedMap[this.fogOn ? this.sideOf[team]! : 0]!;
     const dx = x1 - x0;
@@ -3737,6 +3807,7 @@ export class World {
       const sx = x0 + Math.trunc((dx * k) / steps);
       const sy = y0 + Math.trunc((dy * k) / steps);
       if (around && k > 2 && k < steps - 4 && parkedMap[this.map.cellAt(sx, sy)]) return false;
+      if (!near[this.map.cellAt(sx, sy)]) continue; // open ground all round
       const tx0 = Math.max(0, (sx - r) >> F.FRACTION_BITS);
       const tx1 = Math.min(size - 1, (sx + r) >> F.FRACTION_BITS);
       const ty0 = Math.max(0, (sy - r) >> F.FRACTION_BITS);

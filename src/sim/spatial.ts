@@ -11,6 +11,8 @@ export class BucketGrid {
   /** start[b]..start[b + 1] indexes `items` for bucket b. */
   readonly start: Int32Array;
   items: Int32Array;
+  /** For each bucket, a bit for every side with a unit in it (after noteSides). */
+  readonly holds: Int32Array;
   private readonly cursor: Int32Array;
   private readonly shift: number;
 
@@ -21,6 +23,17 @@ export class BucketGrid {
     this.start = new Int32Array(this.side * this.side + 1);
     this.items = new Int32Array(0);
     this.cursor = new Int32Array(this.side * this.side);
+    this.holds = new Int32Array(this.side * this.side);
+  }
+
+  /** Notes which sides have units in each bucket. Call after rebuild. */
+  noteSides(team: Uint8Array | Int8Array | Int32Array, sideOf: ArrayLike<number>): void {
+    const { start, items, holds } = this;
+    for (let b = 0; b < holds.length; b++) {
+      let bits = 0;
+      for (let k = start[b]!, end = start[b + 1]!; k < end; k++) bits |= 1 << sideOf[team[items[k]!]!]!;
+      holds[b] = bits;
+    }
   }
 
   bucketCoord(v: F.Fixed): number {

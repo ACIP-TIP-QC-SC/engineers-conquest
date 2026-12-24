@@ -96,13 +96,16 @@ export class Kit {
   readonly simple: boolean;
   /** The full version, for close by: with tiny parts and rounded edges. */
   readonly full: boolean;
+  /** The barest version, for shadows and for crowds seen from far away, where a soldier is a few dots tall. */
+  readonly bare: boolean;
 
   /**
-   * `level` is 0 for the full version, 1 for the middle and 2 (or true) for the simple one.
+   * `level` is 0 for the full version, 1 for the middle, 2 (or true) for the simple one and 3 for the barest.
    * With `cell`, blocks longer than that many tiles are cut up, so that shade can fall on part of them.
    */
   constructor(level: number | boolean = 0, private readonly cell = 0) {
-    this.simple = level === true || level === 2;
+    this.bare = level === 3;
+    this.simple = level === true || level === 2 || this.bare;
     this.full = level === false || level === 0;
   }
 
@@ -112,7 +115,7 @@ export class Kit {
 
   /** Sides of a round part at this level. */
   private sides(n: number): number {
-    return this.simple ? Math.max(5, n >> 1) : this.full ? Math.round(n * 1.4) : n;
+    return this.bare ? Math.max(4, Math.round(n * 0.3)) : this.simple ? Math.max(5, n >> 1) : this.full ? Math.round(n * 1.4) : n;
   }
 
   /** Adds what `make` builds, moved to (x, y, z) and turned about the upright. */
@@ -221,7 +224,7 @@ export class Kit {
    */
   loft(rings: readonly (readonly [y: number, deep: number, wide: number, on?: number])[], x: number, y: number, z: number, look: Look = {}, sides = 12): this {
     if (this.skips(look)) return this;
-    const n = this.simple ? 6 : this.full ? sides : Math.max(6, Math.round(sides * 0.66));
+    const n = this.bare ? 4 : this.simple ? 6 : this.full ? sides : Math.max(6, Math.round(sides * 0.66));
     const list = this.simple && rings.length > 4 ? rings.filter((_, k) => k % 2 === 0 || k === rings.length - 1) : rings;
     const [low, high] = [list[0]!, list.at(-1)!];
     const all = [[low[0], 0.001, 0.001, low[3]] as const, ...list, [high[0], 0.001, 0.001, high[3]] as const];
@@ -254,6 +257,7 @@ export class Kit {
     const from = new THREE.Vector3(...a);
     const way = new THREE.Vector3(...b).sub(from);
     const long = way.length();
+    if (this.bare) return this.rod(a, b, (ra + rb) * 0.55, look);
     const cap = this.full ? [0.45, 0.88] : [];
     const blunt = this.full ? 1 : 0.7;
     const line = [new THREE.Vector2(0.0005, -ra * blunt)];
@@ -301,20 +305,20 @@ export class Kit {
 
   /** Half a ball, flat side down. */
   dome(r: number, x: number, y: number, z: number, look: Look = {}, squash = 1, sides = 12): this {
-    const n = Math.max(6, this.sides(sides));
+    const n = Math.max(this.bare ? 5 : 6, this.sides(sides));
     return this.add(new THREE.SphereGeometry(r, n, Math.max(2, n >> 2), 0, Math.PI * 2, 0, Math.PI / 2).scale(1, squash, 1), x, y, z, look);
   }
 
   ring(r: number, thick: number, x: number, y: number, z: number, look: Look = {}, sides = 14): this {
     const n = Math.max(6, this.sides(sides));
-    return this.add(new THREE.TorusGeometry(r, thick, this.simple ? 3 : this.full ? 6 : 5, n).rotateX(Math.PI / 2), x, y, z, look);
+    return this.add(new THREE.TorusGeometry(r, thick, this.simple ? 3 : this.full ? 6 : 5, this.bare ? 6 : n).rotateX(Math.PI / 2), x, y, z, look);
   }
 
   /** A straight rod from one spot to another. */
   rod(a: readonly [number, number, number], b: readonly [number, number, number], thick: number, look: Look = {}, sides = thick > 0.03 ? 8 : 5): this {
     const from = new THREE.Vector3(...a);
     const way = new THREE.Vector3(...b).sub(from);
-    const g = new THREE.CylinderGeometry(thick, thick, way.length(), this.simple ? 3 : this.full ? sides : Math.min(5, sides));
+    const g = new THREE.CylinderGeometry(thick, thick, way.length(), this.simple ? 3 : this.full ? sides : Math.min(5, sides), 1, this.bare);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()));
     const mid = from.addScaledVector(way, 0.5);
     return this.add(g, mid.x, mid.y, mid.z, look);
@@ -323,7 +327,7 @@ export class Kit {
   /** A wheel of radius `r`, `wide` across, that rolls. */
   wheel(r: number, wide: number, x: number, z: number, y = r, look: Look = {}): this {
     const rig: Rig = [RIG_WHEEL, x, y, r];
-    const n = this.simple ? 7 : this.full ? 18 : 12;
+    const n = this.bare ? 5 : this.simple ? 7 : this.full ? 18 : 12;
     const tyre = new THREE.CylinderGeometry(r, r, wide, n, 1, true).rotateX(Math.PI / 2);
     this.add(tyre, x, y, z, { paint: RUBBER, skin: 'track', scale: 1.6, ...look, rig });
     // The tyre bulges a little round the hub.
@@ -338,7 +342,7 @@ export class Kit {
   tracks(long: number, tall: number, wide: number, z: number, x = 0, wheels = 5): this {
     const r = tall / 2;
     const straight = long / 2 - r;
-    const round = this.simple ? 3 : 6;
+    const round = this.bare ? 2 : this.simple ? 3 : 6;
     // Round the outside, starting at the bottom rear, forward, up and back.
     const rim: [number, number][] = [];
     for (let k = 0; k <= round; k++) rim.push([straight + Math.sin((k / round) * Math.PI) * r, r - Math.cos((k / round) * Math.PI) * r]);
@@ -377,7 +381,7 @@ export class Kit {
       for (let k = 0; k < wheels; k++) {
         const wx = x - straight + each * k;
         const wr = Math.min(r * 0.78, each * 0.47);
-        const face = new THREE.CircleGeometry(wr, this.simple ? 6 : this.full ? 16 : 12);
+        const face = new THREE.CircleGeometry(wr, this.bare ? 4 : this.simple ? 6 : this.full ? 16 : 12);
         if (side < 0) face.rotateY(Math.PI);
         this.add(face, wx, wr + tall * 0.08, outer + side * 0.015, { paint: STEEL, skin: 'hub', scale: 'fit', rig: [RIG_WHEEL, wx, wr + tall * 0.08, wr] });
       }
@@ -472,7 +476,7 @@ export class Kit {
       return [lo, hi - lo || 1] as const;
     });
     // What is too small to be made out from where this version is seen isn't built.
-    if (!this.full && Math.max(...size.map(([, long]) => long)) < (this.simple ? 0.085 : 0.04)) return;
+    if (!this.full && Math.max(...size.map(([, long]) => long)) < (this.bare ? 0.13 : this.simple ? 0.085 : 0.04)) return;
     const v = new THREE.Vector3();
     const m = new THREE.Vector3();
     for (let t = 0; t < p.length; t += 9) {
@@ -523,14 +527,101 @@ export class Kit {
       const kind = this.rig[corner * 4]!;
       return kind === RIG_WHEEL || kind === RIG_ROTOR || kind === RIG_DRILL || kind === RIG_NOD;
     });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('skin', new THREE.Float32BufferAttribute(this.skin, 3));
-    g.setAttribute('paint', new THREE.Float32BufferAttribute(this.paint, 4));
-    g.setAttribute('rig', new THREE.Float32BufferAttribute(this.rig, 4));
-    return g;
+    return shared([['position', this.pos, 3], ['normal', this.nor, 3], ['skin', this.skin, 3], ['paint', this.paint, 4], ['rig', this.rig, 4]]);
   }
+}
+
+/** Corners count as one when all their numbers agree to 1 / SAME. */
+const SAME = 4096;
+
+/**
+ * One shape from the corners of its triangles, in which triangles that meet share their corners. The graphics
+ * chip then works out each corner once instead of once for every triangle: less than half the work.
+ */
+function shared(parts: readonly (readonly [name: string, values: readonly number[], size: number])[]): THREE.BufferGeometry {
+  const corners = parts[0]![1].length / parts[0]![2];
+  const width = parts.reduce((n, [, , size]) => n + size, 0);
+  const index = new Uint32Array(corners);
+  /** The corners kept, by number in the list that came in, and their rounded numbers. */
+  const kept: number[] = [];
+  const round = new Int32Array(corners * width);
+  // A table of the corners kept, by a number made from what they hold.
+  const room = 2 ** Math.ceil(Math.log2(corners * 2 + 2));
+  const table = new Int32Array(room).fill(-1);
+  const here = new Int32Array(width);
+  for (let k = 0; k < corners; k++) {
+    let q = 0;
+    let hash = 0;
+    for (const [, values, size] of parts) {
+      for (let c = 0; c < size; c++) {
+        const v = Math.round(values[k * size + c]! * SAME);
+        here[q++] = v;
+        hash = Math.imul(hash ^ v, 0x9e3779b1);
+        hash ^= hash >>> 15;
+      }
+    }
+    let at = (hash >>> 0) & (room - 1);
+    for (; table[at]! >= 0; at = (at + 1) & (room - 1)) {
+      const o = table[at]! * width;
+      let same = true;
+      for (let c = 0; same && c < width; c++) same = round[o + c] === here[c];
+      if (same) break;
+    }
+    if (table[at]! < 0) {
+      table[at] = kept.length;
+      round.set(here, kept.length * width);
+      kept.push(k);
+    }
+    index[k] = table[at]!;
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, values, size] of parts) {
+    const out = new Float32Array(kept.length * size);
+    kept.forEach((k, n) => {
+      for (let c = 0; c < size; c++) out[n * size + c] = values[k * size + c]!;
+    });
+    g.setAttribute(name, new THREE.BufferAttribute(out, size));
+  }
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  return g;
+}
+
+/** Where each level of detail lies in the index of a shape that holds several: its first corner and how many. */
+type Range = readonly [first: number, count: number];
+
+/** Several levels of detail of one thing in one shape, so that any of them can be drawn from the same buffers. */
+export interface Levels {
+  readonly shape: THREE.BufferGeometry;
+  readonly ranges: readonly Range[];
+}
+
+export function stacked(levels: readonly THREE.BufferGeometry[]): Levels {
+  const shape = new THREE.BufferGeometry();
+  const counts = levels.map((g) => g.getAttribute('position').count);
+  const corners = counts.reduce((a, b) => a + b, 0);
+  for (const [name, a] of Object.entries(levels[0]!.attributes)) {
+    const out = new Float32Array(corners * a.itemSize);
+    let o = 0;
+    for (const g of levels) {
+      const from = g.getAttribute(name).array;
+      out.set(from, o);
+      o += from.length;
+    }
+    shape.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  const total = levels.reduce((n, g) => n + g.index!.count, 0);
+  const index = corners < 65536 ? new Uint16Array(total) : new Uint32Array(total);
+  const ranges: Range[] = [];
+  let [at, base] = [0, 0];
+  levels.forEach((g, k) => {
+    const from = g.index!.array;
+    for (let q = 0; q < from.length; q++) index[at + q] = from[q]! + base;
+    ranges.push([at, from.length]);
+    at += from.length;
+    base += counts[k]!;
+  });
+  shape.setIndex(new THREE.BufferAttribute(index, 1));
+  return { shape, ranges };
 }
 
 const VERTEX_HEAD = /* glsl */ `
@@ -726,20 +817,35 @@ export class ModelMesh {
   readonly mesh: THREE.InstancedMesh;
   private trims!: THREE.InstancedBufferAttribute;
   private moves!: THREE.InstancedBufferAttribute;
+  private readonly ranges: readonly Range[];
+  private level = 0;
   count = 0;
 
+  /**
+   * `levels` is the same thing in several levels of detail, the finest first. Shadows are only outlines, so they are
+   * drawn from level `shadow` when that is simpler than the one shown.
+   */
   constructor(
-    /** The same thing in up to three levels of detail, the finest first. */
-    private readonly levels: readonly THREE.BufferGeometry[],
+    levels: Levels,
     material: THREE.Material,
     room = 16,
+    shadow = 0,
   ) {
-    this.mesh = new THREE.InstancedMesh(levels[0], material, room);
+    this.ranges = levels.ranges;
+    this.mesh = new THREE.InstancedMesh(levels.shape, material, room);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
     this.mesh.customDepthMaterial = kitShadow();
     this.mesh.visible = false;
+    // The renderer calls these just before it draws the mesh, into the picture and into the shadows.
+    this.mesh.onBeforeRender = () => this.use(this.level);
+    this.mesh.onBeforeShadow = () => this.use(Math.max(this.level, shadow));
     this.grow(room);
+  }
+
+  private use(level: number): void {
+    const [first, count] = this.ranges[Math.min(level, this.ranges.length - 1)]!;
+    this.mesh.geometry.setDrawRange(first, count);
   }
 
   /** Makes room for at least `count`, keeping what is there. */
@@ -757,10 +863,8 @@ export class ModelMesh {
     this.mesh.instanceColor = make(3, colours);
     this.trims = make(3, trims);
     this.moves = make(3, moves);
-    for (const g of this.levels) {
-      g.setAttribute('iTrim', this.trims);
-      g.setAttribute('iMove', this.moves);
-    }
+    this.mesh.geometry.setAttribute('iTrim', this.trims);
+    this.mesh.geometry.setAttribute('iMove', this.moves);
   }
 
   begin(level = 0): void {
@@ -770,7 +874,7 @@ export class ModelMesh {
 
   /** Switches between the levels of detail (0 the finest), keeping what it shows. */
   setLevel(level: number): void {
-    this.mesh.geometry = this.levels[Math.min(level, this.levels.length - 1)]!;
+    this.level = level;
   }
 
   /** A place for one more: the array its matrix goes into, and where. */

@@ -3,9 +3,15 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.33.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.35.0** (Menu > Stress panel shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.35.0: faster big battles (about 5 minutes)
+
+- [ ] **35-1 Speed test, hands off:** Main menu, Battle lab, Speed test: 1,000 units, with Detail on Full. Don't touch the screen. *Note the average, the slowest second, the rules time, and whether the end screen says that the sharpness went down. Target: 60 fps; v0.30.0 had 54 on average and 42 in the slowest second.*
+- [ ] **35-2 Speed test, up close:** tap Play again, and move and zoom around close to the fight. *The same numbers. v0.30.0 had 32 and 24.*
+- [ ] **35-3 Look:** during both, and in a small fight up close. *Soldiers, buildings and shadows should look as before. Say if you notice shadows with a rough edge, or the picture getting less sharp.*
 
 ### v0.33.0: skirmish setup and match options (about 15 minutes)
 

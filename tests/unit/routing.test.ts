@@ -5,6 +5,7 @@ import { BUILDINGS, ECONOMY, FACTION_CIVIL, FACTION_MECHANICAL, MAP_OPEN, OPEN_G
 import { CMD_ATTACK, CMD_MOVE, MOVE_ATTACK, ORDER_IDLE } from '../../src/sim/commands';
 import { B_DONE } from '../../src/sim/placement';
 import * as F from '../../src/sim/fixed';
+import { ROUGH } from '../../src/sim/terrain';
 
 /** Finding a way: narrow gaps, routes blocked under way, crowds, and back rows joining a fight. */
 
@@ -206,5 +207,36 @@ describe('back rows join the fight', () => {
     w.applyCommand({ kind: CMD_MOVE, units: mine, x: at(100), y: at(68), mode: MOVE_ATTACK });
     steps(w, 150);
     expect(mine.filter((u) => w.target[u] === scout).length).toBeLessThan(70);
+  });
+});
+
+describe('open ground', () => {
+  /** What `near` should say, worked out the long way. */
+  const expected = (w: World): number[] => {
+    const m = w.map;
+    const out: number[] = [];
+    for (let c = 0; c < m.near.length; c++) {
+      const [x, y] = [c % m.width, Math.floor(c / m.width)];
+      let any = 0;
+      for (let ty = Math.max(0, y - 1); ty <= Math.min(m.height - 1, y + 1); ty++) {
+        for (let tx = Math.max(0, x - 1); tx <= Math.min(m.width - 1, x + 1); tx++) {
+          const t = ty * m.width + tx;
+          if (m.blocked[t] || m.fence[t] || m.ground.kind[t] === ROUGH) any = 1;
+        }
+      }
+      out.push(any);
+    }
+    return out;
+  };
+
+  it('knows which tiles have nothing in the way, also after walls go up and come down', () => {
+    const w = field();
+    expect([...w.map.near]).toEqual(expected(w));
+    const ids = wall(w, 30, 30, 34, 31);
+    expect([...w.map.near]).toEqual(expected(w));
+    const b = w.base! as unknown as Raw;
+    ids.forEach((id) => b.removeBuilding(id));
+    b.mapChanged();
+    expect([...w.map.near]).toEqual(expected(w));
   });
 });

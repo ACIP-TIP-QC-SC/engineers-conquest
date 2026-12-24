@@ -723,6 +723,8 @@ export interface Landscape {
   small: THREE.Group;
   /** Trees and rocks, which have a simple version. */
   plants: ModelMesh[];
+  /** The same for what is in `small`. */
+  pebbles: ModelMesh[];
   ground: THREE.Material;
   /** Shows the map again after bridge `k` fell: `map` has water where it stood. */
   dropBridge: (k: number, map: MapDef, heights: Heights) => void;
@@ -749,7 +751,7 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
   const marks = buildStreetMarks(map, heights);
   if (marks) group.add(marks);
   const small = new THREE.Group();
-  const { plants, bridges } = buildScenery(map, heights, group, small, casters);
+  const { plants, pebbles, bridges } = buildScenery(map, heights, group, small, casters);
   group.add(small);
   const dropBridge = (k: number, now: MapDef, high: Heights): void => {
     const change = (mesh: THREE.Mesh, to: THREE.BufferGeometry): void => {
@@ -764,7 +766,7 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
     const [x, y, w, h] = allRects(map.shapes, map.shapes.bridges)[k]!;
     repaint(now, pictures, x - 5, y - 5, w + 10, h + 10);
   };
-  return { group, small, plants, ground: material, dropBridge };
+  return { group, small, plants, pebbles, ground: material, dropBridge };
 }
 
 /** The water's surface, a little wider than the lakes so that it meets the shore, with how deep it is at each corner (0..1). */

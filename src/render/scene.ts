@@ -73,7 +73,7 @@ import { TICK_MS } from '../sim/protocol';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CameraRig, type GroundPoint } from './camera-rig';
 import { Heights, PLATEAU_HEIGHT, buildLandscape, placeOf, type Landscape } from './landscape';
-import { Kit, ModelMesh, OUT, RUNNING, gearOf, kitMaterial, kitTime, type Gear } from './kit';
+import { Kit, ModelMesh, OUT, RUNNING, gearOf, stacked, kitMaterial, kitTime, type Gear } from './kit';
 import { setPlain } from './ground';
 import { streakShape, streaks } from './streaks';
 import { Blasts } from './blasts';
@@ -318,6 +318,9 @@ const SIMPLE_FROM = 88;
 /** With more units than this in view they are drawn one level simpler, and with more than CROWD_SIMPLE in the simplest, so that big battles stay smooth. */
 const CROWD_MIDDLE = 60;
 const CROWD_SIMPLE = 170;
+/** The version of a unit that throws its shadow, and that shows in a crowd from far away; and the one that throws a building's shadow. */
+const BAREST = 3;
+const BUILDING_SHADOW = 1;
 /** Shade under things: how far above the ground it lies, and how much wider than the thing it reaches. */
 const SHADE_UP = 0.03;
 const SHADE_WIDE = 1.42;
@@ -1026,18 +1029,10 @@ export class BattleScene {
       bar(cx, base + height + 0.9, cz, bw, f, this.playerColours[owner]);
     }
     for (const { x, z, f } of hurt) bar(x, 1.9, z, 3, f);
-    for (const [m, c] of [
-      [this.wires, nw],
-      [this.garrison, ns],
-      [this.bBarBacks, ne],
-      [this.bBarFills, nh],
-    ] as const) {
-      m.count = c;
-      m.visible = c > 0;
-      m.instanceMatrix.needsUpdate = true;
-    }
-    this.bBarBacks.instanceColor!.needsUpdate = true;
-    this.bBarFills.instanceColor!.needsUpdate = true;
+    show(this.wires, nw);
+    show(this.garrison, ns);
+    show(this.bBarBacks, ne);
+    show(this.bBarFills, nh);
   }
 
   /** Draws the buildings in view, with their guns turning and their walls going up. */
@@ -1083,7 +1078,7 @@ export class BattleScene {
       writeYaw(...model.top.next(b.body, b.trim, 0, running, kick), Math.cos(angle), Math.sin(angle), b.cx, b.base, b.cz);
     }
     for (const m of all) m?.end();
-    showSheets(this.siteShade, ns);
+    show(this.siteShade, ns);
   }
 
   /** Smoke from the chimneys of a building at work, and from its walls when it is damaged; fire when it is badly so. */
@@ -1114,9 +1109,9 @@ export class BattleScene {
     let m = this.buildingModels.get(type);
     if (!m) {
       const make = BUILDING_MODELS[BUILDINGS[type]!.id]!;
-      const base = this.model(make.base, undefined, undefined, BUILDING_CELL);
+      const base = this.model(make.base, undefined, undefined, BUILDING_CELL, BUILDING_SHADOW);
       base.mesh.geometry.computeBoundingBox();
-      m = { base, top: make.top ? this.model(make.top) : null, arm: make.arm ? this.model(make.arm, 64) : null, tall: base.mesh.geometry.boundingBox!.max.y };
+      m = { base, top: make.top ? this.model(make.top, undefined, undefined, 0, BUILDING_SHADOW) : null, arm: make.arm ? this.model(make.arm, 64, undefined, 0, BUILDING_SHADOW) : null, tall: base.mesh.geometry.boundingBox!.max.y };
       for (const part of [m.base, m.top, m.arm]) part?.begin(this.level);
       this.buildingModels.set(type, m);
     }
@@ -1137,9 +1132,19 @@ export class BattleScene {
 
   /** Scrap piles on each salvage field, fewer as it runs low (FIELD_STRIDE values each). */
   updateFields(buf: Int32Array): void {
-    for (const h of this.heaps) h.begin(this.level);
+    this.lastFields = buf;
+  }
+  private lastFields: Int32Array = new Int32Array(0);
+
+  /** The piles of Scrap on the fields in view. */
+  private drawFields(): void {
+    const buf = this.lastFields;
+    for (const h of this.heaps) h.begin(Math.max(this.level, this.shownLevel > 1 ? 1 : 0));
     const n = Math.min(this.fieldDiscs.length, buf.length / FIELD_STRIDE);
     for (let f = 0; f < n; f++) {
+      this.bigBall.center.set(this.fieldDiscs[f]!.x, this.heightAt(this.fieldDiscs[f]!.x, this.fieldDiscs[f]!.z), this.fieldDiscs[f]!.z);
+      this.bigBall.radius = this.fieldDiscs[f]!.r + VIEW_MARGIN;
+      if (!this.frustum.intersectsSphere(this.bigBall)) continue;
       const amount = buf[f * FIELD_STRIDE + 3]!;
       const max = buf[f * FIELD_STRIDE + 4]! || 1;
       const show = Math.ceil((PILES_PER_FIELD * amount) / max);
@@ -1310,7 +1315,7 @@ export class BattleScene {
   resize(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelScale));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelScale) * this.sharp);
     this.renderer.setSize(this.width, this.height, false);
     this.rig.resize(this.width, this.height);
   }
@@ -1875,16 +1880,11 @@ export class BattleScene {
     }
     this.slung.end();
     this.inView = shown;
-    showSheets(this.unitShade, ns);
-    for (const [m, c] of [
-      [this.banks, nd],
-      [this.airShadows, this.shadows ? 0 : nf],
-    ] as const) {
-      m.count = c;
-      m.visible = c > 0;
-      m.instanceMatrix.needsUpdate = true;
-    }
+    show(this.unitShade, ns);
+    show(this.banks, nd);
+    show(this.airShadows, this.shadows ? 0 : nf);
     this.drawBuildings(now);
+    this.drawFields();
     this.drawCrates(now);
     this.updateSelection(next, count);
     this.glideFog(FOG_STEP);
@@ -1928,23 +1928,32 @@ export class BattleScene {
   }
   /** Never closer than this level, when the device can't keep up (ease.ts). */
   eased = 0;
+  /** The share of the dots to draw, across and down, when the device can't keep up (ease.ts). */
+  sharp = 1;
+  private drawnSharp = 1;
+
+  /** How many units were in view in the last picture. */
+  get crowd(): number {
+    return this.inView;
+  }
 
   /** The level for units: simpler still in a crowd. A little slack keeps it from flipping back and forth. */
   private unitLevel(): number {
     const [middle, simple] = [CROWD_MIDDLE, CROWD_SIMPLE].map((n, k) => (this.shownLevel > k ? n * 0.85 : n));
-    this.shownLevel = Math.max(this.level, this.inView > simple! ? 2 : this.inView > middle! ? 1 : 0);
+    this.shownLevel = Math.max(this.level, this.inView > simple! ? (this.rig.distance > SIMPLE_FROM ? BAREST : 2) : this.inView > middle! ? 1 : 0);
     return this.shownLevel;
   }
   private shownLevel = 0;
 
-  /** `cell`: large faces are cut into pieces of about this size in the finest version, so that shade can lie on them. */
-  private model(make: (k: Kit) => void, room?: number, material = this.material, cell = 0): ModelMesh {
-    const levels = [0, 1, 2].map((level) => {
+  /** `cell`: large faces are cut into pieces of about this size in the finest version, so that shade can lie on them. `shadow`: the version that throws the shadow. */
+  private model(make: (k: Kit) => void, room?: number, material = this.material, cell = 0, shadow = BAREST): ModelMesh {
+    // Buildings, whose shadows are large, have no use for the barest version.
+    const levels = (shadow === BAREST ? [0, 1, 2, 3] : [0, 1, 2]).map((level) => {
       const kit = new Kit(level, level === 0 ? cell : 0);
       make(kit);
       return kit.geometry();
     });
-    const m = new ModelMesh(levels, material, room);
+    const m = new ModelMesh(stacked(levels), material, room, shadow);
     if (material === this.material) {
       m.mesh.castShadow = this.shadows;
       this.casters.push(m.mesh);
@@ -2068,19 +2077,12 @@ export class BattleScene {
       fillCol[k * 3 + 2] = this.col.b;
       k++;
     }
-    showSheets(this.perks, better);
-    this.pips.count = aboard;
-    this.pips.visible = aboard > 0;
-    this.pips.instanceMatrix.needsUpdate = true;
-    this.chevrons.count = ranks;
-    this.chevrons.visible = ranks > 0;
-    this.chevrons.instanceMatrix.needsUpdate = true;
-    for (const m of [this.rings, this.barBacks, this.barFills]) {
-      m.count = m === this.rings ? picked : m === this.barBacks ? backs : k;
-      m.instanceMatrix.needsUpdate = true;
-    }
-    this.barBacks.instanceColor!.needsUpdate = true;
-    this.barFills.instanceColor!.needsUpdate = true;
+    show(this.perks, better);
+    show(this.pips, aboard);
+    show(this.chevrons, ranks);
+    show(this.rings, picked);
+    show(this.barBacks, backs);
+    show(this.barFills, k);
     this.ringUnits(this.targetRings, this.aimedUnits);
     this.ringUnits(this.enterRings, this.enteredUnits);
   }
@@ -2092,9 +2094,7 @@ export class BattleScene {
     for (const u of units) {
       if (n < mesh.instanceMatrix.count && this.drawFlags[u]! & FLAG_ALIVE) this.layRing(arr, n++, this.drawX[u]!, this.drawY[u]!, this.drawZ[u]!, this.drawAir[u] === 1);
     }
-    mesh.count = n;
-    mesh.visible = n > 0;
-    mesh.instanceMatrix.needsUpdate = true;
+    show(mesh, n);
   }
 
   /** A ring flat on the ground round a unit, along the slope on a ramp; level round an aircraft. */
@@ -2107,10 +2107,18 @@ export class BattleScene {
   }
 
   render(): void {
+    if (this.sharp !== this.drawnSharp) {
+      // Just before a picture is drawn: changing the size empties the last one.
+      this.drawnSharp = this.sharp;
+      this.resize(this.width, this.height);
+    }
     this.aimSun();
     if (this.land) {
       this.land.small.visible = this.level < 2;
-      for (const p of this.land.plants) p.setLevel(this.level);
+      // Around a crowd nobody looks at the leaves. What is small shows no more than its middle version.
+      const plants = Math.max(this.level, this.shownLevel > 1 ? 1 : 0);
+      for (const p of this.land.plants) p.setLevel(plants);
+      for (const p of this.land.pebbles) p.setLevel(Math.min(2, plants + 1));
     }
     this.renderer.render(this.scene, this.camera);
   }
@@ -2167,9 +2175,7 @@ export class BattleScene {
       writeColour(mc0, k++, s.colour);
       if (s.smoky && this.due(now, TRAIL_MS, k)) this.blasts.smoke(here[0], here[1], here[2], 0.28, 0.2, now);
     }
-    this.shells.count = k;
-    this.shells.instanceMatrix.needsUpdate = true;
-    this.shells.instanceColor!.needsUpdate = true;
+    show(this.shells, k);
 
     // Lightning: jagged pieces from end to end, taking a new shape every few moments.
     this.boltList = this.boltList.filter((s) => now - s.start < (s.life ?? BOLT_MS)).slice(-MAX_BOLTS);
@@ -2194,9 +2200,7 @@ export class BattleScene {
         [px, py, pz] = [x, y, z];
       }
     }
-    this.bolts.count = k;
-    this.bolts.visible = k > 0;
-    this.bolts.instanceMatrix.needsUpdate = true;
+    show(this.bolts, k);
 
     this.drawGas(now);
 
@@ -2226,9 +2230,7 @@ export class BattleScene {
       mc[k * 3 + 2] = this.queueColour.b;
       k++;
     }
-    this.markers.count = k;
-    this.markers.instanceMatrix.needsUpdate = true;
-    this.markers.instanceColor!.needsUpdate = true;
+    show(this.markers, k);
   }
 
   /** Gas on the ground as soft puffs that drift a little. */
@@ -2254,10 +2256,7 @@ export class BattleScene {
       writeColour(gc, k++, this.col.copy(GAS_DARK).lerp(GAS_LIGHT, (own % 11) / 10));
     }
     this.strikes.draw(now);
-    this.gas.count = k;
-    this.gas.visible = k > 0;
-    this.gas.instanceMatrix.needsUpdate = true;
-    this.gas.instanceColor!.needsUpdate = true;
+    show(this.gas, k);
   }
 
   private instanced(
@@ -2479,12 +2478,17 @@ function writeSheet(arr: Float32Array, k: number, c: number, s: number, x: numbe
   }
 }
 
-function showSheets(m: THREE.InstancedMesh, count: number): void {
+/** Shows the first `count` of a mesh, and sends only those to the graphics chip. */
+function show(m: THREE.InstancedMesh, count: number): void {
   m.count = count;
   m.visible = count > 0;
-  m.instanceMatrix.clearUpdateRanges();
-  m.instanceMatrix.addUpdateRange(0, count * 16);
-  m.instanceMatrix.needsUpdate = true;
+  if (count === 0) return;
+  for (const a of [m.instanceMatrix, m.instanceColor]) {
+    if (!a) continue;
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, count * a.itemSize);
+    a.needsUpdate = true;
+  }
 }
 
 function writeYaw(arr: Float32Array, k: number, c: number, s: number, x: number, y: number, z: number, slopeX = 0, slopeZ = 0): void {
