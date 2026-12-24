@@ -62,6 +62,8 @@ export interface Weapon {
   type: number;
   damage: number;
   range: number;
+  /** A defense's: it can't fire at anything nearer to its walls than this (0 for no such limit). */
+  minRange: number;
   reload: number;
   /** Shot speed per update; 0 for a charge that is planted (see fuse). */
   speed: number;
@@ -303,6 +305,7 @@ interface RawWeapon {
   type: string;
   damage: number;
   range: number;
+  minRange?: number;
   reload: number;
   speed: number;
   splash?: number;
@@ -509,6 +512,7 @@ function makeWeapon(raw: RawWeapon, index: number, path: string): Weapon {
     type,
     damage: raw.damage,
     range: raw.range,
+    minRange: raw.minRange ?? 0,
     reload: raw.reload,
     speed: raw.speed,
     splash: raw.splash ?? 0,

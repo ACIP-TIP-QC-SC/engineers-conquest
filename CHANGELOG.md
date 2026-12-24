@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.31.0: volume sliders, enemy health bars, more trees, and a longer Bastion Cannon
+
+- **Volumes:** Music, Sound effects and Voices are sliders from Off to 100%. Your old setting carries over.
+- **Enemy units and buildings** always show their health bar while you can see them. Enemy walls show it once damaged.
+- **Bastion Cannon:** 20% more range (15.6 tiles instead of 13), and it sees far enough for it. It can't fire at
+  anything within 3 tiles of its walls. Placing or tapping it shows both circles: orange for its reach, red for too close.
+- **Timber Valley:** about 1,300 more trees, alone and in small groves. Units go round them, nothing can be built on
+  them, and shots pass over them. The main ways for armies stay open.
+- Saved matches still load.
+
 ## 0.30.0: a new look and sound
 
 - **Infantry** rebuilt: every soldier is an engineer of their field, with the clothes, tools and gear of the trade.

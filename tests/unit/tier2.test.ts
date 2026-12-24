@@ -85,6 +85,49 @@ function reloads(w: World, n = 200): void {
 /** Where player 0's HQ stands, and open ground beside it. */
 const near = (w: World, dx: number, dy: number): [number, number] => [w.base!.map.hq[0]![0] + dx, w.base!.map.hq[0]![1] + dy];
 
+describe('the Bastion Cannon', () => {
+  const t = BUILDINGS[building('bastionCannon')]!;
+  const gun = WEAPONS[t.weapon]!;
+  /** A Bastion Cannon with power, and its middle in tiles. */
+  function fort(): { w: World; id: number; cx: number; cy: number } {
+    const w = match([FACTION_CIVIL, FACTION_MECHANICAL]);
+    const [x, y] = near(w, 12, 0);
+    add(w, 'generatorYard', 0, ...near(w, -5, 0));
+    return { w, id: add(w, 'bastionCannon', 0, x, y), cx: x + 1, cy: y + 1 };
+  }
+
+  it('reaches a fifth farther than before 0.31.0, and sees that far', () => {
+    expect(gun.range).toBe(Math.trunc((13 * F.ONE * 12) / 10));
+    const { w, id, cx, cy } = fort();
+    const far = quiet(w, 1, 'bulwark', cx + 1 + 15.3, cy);
+    steps(w, 30);
+    expect(w.base!.buildings[id]!.target).toBe(far);
+  });
+
+  it('never fires at what stands close to it, and takes the next one outside that circle instead', () => {
+    const { w, id, cx, cy } = fort();
+    const close = quiet(w, 1, 'bulwark', cx + 1 + 2, cy);
+    const hp = w.hp[close]!;
+    steps(w, 200);
+    expect(w.base!.buildings[id]!.target).toBe(-1);
+    expect(w.hp[close]).toBe(hp);
+    const next = quiet(w, 1, 'bulwark', cx + 1 + 6, cy);
+    steps(w, 200);
+    expect(w.base!.buildings[id]!.target).toBe(next);
+    expect(w.hp[next]!).toBeLessThan(hp);
+    expect(w.hp[close]).toBe(hp);
+    // It drives in under the gun: the gun lets go of it.
+    w.x[next] = at(cx);
+    w.y[next] = at(cy + 1 + 2.5);
+    steps(w, 2);
+    expect(w.base!.buildings[id]!.target).toBe(-1);
+  });
+
+  it('is the only one with such a circle', () => {
+    expect(WEAPONS.filter((x) => x.minRange > 0)).toEqual([gun]);
+  });
+});
+
 describe('Tier 2 labs', () => {
   it('every faction has something behind its lab, trained where the rest of its kind is', () => {
     for (const f of [FACTION_CIVIL, FACTION_MECHANICAL, FACTION_ELECTRICAL, FACTION_CHEMICAL]) {

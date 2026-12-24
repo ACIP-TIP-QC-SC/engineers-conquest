@@ -3,7 +3,7 @@ import { BUILDINGS, FACTIONS, MAPS, MAP_CANYON, isForFour, labCapOf, unitCapOf, 
 import { FlowFieldBuilder } from '../../src/sim/flowfield';
 import { DIR_X, DIR_Y, HAUL, SMALL, TileMap, WIDE } from '../../src/sim/map';
 import { B_DONE, canPlace, PLACE_BLOCKED, PLACE_BRIDGE, PLACE_OK, PLACE_SLOPE } from '../../src/sim/placement';
-import { BRIDGE, CLIFF, GROUND, RAMP, WATER, allRects, buildGround, inShape, type TerrainDef } from '../../src/sim/terrain';
+import { BRIDGE, CLIFF, FOREST, GROUND, RAMP, WATER, allRects, buildGround, inShape, type TerrainDef } from '../../src/sim/terrain';
 
 const mapOf = (m: MapDef): TileMap => new TileMap(m.ground, m.hq[0][1] * m.width + m.hq[0][0]);
 const cellOf = (m: MapDef, x: number, y: number): number => y * m.width + x;
@@ -167,6 +167,38 @@ describe('a map for four players', () => {
   it('holds twice the units of a map for two', () => {
     expect([unitCapOf(MAPS[0]!), unitCapOf(m)]).toEqual([512, 1024]);
     expect([labCapOf(MAPS[0]!), labCapOf(m)]).toEqual([250, 500]);
+  });
+});
+
+describe('the trees of Timber Valley', () => {
+  const m = MAPS.find((k) => k.name === 'Timber Valley')!;
+  const g = m.ground;
+  const trees = [...g.kind.keys()].filter((c) => g.kind[c] === FOREST);
+
+  it('stand all over the map, stop units and buildings, and let shots through', () => {
+    expect(trees.length).toBeGreaterThan(1000);
+    for (const c of trees) expect([g.rock[c], g.noBuild[c]! > 0, g.stops[c]]).toEqual([1, true, 0]);
+    // Every square of 40 tiles has some.
+    const squares = new Set(trees.map((c) => `${Math.trunc((c % m.width) / 40)},${Math.trunc(c / m.width / 40)}`));
+    expect(squares.size).toBe(24);
+  });
+
+  it('leave room between them for a tank, and none close to an HQ', () => {
+    const map = mapOf(m);
+    let shut = 0;
+    let open = 0;
+    for (let c = 0; c < g.kind.length; c++) {
+      if (g.rock[c]) continue;
+      // Nobody is shut in, and tanks miss out only on nooks of a tile or so.
+      expect(map.region[SMALL][c]).toBe(map.mainRegion[SMALL]);
+      open++;
+      if (map.region[WIDE][c] !== map.mainRegion[WIDE]) shut++;
+    }
+    expect(shut / open).toBeLessThan(0.01);
+    for (let p = 0; p < m.hq.length; p++) {
+      const h = middle(m, p);
+      for (const c of trees) expect(Math.hypot((c % m.width) - (h % m.width), Math.trunc(c / m.width) - Math.trunc(h / m.width))).toBeGreaterThan(15);
+    }
   });
 });
 
