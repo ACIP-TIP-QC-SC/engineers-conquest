@@ -211,6 +211,22 @@
         "ground": 0,
         "air": 1
       }
+    },
+    {
+      "id": "mechanicalEngineer",
+      "later": 9,
+      "engineer": 1,
+      "sight": 8,
+      "name": "Engineer",
+      "role": "tank",
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 400,
+      "hp": 100,
+      "speed": 130,
+      "radius": 240,
+      "turn": 512,
+      "patch": 24
     }
   ],
   "buildings": [
@@ -276,7 +292,8 @@
       ],
       "trains": [
         "rivetman",
-        "exoTrooper"
+        "exoTrooper",
+        "mechanicalEngineer"
       ]
     },
     {

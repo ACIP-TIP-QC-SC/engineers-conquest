@@ -55,6 +55,7 @@ From the first commit to v0.12.0. What each version changed in detail is in `CHA
 | At 0.12.0 | Build, push and publish automatically from now on, with a running list of what to test | New way of working, see the hand-off |
 | Hand-off 9 | Go on with Chemical and publish it once done; keep a record of everything published | 0.13.0, and `docs/06-PUBLISHED.md` |
 | After 0.13.0 | Approved the four-player plan; then: go through Phases 4, 5 and 6 without stopping for approval, and tune Phase 7 together | 0.14.0 (speed test), 0.15.0 (four-player matches), 0.16.0 (Timber Valley), onward |
+| After 0.30.0 | Setup screen after marked-up pictures: rows for the players, options, maps in a list; "Unit count", repacking and the other crossed-out options left out | 0.33.0 |
 
 The lowest frame rate the owner has reported in any test is 60 fps, the screen's limit.
 

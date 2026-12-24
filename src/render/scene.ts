@@ -1,11 +1,14 @@
 import { type Around, type Hear, engineOf, hitSound, shotSound } from '../audio/battle';
 import { EV_STRIKE, STRIKE_HIT } from '../sim/strikes';
+import { CRATES, CRATE_SHOWN, EV_CRATE, EV_CRATE_OPENED } from '../sim/crates';
+import { BRIDGE_HP, bridgesOf } from '../sim/bridges';
+import { chuteModel, crateModel } from './models/crate';
 import { StrikeMarks } from './strike-marks';
 import { Portraits, type Sitter } from './portraits';
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
 import { FOG_CLEAR, FOG_SEEN } from '../sim/fog';
-import { BRIDGE, CITY } from '../sim/terrain';
+import { BRIDGE, CITY, WATER } from '../sim/terrain';
 import { BUILDINGS, DMG_BALLISTIC, DMG_CHEMICAL, DMG_ELECTRIC, DMG_EXPLOSIVE, DMG_FLAK, ECONOMY, FACTIONS, COMBAT, MAPS, UNITS, WEAPONS, fullHp, unitCapOf, type BuildingRole, type BuildingType, type MapDef, type UnitLook } from '../sim/catalog';
 import {
   BS_AIM,
@@ -34,6 +37,7 @@ import {
   EV_PATCH,
   EVENT_STRIDE,
   FLAG_ALIVE,
+  FLAG_OWNER_MASK,
   FLAG_OWNER_SHIFT,
   FLAG_TEAM,
   FLAG_TYPE_SHIFT,
@@ -52,6 +56,7 @@ import {
   STATE_LOAD_SHIFT,
   STATE_VEHICLES_SHIFT,
   STATE_MENDING,
+  STATE_PERK,
   STATE_OVERDRIVE,
   STATE_RANK,
   U_COOL,
@@ -90,11 +95,14 @@ const SUB = 1024; // sub-tiles per tile
 /** Most tanks the stress test can show (matches the ?units= limit). */
 export const MAX_UNITS = 2000;
 /** Most units a match can show. */
-const MAX_IN_MATCH = Math.max(...MAPS.map(unitCapOf));
+const MAX_IN_MATCH = Math.max(...MAPS.map((m) => unitCapOf(m)));
 const ANGLE_TO_RAD = (2 * Math.PI) / 4096;
 const TEAM_COLOURS = [new THREE.Color(0xe0a43a), new THREE.Color(0x4f8fd8)];
 const FACTION_COLOURS = FACTIONS.map((f) => new THREE.Color(f.colour));
 const FACTION_TRIMS = FACTIONS.map((f) => new THREE.Color(f.trim));
+/** What tech buildings are made of, and their trim while nobody holds them. */
+const TECH_COLOUR = new THREE.Color(0xb9b4a6);
+const NOBODYS = new THREE.Color(0x8d9196);
 /** Behind the health in a bar, and how far a player's colour shows round it (tiles). */
 const BAR_BACK = new THREE.Color(0x101010);
 const BAR_EDGE = 0.24;
@@ -118,6 +126,7 @@ const BUILDING_HEIGHT: Record<BuildingRole, number> = {
   fence: 1.5,
   wall: 1.05,
   capstone: 3.2,
+  tech: 2.2,
 };
 /** The roof of a Pillbox, where the soldiers inside show. */
 const PILLBOX_ROOF = 0.82;
@@ -207,6 +216,10 @@ const GAS_TRAIL_GLOW = new THREE.Color(0xe8ff4a);
 /** Wet concrete: sprayed, and on what it slows. */
 const CONCRETE = new THREE.Color(0xb9b6ae);
 const WHITE = new THREE.Color(0xffffff);
+/** How high above its spot a crate starts (tiles). */
+const CRATE_DROP = 16;
+const BOARDS = new THREE.Color(0xb98a4e);
+const SPLASH = new THREE.Color(0xc4dde4);
 /** A wreck sinks away in its last updates. */
 const WRECK_SINK_TICKS = 45;
 const MAX_WRECKS = 200;
@@ -467,6 +480,18 @@ export class BattleScene {
   /** How far each unit had driven at its last mark on the ground. */
   private readonly marked = new Float32Array(MAX_UNITS);
   private readonly wrecks: ModelMesh;
+  private readonly crates: ModelMesh;
+  private readonly chutes: ModelMesh;
+  /** Crates the player knows of: where (tiles), and when each lands (screen time; 0 for one that has). */
+  private crateList: { x: number; z: number; lands: number }[] = [];
+  /** Those seen in the air, by their spot. */
+  private readonly falling = new Set<number>();
+  /** Crosses over units that a crate made better for good. */
+  private readonly perks: THREE.InstancedMesh;
+  /** The map as it is now: without the bridges that fell. */
+  private map: MapDef | null = null;
+  /** Health left of each bridge, where they can be destroyed. */
+  private bridges: Int32Array | null = null;
   private readonly slung: ModelMesh;
   /** Aircraft by look, their tail fins in the owner's colour, rotors, and a dark spot on the ground below each where shadows are off. */
   private readonly airShadows: THREE.InstancedMesh;
@@ -509,10 +534,14 @@ export class BattleScene {
   private readonly gunFired = new Map<number, number>();
   private readonly bBarBacks: THREE.InstancedMesh;
   private readonly bBarFills: THREE.InstancedMesh;
+  /** How long one update of the rules lasts, in ms: the match's game speed changes it. */
+  updateMs = TICK_MS;
   /** The factions playing (player first), for unit colours; null outside a match. */
   private factions: readonly number[] | null = null;
-  /** Each player's colour in a match of four, on trim and round health bars; empty with two. */
+  /** Each player's colour, on trim and round health bars; empty when they wear their factions'. */
   private playerColours: THREE.Color[] = [];
+  /** Each player's colour, also with two players: tech buildings show who holds them. */
+  private holderColours: THREE.Color[] = [];
   /** Which players are the player's enemies: their health bars always show. */
   private foes: readonly boolean[] = [];
   /** The last building snapshot, for blasts where a building fell. */
@@ -571,6 +600,8 @@ export class BattleScene {
     this.scene.add(this.mapGroup);
 
     this.wrecks = this.model(wreckModel, MAX_WRECKS);
+    this.crates = this.model(crateModel);
+    this.chutes = this.model(chuteModel);
     this.slung = this.model(slungPillbox);
 
     this.shells = this.instanced(streakShape(), streaks(0xffffff, 1), 1024, false, true);
@@ -624,6 +655,8 @@ export class BattleScene {
     this.gas = this.instanced(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: puffTexture(), transparent: true, opacity: 0.5, depthWrite: false }), 512, false, true);
     this.pips = this.instanced(new THREE.PlaneGeometry(0.2, 0.2), overlay(0x7dff8a), MAX_IN_MATCH, false);
     this.pips.renderOrder = 3;
+    this.perks = this.instanced(mergeBoxes([new THREE.PlaneGeometry(0.4, 0.14), new THREE.PlaneGeometry(0.14, 0.4)]), overlay(0x6fc4ff), MAX_IN_MATCH, false);
+    this.perks.renderOrder = 3;
 
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     this.garrison = this.instanced(new THREE.CylinderGeometry(0.12, 0.12, 0.4, 8).translate(0, 0.2, 0), lambert(GARRISON_PIP.getHex()), 64, true, false);
@@ -702,6 +735,10 @@ export class BattleScene {
       if (idx >= 0) this.casters.splice(idx, 1);
     });
     this.fieldDiscs = [];
+    this.map = map;
+    this.bridges = null;
+    this.crateList = [];
+    this.falling.clear();
     this.scene.background = new THREE.Color(map ? 0x2a2e33 : 0x1c1f1a);
     this.mapWidth = map ? map.width : CONFIG.map.tiles;
     this.mapHeight = map ? map.height : CONFIG.map.tiles;
@@ -838,17 +875,18 @@ export class BattleScene {
 
   /**
    * The factions in the match (player first), so units take their faction's colours; null for the tank tests.
-   * With more than two players, `colours` tells whose is whose. `foes`: which players are enemies.
+   * `colours` tells whose is whose; without them everybody wears their faction's trim. `foes`: which players are enemies.
    */
   setFactions(f: readonly number[] | null, colours: readonly string[] = [], foes: readonly boolean[] = []): void {
     this.factions = f;
     this.foes = foes;
-    this.playerColours = f && f.length > 2 ? colours.map((c) => new THREE.Color(c)) : [];
+    this.playerColours = f ? colours.map((c) => new THREE.Color(c)) : [];
+    this.holderColours = colours.map((c) => new THREE.Color(c));
     // Built now, so that the match doesn't stutter when the first of a kind goes up.
     BUILDINGS.forEach((t, type) => {
-      if (!f?.includes(t.faction)) return;
+      if (!f || (t.role !== 'tech' && !f.includes(t.faction))) return;
       this.buildingModel(type);
-      if (t.role !== 'wall') this.scaffoldOf(t);
+      if (t.role !== 'wall' && t.role !== 'tech') this.scaffoldOf(t);
     });
   }
 
@@ -878,8 +916,9 @@ export class BattleScene {
       soldiers += buf[o + BS_INSIDE]!;
       if (BUILDINGS[buf[o + BS_TYPE]!]!.role === 'wall') walls.add(buf[o + BS_TY]! * this.mapWidth + buf[o + BS_TX]!);
     }
-    makeRoom(this.bBarFills, count);
-    makeRoom(this.bBarBacks, count * 2); // an edge in the player's colour, then the bar
+    const hurt = this.bridges && this.map ? bridgesOf(this.map).flatMap(([x, y, w, h], k) => (this.bridges![k]! > 0 && this.bridges![k]! < BRIDGE_HP ? [{ x: x + w / 2, z: y + h / 2, f: this.bridges![k]! / BRIDGE_HP }] : [])) : [];
+    makeRoom(this.bBarFills, count + hurt.length);
+    makeRoom(this.bBarBacks, count * 2 + hurt.length); // an edge in the player's colour, then the bar
     makeRoom(this.garrison, soldiers);
     makeRoom(this.wires, n * 4);
     const wire = this.wires.instanceMatrix.array as Float32Array;
@@ -893,6 +932,23 @@ export class BattleScene {
     let nh = 0;
     let ne = 0;
     let aims = 0;
+    /** A health bar `bw` wide, filled to `f`, with an edge in its owner's colour. */
+    const bar = (cx: number, by: number, cz: number, bw: number, f: number, edge?: THREE.Color): void => {
+      this.pos.set(cx, by, cz);
+      if (edge) {
+        this.scl.set(bw + BAR_EDGE, BAR_H + BAR_EDGE, 1);
+        this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, ne * 16);
+        writeColour(hbc, ne++, edge);
+      }
+      this.scl.set(bw + 0.08, BAR_H + 0.08, 1);
+      this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, ne * 16);
+      writeColour(hbc, ne++, BAR_BACK);
+      this.pos.set(-bw / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(cx, by, cz));
+      this.scl.set(Math.max(0.001, bw * f), BAR_H, 1);
+      this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hf, nh * 16);
+      this.col.setHSL((f * 120) / 360, 0.85, 0.5);
+      writeColour(hfc, nh++, this.col);
+    };
     for (const m of this.targetOutlines) m.visible = false;
     this.bays.length = 0;
     this.standing.length = 0;
@@ -910,12 +966,13 @@ export class BattleScene {
       const owner = buf[o + BS_OWNER]!;
       const rising = buf[o + BS_STATE] === B_RISING;
       const work = buf[o + BS_WORKING]!;
-      if (t.role === 'repair' && !rising && owner === 0) this.bays.push([cx, cz]);
+      if (t.mends && !rising && owner === 0) this.bays.push([cx, cz]);
       const p = rising ? Math.max(0.08, buf[o + BS_PROGRESS]! / 1000) : 1;
       const height = buildingHeight(t) * p;
 
-      const body = FACTION_COLOURS[t.faction]!.clone().multiplyScalar(0.9);
-      const trim = (this.playerColours[owner] ?? FACTION_TRIMS[t.faction]!).clone();
+      const tech = t.role === 'tech';
+      const body = (tech ? TECH_COLOUR : FACTION_COLOURS[t.faction]!).clone().multiplyScalar(0.9);
+      const trim = ((tech ? this.holderColours : this.playerColours)[owner] ?? (tech ? NOBODYS : FACTION_TRIMS[t.faction]!)).clone();
       const tint = (colour: THREE.Color, much: number): void => {
         body.lerp(colour, much);
         trim.lerp(colour, much);
@@ -943,7 +1000,7 @@ export class BattleScene {
           if (x >= 0 && x < this.mapWidth && walls.has((ty + dz) * this.mapWidth + x)) joins |= 1 << k;
         });
       }
-      this.standing.push({ id, type, cx, cz, base, body, trim, joins, risen: rising ? p : -1, out: (work & 32) > 0, health: buf[o + BS_HP]! / t.hp, working: (work & 4) > 0, aim: buf[o + BS_AIM]! * ANGLE_TO_RAD });
+      this.standing.push({ id, type, cx, cz, base, body, trim, joins, risen: rising ? p : -1, out: (work & 32) > 0 || owner < 0, health: buf[o + BS_HP]! / t.hp, working: (work & 4) > 0, aim: buf[o + BS_AIM]! * ANGLE_TO_RAD });
 
       // A live fence: two wires to the next pylon east, and south.
       const link = buf[o + BS_LINK]!;
@@ -955,7 +1012,8 @@ export class BattleScene {
         }
       }
       // Soldiers inside stand round the edge of the roof: near side first, then far side, left and right.
-      const inside = buf[o + BS_INSIDE]!;
+      // The Engineer in a tech building doesn't show: its colours tell.
+      const inside = tech ? 0 : buf[o + BS_INSIDE]!;
       for (let k = 0; k < inside; k++) {
         const along = ((k % 4) - 1.5) * 0.4;
         const side = k >> 2;
@@ -968,24 +1026,9 @@ export class BattleScene {
       // A bar over a damaged building and over every enemy one (whole walls aside), facing the camera.
       const f = Math.max(0, Math.min(1, hp / t.hp));
       const bw = Math.min(3, t.w * 0.8);
-      const by = base + height + 0.9;
-      this.pos.set(cx, by, cz);
-      const edge = this.playerColours[owner];
-      if (edge) {
-        this.scl.set(bw + BAR_EDGE, BAR_H + BAR_EDGE, 1);
-        this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, ne * 16);
-        writeColour(hbc, ne++, edge);
-      }
-      this.scl.set(bw + 0.08, BAR_H + 0.08, 1);
-      this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hb, ne * 16);
-      writeColour(hbc, ne++, BAR_BACK);
-      this.pos.set(-bw / 2, 0, 0.01).applyQuaternion(this.billboard).add(this.scl.set(cx, by, cz));
-      this.scl.set(Math.max(0.001, bw * f), BAR_H, 1);
-      this.tmp.compose(this.pos, this.billboard, this.scl).toArray(hf, nh * 16);
-      this.col.setHSL((f * 120) / 360, 0.85, 0.5);
-      writeColour(hfc, nh, this.col);
-      nh++;
+      bar(cx, base + height + 0.9, cz, bw, f, this.playerColours[owner]);
     }
+    for (const { x, z, f } of hurt) bar(x, 1.9, z, 3, f);
     show(this.wires, nw);
     show(this.garrison, ns);
     show(this.bBarBacks, ne);
@@ -1180,7 +1223,7 @@ export class BattleScene {
   /** The circle around a defense (how far it fires), a repair building (how far it mends), Catalyst Vats or a Scrubber Tower (how far it clears gas). */
   private showRange(t: BuildingType, tx: number, ty: number): void {
     const mends = helpsNear(t);
-    const reach = (t.role === 'repair' || t.heals ? ECONOMY.bayRadius : mends ? t.scrubTiles * SUB : defenseReach(t)) / SUB;
+    const reach = (t.mends || t.heals ? ECONOMY.bayRadius : mends ? t.scrubTiles * SUB : defenseReach(t)) / SUB;
     this.rangeMark.visible = reach > 0;
     if (reach > 0) {
       const close = mends ? 0 : WEAPONS[t.weapon]!.minRange;
@@ -1307,7 +1350,7 @@ export class BattleScene {
     const unit = what === 'unit' ? UNITS[type]! : null;
     const faction = unit ? unit.faction : BUILDINGS[type]!.faction;
     const { base, top } = unit ? this.modelOf(type) : this.buildingModel(type);
-    return { base, top, body: FACTION_COLOURS[faction] ?? TEAM_COLOURS[0]!, trim: FACTION_TRIMS[faction] ?? TEAM_COLOURS[0]!, size: unit?.look === 'infantry' ? soldierSize(unit.radius) : 1 };
+    return { base, top, body: FACTION_COLOURS[faction] ?? (unit ? TEAM_COLOURS[0]! : TECH_COLOUR), trim: FACTION_TRIMS[faction] ?? (unit ? TEAM_COLOURS[0]! : NOBODYS), size: unit?.look === 'infantry' ? soldierSize(unit.radius) : 1 };
   }
 
   /** Told of every sound on the map as its effect starts. */
@@ -1366,7 +1409,7 @@ export class BattleScene {
           const shot = shotSound(fired);
           if (shot) this.hear(shot[0], sx, sy, shot[1]);
           const hit = hitSound(fired);
-          if (hit[1] > 0) this.hear(hit[0], ex, ey, hit[1], events[e + 6]! * TICK_MS);
+          if (hit[1] > 0) this.hear(hit[0], ex, ey, hit[1], events[e + 6]! * this.updateMs);
         }
         if (fired && fired.pierce > 0) {
           // Right through, out to its full range.
@@ -1390,7 +1433,7 @@ export class BattleScene {
           this.blasts.earth(ex, ey, 0.4, now);
         } else {
           const soldier = type?.look === 'infantry';
-          const lands = now + events[e + 6]! * TICK_MS;
+          const lands = now + events[e + 6]! * this.updateMs;
           const far = Math.hypot(ex - sx, ey - sy);
           const damage = fired?.damage ?? 20;
           const power = Math.sqrt(damage / BIG_SHOT);
@@ -1405,7 +1448,7 @@ export class BattleScene {
             ey,
             to,
             start: now,
-            dur: events[e + 6]! * TICK_MS,
+            dur: events[e + 6]! * this.updateMs,
             colour: thin ? SHELL_COLOURS.tracer : kind === DMG_ELECTRIC ? SHELL_COLOURS.electric : kind === DMG_CHEMICAL ? SHELL_COLOURS.acid : SHELL_COLOURS.shell,
             long: thin ? 1 : kind === DMG_ELECTRIC ? 1.3 : kind === DMG_CHEMICAL ? 0.45 + power * 0.2 : 0.7 + power * 0.5,
             thick: thin ? 0.05 : 0.08 + power * 0.07,
@@ -1430,16 +1473,32 @@ export class BattleScene {
       } else if (type === EV_STRIKE) {
         const strike = events[e + 5] === STRIKE_HIT ? BUILDINGS[events[e + 1]!]?.strike : null;
         if (strike) this.strikeHits(strike.kind, events[e + 2]! / SUB, events[e + 3]! / SUB, strike.tiles, now);
+      } else if (type === EV_CRATE) {
+        this.hear('whoosh', events[e + 2]! / SUB, events[e + 3]! / SUB, 0.35);
+      } else if (type === EV_CRATE_OPENED) {
+        const [x, z] = [events[e + 2]! / SUB, events[e + 3]! / SUB];
+        this.hear('crate', x, z, 1);
+        this.blasts.earth(x, z, 0.7, now, BOARDS);
+        this.blasts.sparks(x, this.heightAt(x, z) + 0.6, z, 14, 3.6, now);
       } else if (type === EV_BURROW) {
         this.blasts.earth(events[e + 2]! / SUB, events[e + 3]! / SUB, events[e + 4] === 1 ? 0.8 : 1.6, now);
         this.hear('earth', events[e + 2]! / SUB, events[e + 3]! / SUB, events[e + 4] === 1 ? 0.4 : 0.9);
       } else if (type === EV_LEAP) {
-        const dur = events[e + 6]! * TICK_MS;
+        const dur = events[e + 6]! * this.updateMs;
         this.leaps.set(events[e + 1]!, { start: now, dur });
         this.blasts.earth(events[e + 4]! / SUB, events[e + 5]! / SUB, 1.2, now + dur);
         this.hear('punch', events[e + 4]! / SUB, events[e + 5]! / SUB, 1, dur);
       } else if (type === EV_PATCH) {
         const [x, z, bx, bz] = [2, 3, 4, 5].map((k) => events[e + k]! / SUB) as [number, number, number, number];
+        const welds = UNITS[this.drawFlags[events[e + 1]!]! >> FLAG_TYPE_SHIFT]?.engineer === 1;
+        if (welds) {
+          // An Engineer's torch, on the side of the building toward them.
+          const near = 0.55 / (Math.hypot(bx - x, bz - z) || 1);
+          const [wx, wz] = [x + (bx - x) * near, z + (bz - z) * near];
+          this.hear('weld', x, z, 0.5);
+          for (let k = 0; k < 3; k++) this.blasts.crackle(wx, this.heightAt(wx, wz) + 0.75, wz, now + k * 240);
+          continue;
+        }
         this.hear('pump', x, z, 0.5);
         for (let k = 0; k < 3; k++) {
           this.blasts.spurt([x, this.heightAt(x, z) + 0.9, z], [bx, this.heightAt(bx, bz) + 0.8, bz], 0.7, now + k * 160, SPRAY_MS * 1.5, CONCRETE);
@@ -1516,6 +1575,77 @@ export class BattleScene {
     this.wrecks.end();
   }
 
+  /** The crates the player knows of (CRATE_SHOWN values each), or null for none. */
+  setCrates(buf: Int32Array | null, now: number): void {
+    this.crateList = [];
+    for (let o = 0; buf && o < buf.length; o += CRATE_SHOWN) this.crateList.push({ x: buf[o]! / SUB, z: buf[o + 1]! / SUB, lands: buf[o + 2] ? now + buf[o + 2]! * this.updateMs : 0 });
+  }
+
+  /** Crates drawn. */
+  get cratesShown(): number {
+    return this.crateList.length;
+  }
+
+  private drawCrates(now: number): void {
+    this.crates.begin(this.level);
+    this.chutes.begin(this.level);
+    const fall = CRATES.fallTicks * this.updateMs;
+    for (const { x, z, lands } of this.crateList) {
+      const left = Math.max(0, (lands - now) / fall);
+      const y = this.heightAt(x, z) + left * CRATE_DROP;
+      // It swings below its parachute, and lies as it landed.
+      const turn = x * 1.7 + z * 0.9 + left * 1.4;
+      const sway = left > 0 ? Math.sin(now / 420 + x) * 0.12 * Math.min(1, left * 4) : 0;
+      writeYaw(...this.crates.next(WHITE, WHITE), Math.cos(turn), Math.sin(turn), x + sway, y, z, sway, 0);
+      if (left > 0) writeYaw(...this.chutes.next(WHITE, WHITE), Math.cos(turn), Math.sin(turn), x + sway, y, z, sway, 0);
+      if (left > 0) this.falling.add(x * 1000 + z);
+      else if (this.falling.delete(x * 1000 + z)) this.blasts.earth(x, z, 0.8, now);
+    }
+    this.crates.end();
+    this.chutes.end();
+  }
+
+  /** The health left of each bridge, 0 for one that fell; or null where they can't be destroyed. Those that fell before a match was loaded are just gone. */
+  setBridges(hp: Int32Array | null, now: number): void {
+    const map = this.map;
+    if (!hp || !map || !this.land) return;
+    const quiet = this.bridges === null;
+    const was = this.bridges;
+    this.bridges = hp;
+    bridgesOf(map).forEach((at, k) => {
+      if (hp[k]! > 0 || was?.[k] === 0) return;
+      this.dropBridge(k, at);
+      if (quiet) return;
+      const [x, z, w, h] = at;
+      const [cx, cz] = [x + w / 2, z + h / 2];
+      const [long, wide] = [Math.max(w, h), Math.min(w, h)];
+      for (let n = 0; n < long; n += 3) {
+        const off = n + 1.5 - long / 2;
+        const [px, pz] = w >= h ? [cx + off, cz] : [cx, cz + off];
+        this.blasts.explode(px, 0.4, pz, 0.8 + wide * 0.08, now + Math.abs(off) * 70);
+        this.blasts.earth(px, pz, 1.8, now + Math.abs(off) * 70 + 120, SPLASH);
+      }
+      this.hear('bigBlast', cx, cz, 1.4);
+      this.hear('collapse', cx, cz, 1.2, 150);
+      this.hear('acidSplash', cx, cz, 0.8, 420);
+    });
+  }
+
+  /** From now on there is water where bridge k was. */
+  private dropBridge(k: number, [x, y, w, h]: readonly number[]): void {
+    const map = this.map!;
+    const kind = map.ground.kind.slice();
+    for (let ty = y!; ty < y! + h!; ty++) for (let tx = x!; tx < x! + w!; tx++) if (kind[ty * map.width + tx] === BRIDGE) kind[ty * map.width + tx] = WATER;
+    this.map = { ...map, ground: { ...map.ground, kind } };
+    this.heights = new Heights(this.map.ground);
+    this.land!.dropBridge(k, this.map, this.heights);
+  }
+
+  /** The map as it is now, for the minimap. */
+  get ground(): MapDef | null {
+    return this.map;
+  }
+
   /** The gas in sight (GAS_STRIDE values a tile), or null for none. */
   setGas(buf: Int32Array | null): void {
     for (const p of this.gasTiles.values()) p.goal = 0;
@@ -1529,7 +1659,7 @@ export class BattleScene {
 
   /** Capstone strikes under way (STRIKE_STRIDE values each) at rules update `tick`, or null for none. Call after setGas. */
   setStrikes(buf: Int32Array | null, tick: number, now: number): void {
-    this.strikes.set(buf, tick, now);
+    this.strikes.set(buf, tick, now, this.updateMs);
     // A plume is drawn like other gas, for everybody.
     this.strikes.plumes(now, (tx, ty) => {
       const c = ty * this.mapWidth + tx;
@@ -1652,7 +1782,7 @@ export class BattleScene {
         continue;
       }
       const type = UNITS[flags >> FLAG_TYPE_SHIFT];
-      const team = (flags >> FLAG_OWNER_SHIFT) & 3;
+      const team = (flags >> FLAG_OWNER_SHIFT) & FLAG_OWNER_MASK;
       // Don't slide a unit that just came back from its old spot.
       const smooth = samePrev && (prev[o + U_FLAGS]! & FLAG_ALIVE) !== 0 && !(prev[o + U_STATE]! & STATE_INSIDE);
       const nx = next[o + U_X]! / SUB;
@@ -1755,6 +1885,7 @@ export class BattleScene {
     show(this.airShadows, this.shadows ? 0 : nf);
     this.drawBuildings(now);
     this.drawFields();
+    this.drawCrates(now);
     this.updateSelection(next, count);
     this.glideFog(FOG_STEP);
     this.updateEffects(now);
@@ -1885,6 +2016,8 @@ export class BattleScene {
     let picked = 0;
     let ranks = 0;
     let aboard = 0;
+    let better = 0;
+    const cross = this.perks.instanceMatrix.array as Float32Array;
     const pip = this.pips.instanceMatrix.array as Float32Array;
     const chev = this.chevrons.instanceMatrix.array as Float32Array;
     for (let i = 0; i < count; i++) {
@@ -1894,6 +2027,13 @@ export class BattleScene {
         this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(chev, ranks++ * 16);
       }
       const held = this.drawFlags[i]! & FLAG_ALIVE ? next[i * UNIT_STRIDE + U_STATE]! : 0;
+      if (held & STATE_PERK && better < MAX_IN_MATCH) {
+        this.pos.set(0.72, 0, 0).applyQuaternion(this.billboard);
+        this.pos.x += this.drawX[i]!;
+        this.pos.y += this.drawY[i]! + this.drawTall[i]! + BAR_Y;
+        this.pos.z += this.drawZ[i]!;
+        this.tmp.compose(this.pos, this.billboard, this.scl.set(1, 1, 1)).toArray(cross, better++ * 16);
+      }
       // (A vehicle can be seen hanging below its crane.)
       const load = ((held >> STATE_LOAD_SHIFT) & STATE_LOAD) + (this.drawAir[i] ? 0 : held >> STATE_VEHICLES_SHIFT);
       for (let c = 0; c < load && aboard < MAX_IN_MATCH; c++) {
@@ -1908,7 +2048,7 @@ export class BattleScene {
       const x = this.drawX[i]!;
       const z = this.drawZ[i]!;
       const g = this.drawY[i]!;
-      const owner = (this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & 3;
+      const owner = (this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & FLAG_OWNER_MASK;
       const foe = this.foes[owner] === true;
       if (foe ? !this.frustum.containsPoint(this.pos.set(x, g + 1, z)) : !this.selected[i] && !this.underRepair(i, next)) continue;
       const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
@@ -1937,6 +2077,7 @@ export class BattleScene {
       fillCol[k * 3 + 2] = this.col.b;
       k++;
     }
+    show(this.perks, better);
     show(this.pips, aboard);
     show(this.chevrons, ranks);
     show(this.rings, picked);
@@ -2008,7 +2149,7 @@ export class BattleScene {
     this.lastFire.fill(-1e9);
     this.markerList = [];
     this.queueSpots = [];
-    this.strikes.set(null, 0, 0);
+    this.strikes.set(null, 0, 0, this.updateMs);
     this.setGhost(null);
     this.setBuildingMark(null);
     this.setTargets(new Set(), [], new Set());
@@ -2191,7 +2332,7 @@ const SUN_FROM = new THREE.Vector3(60, 105, -45);
 
 /** Whether a building does something for what is near it: mends vehicles or clears gas. */
 function helpsNear(t: BuildingType): boolean {
-  return t.role === 'repair' || t.scrubTiles > 0 || t.heals > 0;
+  return t.mends > 0 || t.scrubTiles > 0 || t.heals > 0;
 }
 
 /** A soft square, darkest in the middle: the shade under a thing. */

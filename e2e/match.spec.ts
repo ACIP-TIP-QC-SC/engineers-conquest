@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openSetup, pick, shows } from './setup';
 import { lightDrawing } from './light-drawing';
 
 test.use({ storageState: lightDrawing });
@@ -115,38 +116,77 @@ test('hold cancels placing', async ({ page }) => {
   expect(await ec(page, (e) => e.placement())).toBeNull();
 });
 
-test('the main menu starts a match with the factions chosen for you and the computer', async ({ page }) => {
+test('the skirmish screen starts a match as it was set up, and keeps the choices', async ({ page }) => {
   await ready(page);
-  await page.locator('#main-menu-btn').click();
-  // All of the menu is on the screen without scrolling.
-  await expect(page.locator('#mm-new')).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('#mm-you [data-faction]')).toHaveText(['Civil', 'Mechanical', 'Electrical', 'Chemical']);
-  await page.locator('#mm-you [data-faction="1"]').click();
-  await page.locator('#mm-enemy [data-enemy="2"]').click();
-  await expect(page.locator('#mm-you [data-faction="1"]')).toHaveAttribute('aria-pressed', 'true');
-  // Four levels, Moderate at first.
-  await expect(page.locator('#mm-levels button')).toHaveText(['Easy', 'Moderate', 'Hard', 'Expert']);
-  await expect(page.locator('[data-level="2"]')).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('[data-level="3"]').click();
-  await expect(page.locator('#mm-level-note')).toContainText('what beats your units');
+  await openSetup(page);
+  // All of it is on the screen without scrolling.
+  for (const id of ['#mm-start', '#su-back', '[data-option="instant"]', '#su-credits', '#su-picture']) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+  await page.locator('[data-row="0"] [data-pick="Side"]').click();
+  await expect(page.locator('.pick-list [role="option"]')).toHaveText(['Civil Engineering', 'Mechanical Engineering', 'Electrical Engineering', 'Chemical Engineering']);
+  // A tap beside the list closes it and nothing else.
+  await page.locator('#su-back').click({ force: true });
+  await expect(page.locator('.pick-list')).toHaveCount(0);
+  await expect(page.locator('#setup')).toBeVisible();
+  await pick(page, 'Side', 'Mechanical', 0);
+  await pick(page, 'Side', 'Electrical', 1);
+  await expect(shows(page, 'Player', 1)).toContainText('EnemyModerate');
+  await pick(page, 'Player', 'Hard', 1);
+  // Colors and starts swap when they are taken.
+  await pick(page, 'Color', 'Red', 0);
+  await expect(shows(page, 'Color', 1)).toHaveAttribute('data-value', '3');
+  await page.locator('[data-start="1"]').click();
+  await expect(shows(page, 'Start', 0)).toHaveText('2');
+  await expect(shows(page, 'Start', 1)).toHaveText('1');
+  // On one team there is nobody to fight.
+  await pick(page, 'Team', 'Alpha', 1);
+  await expect(page.locator('#mm-start')).toBeDisabled();
+  await expect(shows(page, 'Player', 1)).toContainText('Ally');
+  await pick(page, 'Team', 'Gamma', 1);
+  await expect(page.locator('#mm-start')).toBeEnabled();
+  const credits = page.locator('#su-credits .stops');
+  const at = (await credits.boundingBox())!;
+  await page.mouse.click(at.x + at.width - 14, at.y + at.height / 2);
+  await expect(page.locator('#su-credits-now')).toHaveText('20,000');
   await page.locator('#mm-start').click();
   await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['assemblyHall', 3]]);
+  await expect(page.locator('#scrap')).toContainText('20,000');
   await page.locator('#production-btn').click();
   await expect(page.locator('[data-building="combustionPlant"]')).toBeVisible();
-  // The choice is kept, also when both sides play the same.
-  await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#mm-enemy [data-enemy="2"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-level="3"]')).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('#mm-you [data-faction="2"]').click();
+  await openSetup(page);
+  await expect(shows(page, 'Side', 1)).toContainText('Electrical');
+  await expect(shows(page, 'Player', 1)).toContainText('Hard');
+  await pick(page, 'Side', 'Electrical', 0);
   await page.locator('#mm-start').click();
   await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['mainSubstation', 3]]);
+});
+
+test('a match with every option on runs, saves and carries on', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await ready(page);
+  await openSetup(page);
+  await pick(page, 'Map', 'Canyon Crossing');
+  for (const option of ['short', 'crates', 'allyBuild', 'bridges', 'instant']) await page.locator(`[data-option="${option}"]`).click();
+  await expect(page.locator('[data-option="instant"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('[data-option="crates"]')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('#su-speed .stops').press('ArrowRight');
+  await expect(page.locator('#su-speed-now')).toHaveText('Fast');
+  await page.locator('#mm-start').click();
+  await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 20_000 }).toBeGreaterThan(60);
+  await page.evaluate('window.__ec.save()');
+  await expect.poll(() => page.locator('body').getAttribute('data-saved-tick')).not.toBeNull();
+  await page.reload();
+  await page.locator('#mm-continue').click();
+  await expect.poll(() => page.locator('body').getAttribute('data-reload'), { timeout: 15_000 }).toBe('pass');
+  expect(errors).toEqual([]);
 });
 
 test('Electrical: spare power shows its bonus, and one stroke places a line of fence pylons', async ({ page }) => {
   test.setTimeout(60_000);
   await ready(page);
-  await page.locator('#main-menu-btn').click();
-  await page.locator('#mm-you [data-faction="2"]').click();
+  await openSetup(page);
+  await pick(page, 'Side', 'Electrical', 0);
   await page.locator('#mm-start').click();
   await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['mainSubstation', 3]]);
   await placeAndWait(page, 'turbinePlant');

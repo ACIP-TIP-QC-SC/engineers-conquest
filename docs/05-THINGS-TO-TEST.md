@@ -13,6 +13,33 @@ Results go in as the owner reports them. Newest version first.
 - [ ] **35-2 Speed test, up close:** tap Play again, and move and zoom around close to the fight. *The same numbers. v0.30.0 had 32 and 24.*
 - [ ] **35-3 Look:** during both, and in a small fight up close. *Soldiers, buildings and shadows should look as before. Say if you notice shadows with a rough edge, or the picture getting less sharp.*
 
+### v0.33.0: skirmish setup and match options (about 15 minutes)
+
+- [ ] **33-1 The screen:** Main menu, Skirmish. Change sides, colors, starting spots and teams, and choose Canyon Crossing. *Everything fits the screen, every list opens and closes with a tap, and the map picture shows who starts where. Is anything unclear?*
+- [ ] **33-2 It starts as set up:** give yourself another color and starting spot, start, and look at the minimap. *You start there, in that color. Close and open the app: your choices are still set.*
+- [ ] **33-3 Crates:** a match with Crates appear on. *After a minute the first comes down on a parachute; another follows every 30 seconds. Drive a unit to one: a message says what was in it. Are there too many, too few, and are the gifts worth it?*
+- [ ] **33-4 Short game and Game speed:** a few minutes with Short game on, then with Game speed on Fast. *Short game builds, trains and earns twice as fast; Fast speeds up everything. Which do you like, and is Slow slow enough?*
+- [ ] **33-5 Destroyable bridges:** Island City with that option on; tap Force fire, then a bridge, with 10 or more tanks. *Its health bar goes down slowly and at last it falls, with everything on it. Does it take long enough?*
+- [ ] **33-6 Instant capture off:** destroy the enemy HQ. *The match goes on until the last building but walls is gone. They build nothing new.*
+- [ ] **33-7 Build off allies:** Canyon Crossing, Team alliance, with that option on. *You can place buildings beside your ally's base.*
+
+### v0.32.0: Engineers and tech buildings (about 15 minutes, in a match)
+
+- [ ] **32-1 Train one:** start a new match, build a barracks, open Units and tap Engineer. *Its picture, name and price show. Does your Engineer look like an engineer of the faction's field? Look at all four in the Battle lab.*
+- [ ] **32-2 Repair:** with an Engineer selected, tap a damaged building of yours. *The building is marked blue, the Engineer walks there, sparks fly, and the health goes up without costing Scrap. A Civil Engineer is faster than the others.*
+- [ ] **32-3 Find and occupy:** send an Engineer to a grey tech building near your base and tap it. *One goes in, the building shows your colour, its lights come on, and a message says what it does. A second Engineer can't go in.*
+- [ ] **32-4 Only Engineers:** tap a grey tech building with soldiers or tanks selected. *They don't go in, and a message tells you to send an Engineer.*
+- [ ] **32-5 Tech Hospital and Tech Outpost:** put hurt soldiers near your hospital and damaged vehicles near your outpost. *Inside the green circle (tap the building to see it) they get better.*
+- [ ] **32-6 Tech Oil Derrick:** hold one while your harvesters work. *Do you notice that your fields last longer? Is it worth an Engineer?*
+- [ ] **32-7 Fight over one:** attack a tech building the enemy holds. *At the end its Engineer comes out and it turns grey, so yours can go in. The computer also tries to take yours.*
+- [ ] **32-8 Unload:** tap your tech building, then Unload. *Your Engineer comes out and the building is grey again.*
+
+### v0.31.1: units no longer stop moving (about 5 minutes)
+
+- [ ] **31-5 Force fire:** in a match, select a few soldiers together with a harvester, tap Force fire, then a spot of open ground close by. *The soldiers fire, the harvester goes on with its work, and everything else keeps moving.*
+- [ ] **31-6 The match that stopped:** if it is still under Continue, open it. *Units move again when you give an order.*
+- [ ] **31-7 Units far apart:** put units at your base and units near the middle of the map in one group, and send them to one spot. *Both halves set off at once.*
+
 ### v0.31.0: volume sliders, enemy health bars, trees, Bastion Cannon (about 5 minutes)
 
 - [ ] **31-1 Sliders:** Menu, then drag Music, Sound effects and Voices. *The knob follows your finger, also when you tap beside it. The volume changes while you drag, and is still set after you close and open the app.*
@@ -128,20 +155,20 @@ The owner decided on 2026-12-24 to do these, all of them in matches, in Phase 7,
 ### v0.15.0: four-player matches
 
 - [ ] **15-2 2 v 2:** play a match. *Your ally's base, in blue, is in sight from the start. Your units never fire at the ally's. Note how long the match takes; the target is 15 to 30 minutes.*
-- [ ] **15-3 Colors:** look at a fight and at the minimap. *Can you tell at once whose units are whose? You are green, the ally blue, the enemies red and yellow.*
+- [ ] **15-3 Colors:** look at a fight and at the minimap. *Can you tell at once whose units are whose? Each player has the color chosen on the setup screen.*
 - [ ] **15-4 Watching:** in a 2 v 2, build nothing and let your HQ fall (after about 7 minutes). *The view goes to your ally, the match goes on, and Leave ends it.*
 - [ ] **15-5 Free for all:** play one. *Three enemies, also fighting each other. Is it too hard?*
 - [ ] **15-6 Frame rate:** note it late in a match of four (Menu > Stress panel).
 
 ### v0.13.0: Chemical Engineering
 
-- [ ] **13-1 Menu:** Main menu, pick Chemical for yourself, tap New match. *You start with a Process Control Center in green and violet.*
+- [ ] **13-1 Menu:** Main menu, Skirmish, pick Chemical for yourself, tap Start game. *You start with a Process Control Center in green and violet.*
 - [ ] **13-6 Balance:** one match as Chemical and one against it. *Is it too strong or too weak, above all against Electrical?*
 - [ ] **13-7 Buttons:** while a building goes up, tap Pause and Continue a few times. *Every tap counts.*
 
 ### v0.12.0: Electrical Engineering
 
-- [ ] **12-1 Menu:** Main menu, pick Electrical for yourself and any faction for the computer, tap New match. *You start with a Main Substation in yellow and navy.*
+- [ ] **12-1 Menu:** Main menu, Skirmish, pick Electrical for yourself and any side for the computer, tap Start game. *You start with a Main Substation in yellow and navy.*
 - [ ] **12-3 Fence Pylons:** in a match as Electrical, build a Turbine Plant, then Build > Defenses > Fence Pylon, and drag a line across the enemy's way. *A live fence links the pylons. Enemy soldiers go round or break one; enemy vehicles cross and get hurt; yours pass freely.*
 - [ ] **12-4 Spare power:** build a second Turbine Plant. *The fire bonus next to Power goes up, to 25% at most.*
 - [ ] **12-5 Balance:** one match as Electrical and one against it. *Is it too strong or too weak, above all against Civil?*

@@ -1,7 +1,8 @@
 import computerData from '../../data/computer.json';
-import { isVehicle, type Base } from './base';
+import { NEUTRAL, isVehicle, type Base } from './base';
 import { ARMOR_STRUCTURE, BUILDINGS, COMBAT, FACTIONS, UNITS, WEAPONS, type BuildingRole, type BuildingType } from './catalog';
-import { ORDER_GUARD, ORDER_IDLE } from './commands';
+import { ORDER_ENTER, ORDER_GUARD, ORDER_IDLE, ORDER_MEND } from './commands';
+import { fetchCrates } from './crates';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
 import { B_DONE, B_GONE, B_RISING, PLACE_OK, lockReason, unitNeeds } from './placement';
@@ -48,6 +49,8 @@ export interface Level {
   retreatPercent: number;
   /** Helipads and Capacitor Banks. */
   extras: number;
+  /** Tech buildings it wants to hold at a time, with an Engineer in each. */
+  tech: number;
   /** Soldiers in each defense that takes them. */
   garrison: number;
   /** 1: units leave gas, and squares a Capstone is about to hit. */
@@ -81,6 +84,8 @@ const ALARM_TILES = 13;
 const FORGET_TICKS = 2700;
 /** Harvesters for each refinery. */
 const PER_REFINERY = 3;
+/** How often it sends somebody for the crates it has seen. */
+const CRATE_TICKS = 300;
 /** New buildings on the way to a field beyond its reach, at most this many tiles off. */
 const EXPAND_TILES = 70;
 
@@ -104,6 +109,7 @@ export function think(base: Base, p: number, level: Level): void {
   train(base, p, level, s);
   mend(base, p);
   sendHarvesters(base, p, s);
+  engineers(base, p, level, s);
   if (level.capstoneTicks) strike(base, p);
   if (level.scouts) scout(base, p);
   fight(base, p, level, s);
@@ -116,7 +122,7 @@ export function think(base: Base, p: number, level: Level): void {
 function survey(base: Base, p: number, level: Level): Survey {
   const w = base.world;
   const s: Survey = { harvesters: [], army: 0, have: UNITS.map(() => 0), threat: -1, threatWorth: 0, sky: 0 };
-  const own = base.buildings.filter((b, id) => b.owner === p && b.state !== B_GONE && !base.isBarrier(id));
+  const own = base.buildings.filter((b, id) => b.owner === p && b.state !== B_GONE && !base.isBarrier(id) && !base.isTech(id));
   const [hx, hy] = base.homeOf(p);
   const seen = [0, 0, 0, 0, 0];
   let nearest = 0;
@@ -202,7 +208,7 @@ function skyOnly(t: BuildingType): boolean {
 }
 
 function build(base: Base, p: number, level: Level, s: Survey): void {
-  const w = base.world;
+  if (base.players[p]!.headless) return;
   const { faction, powerMade, powerUsed } = base.players[p]!;
   const own = base.buildings.filter((b) => b.owner === p && (b.state === B_RISING || b.state === B_DONE));
   const rising = own.filter((b) => b.state === B_RISING);
@@ -216,8 +222,8 @@ function build(base: Base, p: number, level: Level, s: Survey): void {
     if (!rising.some((b) => b.type === plant.index)) base.computerBuilds(p, plant.index, ...base.homeTile(p));
     return;
   }
-  const guard = guardWorth(level, w.tick);
-  for (const want of wants(level, w.tick, faction, s.sky)) {
+  const guard = guardWorth(level, base.clock);
+  for (const want of wants(level, base.clock, faction, s.sky)) {
     const sky = (want.role as string) === 'antiAir';
     const types = BUILDINGS.filter((t) => t.faction === faction && (sky ? t.role === 'defense' && skyOnly(t) : t.role === want.role && !(t.role === 'defense' && skyOnly(t)) && (want.tier === undefined || t.tier === want.tier)));
     const have = own.filter((b) => types.some((t) => t.index === b.type)).length;
@@ -279,7 +285,7 @@ function nextField(base: Base, p: number, level: Level): number {
     const d = F.distance(hx, hy, x, y);
     if (d > (level.expand ? EXPAND_TILES : 34) * F.ONE) return;
     for (const [id, b] of base.buildings.entries()) {
-      if (b.state !== B_RISING && b.state !== B_DONE) continue;
+      if ((b.state !== B_RISING && b.state !== B_DONE) || base.isTech(id)) continue;
       const far = F.distance(...at(b), x, y);
       if (b.owner === p ? BUILDINGS[b.type]!.role === 'refinery' && far <= SERVES_TILES * F.ONE : far <= 18 * F.ONE && (!w.foes(b.owner, p) || base.known(id, p) || BUILDINGS[b.type]!.role === 'hq')) return;
     }
@@ -346,6 +352,75 @@ function sendHarvesters(base: Base, p: number, s: Survey): void {
   }
 }
 
+// ---- Engineers and tech buildings ----------------------------------------------
+
+/** It trains an Engineer no more often than this, so that a spot it keeps losing doesn't eat its Scrap. */
+const ENGINEER_TICKS = 1200;
+/** Not in the first minutes: its base comes first. */
+const FIRST_ENGINEER_TICKS = 2700;
+/** Enemies this near to a tech building keep its Engineers away (tiles). */
+const TECH_DANGER_TILES = 14;
+
+/** Its Engineers go into tech buildings nobody holds, the nearest first; without one to go to, they repair. */
+function engineers(base: Base, p: number, level: Level, s: Survey): void {
+  const w = base.world;
+  const { faction } = base.players[p]!;
+  const type = UNITS.find((u) => u.faction === faction && u.engineer === 1)!.index;
+  const free: number[] = [];
+  let onTheWay = 0;
+  for (let i = 0; i < w.unitCount; i++) {
+    if (!w.alive[i] || w.team[i] !== p || w.utype[i] !== type || w.inside[i]! >= 0) continue;
+    if (w.order[i] === ORDER_ENTER) onTheWay++;
+    else free.push(i);
+  }
+  const held = base.buildings.filter((b, id) => b.owner === p && base.isTech(id)).length;
+  const open = level.tech > held + onTheWay ? openTech(base, p) : [];
+  let wanted = Math.min(open.length, level.tech - held - onTheWay);
+  for (const id of open.slice(0, Math.max(0, wanted))) {
+    if (free.length === 0) break;
+    const [x, y] = base.middleOf(id);
+    const far = (u: number): number => F.distance(w.x[u]!, w.y[u]!, x, y);
+    const u = free.reduce((a, b) => (far(b) < far(a) ? b : a));
+    base.garrison(id, [u]);
+    if (w.order[u] === ORDER_ENTER) free.splice(free.indexOf(u), 1);
+    wanted--;
+  }
+  // The others mend the most damaged building at home.
+  const idle = free.filter((u) => w.order[u] !== ORDER_MEND);
+  if (idle.length > 0 && s.threatWorth === 0) {
+    let worst = -1;
+    base.buildings.forEach((b, id) => {
+      if (b.owner !== p || base.isTech(id) || base.isBarrier(id) || !base.mendable(id, p)) return;
+      const left = (n: number): number => Math.trunc((base.buildings[n]!.hp * 1000) / BUILDINGS[base.buildings[n]!.type]!.hp);
+      if (worst < 0 || left(id) < left(worst)) worst = id;
+    });
+    if (worst >= 0) base.sendMenders(worst, idle);
+  }
+  if (wanted <= 0 || free.length > 0 || s.threatWorth > 0 || w.tick < FIRST_ENGINEER_TICKS || w.tick % ENGINEER_TICKS >= level.thinkTicks || s.army < guardWorth(level, w.tick) >> 1) return;
+  const makers = base.buildings.filter((b) => b.owner === p && b.state === B_DONE && BUILDINGS[b.type]!.trains.includes(type));
+  if (makers.length === 0 || makers.some((b) => b.queue.includes(type))) return;
+  // Behind the one being trained, whose Scrap is partly paid.
+  makers.reduce((a, b) => (b.queue.length < a.queue.length ? b : a)).queue.splice(1, 0, type);
+}
+
+/** The tech buildings that are nobody's, nearer to its HQ than to an enemy's (or about halfway) and with no armed enemy in sight near them; the nearest first. */
+function openTech(base: Base, p: number): number[] {
+  const w = base.world;
+  const home = base.homeOf(p);
+  const foes = base.enemyHomes(p);
+  const out: [number, number][] = [];
+  base.buildings.forEach((b, id) => {
+    if (b.owner !== NEUTRAL || !base.isTech(id)) return;
+    const at = base.middleOf(id);
+    const d = F.distance(...at, ...home);
+    if (foes.some((h) => F.distance(...at, ...h) * 11 < d * 10) || w.foeNear(p, ...at, TECH_DANGER_TILES * F.ONE)) return;
+    // One of its own side is on its way there already.
+    for (let i = 0; i < w.unitCount; i++) if (w.alive[i] && w.order[i] === ORDER_ENTER && w.orderTarget[i] === w.unitCount + id && !w.foes(w.team[i]!, p)) return;
+    out.push([id, d]);
+  });
+  return out.sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([id]) => id);
+}
+
 // ---- units ---------------------------------------------------------------------
 
 /** Queues what it needs most, in as many buildings at a time as it can pay for. */
@@ -367,10 +442,10 @@ function train(base: Base, p: number, level: Level, s: Survey): void {
     }
   }
   const allowed = 1 + Math.trunc(cScrap / 100 / level.jobScrap);
-  if (base.unitsOf(p) >= COMBAT.playerUnitCap - 8) return;
-  if (level.armyMax && s.army * 100 >= guardWorth(level, base.world.tick) * level.armyMax) return;
+  if (base.unitsOf(p) >= base.unitCap - 8) return;
+  if (level.armyMax && s.army * 100 >= guardWorth(level, base.clock) * level.armyMax) return;
   // One supporting unit at a time, once there is an army for it to support.
-  if (jobs < allowed && s.army >= guardWorth(level, base.world.tick)) {
+  if (jobs < allowed && s.army >= guardWorth(level, base.clock)) {
     const u = supportWanted((t) => Math.trunc(s.have[t]! / UNITS[t]!.cost), faction, LEVELS.indexOf(level) + 1);
     const k = u < 0 || unitNeeds(base, p, u) >= 0 ? -1 : idle.findIndex((b) => BUILDINGS[b.type]!.trains.includes(u));
     if (k >= 0) {
@@ -440,19 +515,24 @@ function fight(base: Base, p: number, level: Level, s: Survey): void {
     w.attackMove(guards, tx, ty);
     return;
   }
+  // Now and then somebody at home fetches a crate.
+  if (level.scouts && w.tick % CRATE_TICKS < level.thinkTicks && base.setup.crates) {
+    const sent = fetchCrates(base, p, ready);
+    for (const i of sent) ready.splice(ready.indexOf(i), 1);
+  }
   if (!at || ready.length === 0) return;
-  if (base.players.length > 2 && w.tick >= COMBAT.opponent.allOutTicks) {
-    // Late in a match of four everyone goes as soon as they are trained, so that matches end.
+  if (base.players.length > 2 && base.clock >= COMBAT.opponent.allOutTicks) {
+    // Late in a match of more than two everyone goes as soon as they are trained, so that matches end.
     w.attackMove(ready, at[0], at[1]);
     return;
   }
-  if (level.raidTicks && w.tick >= level.raidTicks * 2 && w.tick % level.raidTicks < level.thinkTicks) raid(base, p, ready, level.raidSize);
-  if (w.tick < base.aiNextWave[p]!) return;
+  if (level.raidTicks && base.clock >= level.raidTicks * 2 && w.tick % level.raidTicks < level.thinkTicks) raid(base, p, ready, level.raidSize);
+  if (base.clock < base.aiNextWave[p]!) return;
   const worth = ready.reduce((n, i) => n + UNITS[w.utype[i]!]!.cost, 0);
   const wanted = level.waveWorth + level.waveGrowth * base.aiWaves[p]!;
-  const late = w.tick - base.aiNextWave[p]!;
+  const late = base.clock - base.aiNextWave[p]!;
   // Not strong enough yet: it waits, but not for ever.
-  if (worth < wanted && late < level.waveTicks && base.unitsOf(p) < COMBAT.playerUnitCap - 20) return;
+  if (worth < wanted && late < level.waveTicks && base.unitsOf(p) < base.unitCap - 20) return;
   const most = Math.max(1, Math.trunc((ready.length * level.sendPercent) / 100));
   const wave: number[] = [];
   let sent = 0;
@@ -463,7 +543,7 @@ function fight(base: Base, p: number, level: Level, s: Survey): void {
   }
   attack(base, p, wave, at, level.flank === 1, base.aiWaves[p]!);
   base.aiWaves[p]!++;
-  base.aiNextWave[p] = w.tick + level.waveTicks;
+  base.aiNextWave[p] = base.clock + level.waveTicks;
 }
 
 /** Badly damaged vehicles away from home drive to a repair building. */

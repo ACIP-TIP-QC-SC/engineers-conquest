@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { openSetup, pick, shows } from './setup';
 import { lightDrawing } from './light-drawing';
 
 test.use({ storageState: lightDrawing });
@@ -26,31 +27,30 @@ async function ready(page: Page, saved = false): Promise<string[]> {
   return errors;
 }
 
-test('Canyon Crossing asks for teams and three factions, and two against two starts with an ally in sight', async ({ page }) => {
+test('on Canyon Crossing four can play, and two against two starts with an ally in sight', async ({ page }) => {
   test.setTimeout(60_000);
   const errors = await ready(page);
-  await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#mm-four')).toBeHidden();
-  await page.locator('#mm-maps').getByText('Canyon Crossing').click();
-  await expect(page.locator('#mm-four')).toBeVisible();
-  await expect(page.locator('#mm-two')).toBeHidden();
-  await page.locator('[data-teams="0"]').click();
-  await expect(page.locator('#mm-other-label-0')).toHaveText('Enemy 1');
-  await page.locator('[data-teams="1"]').click();
-  await expect(page.locator('#mm-other-label-0')).toHaveText('Your ally');
-  await page.locator('#mm-other-0').getByText('Electrical').click();
-  await page.locator('#mm-other-1').getByText('Chemical').click();
-  await page.locator('#mm-other-2').getByText('Mechanical').click();
-  await expect(page.locator('#mm-level-label')).toHaveText('Level of all three computers');
-  await page.locator('[data-level="4"]').click();
-  // All of the menu is on the screen without scrolling.
-  await expect(page.locator('#mm-new')).toBeInViewport({ ratio: 1 });
+  await openSetup(page);
+  await expect(page.locator('.player[data-row]:visible')).toHaveCount(2);
+  await pick(page, 'Map', 'Canyon Crossing');
+  await expect(page.locator('.player[data-row]:visible')).toHaveCount(4);
+  await expect(page.locator('#su-starts button')).toHaveCount(4);
+  await pick(page, 'Game type', 'Free for all');
+  await expect(shows(page, 'Team', 2)).toContainText('None');
+  await expect(shows(page, 'Player', 2)).toContainText('Enemy');
+  await pick(page, 'Game type', 'Team alliance');
+  await expect(shows(page, 'Player', 2)).toContainText('Ally');
+  await expect(shows(page, 'Start', 2)).toHaveText('4');
+  await pick(page, 'Side', 'Electrical', 2);
+  await pick(page, 'Side', 'Chemical', 1);
+  await pick(page, 'Side', 'Mechanical', 3);
+  await pick(page, 'Player', 'Expert', 1);
   await page.locator('#mm-start').click();
-  await expect(page.locator('#main-menu')).toBeHidden();
+  await expect(page.locator('#setup')).toBeHidden();
   // The ally's base is in sight from the start; the enemies' are not.
-  await expect.poll(() => ec(page, (e) => e.buildingsOf(3).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => ec(page, (e) => e.buildingsOf(2).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   await expect.poll(() => ec(page, (e) => e.fogAt(28, 134))).toBe(2);
-  expect(await ec(page, (e) => [e.buildingsOf(1).length, e.buildingsOf(2).length])).toEqual([0, 0]);
+  expect(await ec(page, (e) => [e.buildingsOf(1).length, e.buildingsOf(3).length])).toEqual([0, 0]);
   expect(errors).toEqual([]);
 });
 

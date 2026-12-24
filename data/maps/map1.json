@@ -1,5 +1,5 @@
 {
-  "_note": "Map 1, city and snow. Everything is in tiles. With turned 1, each shape is there again turned half a turn, so neither start has an edge: x becomes width - x, y becomes height - y, and a ramp's high side swaps. plateaus, mountains, water and rough are outlines (corner points); ramps are [x, y, width, height, side that is high]; blocks and landmark are [x, y, width, height]. The rim of a plateau and the two outer lanes of a ramp are cliffs. hq is the top-left tile of the player's HQ. A field that lands within 5 tiles of its own copy is one field. paved and roads only change how the ground looks.",
+  "_note": "Map 1, city and snow. Everything is in tiles. With turned 1, each shape is there again turned half a turn, so neither start has an edge: x becomes width - x, y becomes height - y, and a ramp's high side swaps. plateaus, mountains, water and rough are outlines (corner points); ramps are [x, y, width, height, side that is high]; blocks and landmark are [x, y, width, height]. The rim of a plateau and the two outer lanes of a ramp are cliffs. hq is the top-left tile of the player's HQ. A field that lands within 5 tiles of its own copy is one field. paved and roads only change how the ground looks. tech: tech buildings (data/tech.json) by id and top-left tile, copied like the fields; one that covers its own copy stands there once.",
   "name": "Snowline City",
   "look": "snow",
   "width": 192,
@@ -43,6 +43,11 @@
   "roads": [
     [[64, 158], [66, 136], [96, 132], [96, 60]],
     [[26, 117], [40, 96], [152, 96]]
+  ],
+  "tech": [
+    {"id": "oilDerrick", "x": 70, "y": 166},
+    {"id": "techHospital", "x": 80, "y": 102},
+    {"id": "techOutpost", "x": 110, "y": 100}
   ],
   "fields": [
     {"x": 44, "y": 176, "radius": 3, "amount": 12000},

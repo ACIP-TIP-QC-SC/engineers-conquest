@@ -298,6 +298,6 @@ describe('commands replay exactly', () => {
   });
 
   it('matches the recorded play-mode result', () => {
-    expect(session().world.checksum()).toMatchInlineSnapshot(`4077428728`);
+    expect(session().world.checksum()).toMatchInlineSnapshot(`3722985018`);
   });
 });

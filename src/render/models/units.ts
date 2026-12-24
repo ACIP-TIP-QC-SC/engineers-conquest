@@ -1,7 +1,7 @@
 import { BLACK, BRASS, CONCRETE, COPPER, DARK, GLASS, HAZARD, Kit, LIGHT, RUST, STEEL, type Look } from '../kit';
 import { FITTINGS } from './fittings';
 import { colossusWalker, hammerfallWalker, scrapCrawler, strider } from './mechs';
-import { acidGrenadier, apexMutant, catalyzedBruiser, coilgunner, demolitionCrew, exoTrooper, hardhat, maskedTrooper, rivetman, sprayer, stimRunner, voltRifleman } from './soldiers';
+import { acidGrenadier, apexMutant, catalyzedBruiser, chemicalEngineer, civilEngineer, coilgunner, demolitionCrew, electricalEngineer, exoTrooper, hardhat, maskedTrooper, mechanicalEngineer, rivetman, sprayer, stimRunner, voltRifleman } from './soldiers';
 
 /**
  * The look of every unit, by its id in the catalog. `base` turns with the hull and `top`
@@ -109,6 +109,10 @@ const MODELS: Record<string, UnitModel> = {
   },
 
   // ---- Civil Engineering: building machines pressed into service ----
+  civilEngineer: { base: civilEngineer },
+  mechanicalEngineer: { base: mechanicalEngineer },
+  electricalEngineer: { base: electricalEngineer },
+  chemicalEngineer: { base: chemicalEngineer },
   hardhat: { base: hardhat },
   demolitionCrew: { base: demolitionCrew },
   dumpHauler: {

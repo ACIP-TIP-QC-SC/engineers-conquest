@@ -172,6 +172,22 @@
         "speed": 16384,
         "pierce": 128
       }
+    },
+    {
+      "id": "electricalEngineer",
+      "later": 9,
+      "engineer": 1,
+      "sight": 8,
+      "name": "Engineer",
+      "role": "tank",
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 400,
+      "hp": 100,
+      "speed": 130,
+      "radius": 240,
+      "turn": 512,
+      "patch": 24
     }
   ],
   "buildings": [
@@ -223,7 +239,7 @@
       "hp": 800,
       "tier": 1,
       "requires": ["turbinePlant"],
-      "trains": ["voltRifleman", "coilgunner"]
+      "trains": ["voltRifleman", "coilgunner", "electricalEngineer"]
     },
     {
       "id": "motorWorks",

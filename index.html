@@ -104,7 +104,7 @@
       </div>
     </aside>
     <div id="watch" role="status" hidden>
-      <span>Your HQ has fallen. Your ally fights on, and you win if they win.</span>
+      <span>You are out of the match. Your side fights on, and you win if it wins.</span>
       <button type="button" id="watch-leave">Leave</button>
     </div>
     <canvas id="minimap" aria-label="Minimap: tap to look there" hidden></canvas>
@@ -133,7 +133,7 @@
     </section>
 
     <div id="main-menu" class="overlay" hidden>
-      <div class="sheet menu" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+      <div class="sheet narrow menu" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
         <h1 id="main-menu-title" class="title">Engineer's Conquest</h1>
         <p class="note">Build a base and destroy the enemy HQ. Your match saves itself every minute and when you leave the app.</p>
         <button type="button" id="mm-continue" class="primary" hidden>Continue</button>
@@ -141,48 +141,43 @@
           <button type="button" id="mm-resume" class="primary">Resume</button>
           <button type="button" id="mm-save">Save now</button>
         </div>
-        <div class="choices">
-          <div class="group">
-            <span class="label">You play</span>
-            <div class="row" id="mm-you"></div>
-          </div>
-          <div class="group" id="mm-two">
-            <span class="label">The computer plays</span>
-            <div class="row" id="mm-enemy"></div>
-          </div>
-          <div class="group" id="mm-teams" hidden>
-            <span class="label">Four players</span>
-            <div class="row">
-              <button type="button" data-teams="1">2 v 2</button>
-              <button type="button" data-teams="0">Free for all</button>
-            </div>
-          </div>
-          <div class="group whole">
-            <span class="label">Map</span>
-            <div class="row" id="mm-maps"></div>
-          </div>
-          <div id="mm-four" hidden>
-            <div class="group"><span class="label" id="mm-other-label-0"></span><div class="row" id="mm-other-0"></div></div>
-            <div class="group"><span class="label" id="mm-other-label-1"></span><div class="row" id="mm-other-1"></div></div>
-            <div class="group"><span class="label" id="mm-other-label-2"></span><div class="row" id="mm-other-2"></div></div>
-          </div>
-          <div class="group">
-            <span class="label" id="mm-level-label">Computer level</span>
-            <div class="row" id="mm-levels"></div>
-          </div>
-          <div class="group">
-            <span class="label">Capstones (one great weapon each)</span>
-            <div class="row">
-              <button type="button" data-capstones="1">On</button>
-              <button type="button" data-capstones="0">Off</button>
-            </div>
-          </div>
-          <p class="note" id="mm-level-note"></p>
-        </div>
-        <button type="button" id="mm-start">New match</button>
+        <button type="button" id="mm-skirmish">Skirmish</button>
         <div class="row">
           <button type="button" id="mm-lab">Battle lab</button>
           <button type="button" id="mm-new">Controls test</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="setup" class="overlay" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+        <div class="su-left">
+          <section class="su-plate su-players" aria-label="Players">
+            <div class="player su-head" aria-hidden="true"><span>Players</span><span>Side</span><span>Color</span><span>Start</span><span>Team</span></div>
+            <div id="su-rows"></div>
+            <p id="su-room"></p>
+          </section>
+          <section class="su-plate su-rules" aria-label="Match options">
+            <div id="su-switches"></div>
+            <div class="su-sliders">
+              <div class="group"><span class="label">Game speed <b id="su-speed-now"></b></span><div id="su-speed"></div></div>
+              <div class="group"><span class="label">Credits <b id="su-credits-now"></b></span><div id="su-credits"></div></div>
+            </div>
+          </section>
+        </div>
+        <div class="su-right">
+          <h1 id="setup-title" class="title">Skirmish</h1>
+          <div class="su-frame">
+            <div id="su-preview"><canvas id="su-picture" aria-hidden="true"></canvas><div id="su-starts"></div></div>
+          </div>
+          <div class="group"><span class="label">Map</span><div id="su-map"></div></div>
+          <div class="pairs">
+            <div class="group"><span class="label">Sort maps by</span><div id="su-sort"></div></div>
+            <div class="group"><span class="label">Game type</span><div id="su-type"></div></div>
+          </div>
+          <p id="su-trouble" role="status"></p>
+          <button type="button" id="mm-start" class="primary">Start game</button>
+          <button type="button" id="su-back">Back</button>
         </div>
       </div>
     </div>
@@ -340,6 +335,8 @@
             <tr><th>Rally point</th><td>Tap a barracks or factory, then tap the ground</td></tr>
             <tr><th>Repair or sell</th><td>Tap your building, then Repair or Sell (tap Sell twice). A repair goes on until the building is whole, waiting when Scrap runs out. While it goes on, or while a building goes up, the same panel has Pause, Continue and Cancel</td></tr>
             <tr><th>Repair vehicles</th><td>Build a Motor Pool (Civil), Repair Gantry (Mechanical), Rewind Shop (Electrical) or Decon Bay (Chemical). Select damaged vehicles and tap it, or park them in its green circle. It costs Scrap and needs power</td></tr>
+            <tr><th>Engineers</th><td>Every faction trains them at its barracks. They have no weapon. Select one and tap a damaged building of yours or your ally's: it repairs it for free. Standing still, it also mends the damaged building nearest to it. Civil Engineers mend half as fast again</td></tr>
+            <tr><th>Tech buildings</th><td>They stand on the map, grey while nobody holds them. Only an Engineer can occupy one: select it and tap the building. One goes in, and the building shows your colour. A Tech Oil Derrick makes Scrap grow back faster in the fields your harvesters work, a Tech Hospital heals your soldiers near it, and a Tech Outpost repairs your vehicles near it. Attack one the enemy holds until its Engineer is driven out, then send in your own. To get your Engineer back, tap the building, then Unload; that sets the building free</td></tr>
             <tr><th>Ability</th><td>Select units, then tap Ability. Hardhats dig in (a third less damage, but they can't move until you tap it again or send them off). Demolition Crews blow up the nearest enemy building. Striders, Bulwarks and Hammerfall Walkers go into Overdrive: faster and quicker to fire for 8 seconds, but it wears down a fifth of their health bit by bit. Stim Runners take Stim: half as fast again for 6 seconds. Fume Carriers leave a trail of gas behind them for 8 seconds</td></tr>
             <tr><th>Soldiers in a Pillbox</th><td>Select soldiers and tap your Pillbox (Civil, room for 12). It turns blue while they are on their way, and they fire from inside. To let them out, tap it, then Ability</td></tr>
             <tr><th>Ranks</th><td>A unit that destroys enough becomes a Veteran (one chevron), then Elite (two): more health and damage, and Elites heal slowly</td></tr>
@@ -366,7 +363,7 @@
             <tr><th>Railgun Carriage</th><td>Electrical, Tier 3, from the Motor Works. Very long range, and its beam goes through every enemy in a line. Mountains and city blocks stop it</td></tr>
             <tr><th>Apex Mutant</th><td>Chemical, Tier 3, from the Muster Hall. Tap Leap, then a spot up to 6 tiles away: vehicles where it lands stop for 2 seconds. It also leaps at what it attacks</td></tr>
             <tr><th>Catalyst Vats</th><td>Heal your soldiers near them while you have power</td></tr>
-            <tr><th>Capstones</th><td>Each faction's great weapon, 5,000 Scrap after the Tier 3 lab, one for each player. It charges for 6 minutes, and everybody sees the countdown at the top left. When yours is ready, tap it, move the square, then tap Strike. It hits 4 seconds later and hurts your own units too. An HQ loses at most half of its health to one strike. The New match menu can switch Capstones off</td></tr>
+            <tr><th>Capstones</th><td>Each faction's great weapon, 5,000 Scrap after the Tier 3 lab, one for each player. It charges for 6 minutes, and everybody sees the countdown at the top left. When yours is ready, tap it, move the square, then tap Strike. It hits 4 seconds later and hurts your own units too. An HQ loses at most half of its health to one strike. The Skirmish screen can switch Capstones off</td></tr>
             <tr><th>Their strikes</th><td>Civil: Seismic Strike breaks buildings and leaves rubble that slows. Mechanical: Wrecking Slug flattens almost any building. Electrical: Blackout Pulse switches off vehicles, aircraft, defenses and power plants for 20 seconds. Chemical: Corrosion Plume, a cloud of acid for 30 seconds</td></tr>
             <tr><th>Aircraft</th><td>They need a Tier 2 lab and fly over walls, water, cliffs and mountains. Only some weapons can hit them: the anti-air defenses (Flak Nest, Flak Turret, Spark Gap AA, Flare Stack), Striders, Masked Troopers and Static Drones. Repair buildings mend them</td></tr>
             <tr><th>Gyrocopter</th><td>Mechanical, from the Fabrication Bay. Rockets against vehicles and buildings; it can't hit other aircraft</td></tr>
@@ -376,7 +373,7 @@
             <tr><th>Catalyzed Bruiser</th><td>A huge soldier who hits hard up close. Heals by itself, and no vehicle can run it over</td></tr>
             <tr><th>Fog of war</th><td>Dark ground is out of your sight: enemy units there are hidden, and enemy buildings show as you last saw them. A powered minimap tower sees far</td></tr>
             <tr><th>High ground</th><td>Units and defenses on a plateau reach one tile farther when they fire at low ground. Cliffs can't be climbed: the ramps are the only way up. Nothing can be built on a ramp or a cliff</td></tr>
-            <tr><th>Water and bridges</th><td>Units cross water only by the bridges. Shots pass over water. Bridges can't be destroyed, and nothing can be built on them</td></tr>
+            <tr><th>Water and bridges</th><td>Units cross water only by the bridges. Shots pass over water. Nothing can be built on a bridge. With Destroyable bridges on, Force fire on a bridge breaks it after a lot of shooting, and a Capstone hurts it too. Whoever stands on it goes down with it, and the water stays closed for the rest of the match</td></tr>
             <tr><th>Mountains and city blocks</th><td>They stop shots, yours and the enemy's, except those of artillery and aircraft. Units told to attack move until they have a clear line. Shots pass over cliffs, water, buildings and walls</td></tr>
             <tr><th>Rough ground</th><td>The brown stony patches stop harvesters, except Mechanical's Scrap Crawler. Everything else crosses them</td></tr>
             <tr><th>Minimap</th><td>Tap or drag on it to look there. Needs a finished minimap tower and enough power</td></tr>
@@ -389,9 +386,13 @@
             <tr><th>Attack everything on the way</th><td>Attack move, then tap the ground or an enemy building</td></tr>
             <tr><th>Defenses</th><td>Fire on their own at enemies in range. Low power slows them; with no power they stop (the Pillbox needs none). A Bastion Cannon reaches farthest of all, but not into the red circle close round it: keep something else there</td></tr>
             <tr><th>Health bars</th><td>Enemies you can see always show theirs. Your own units show it while selected, your buildings once damaged</td></tr>
-            <tr><th>Win</th><td>Destroy the enemy's HQ. Lose yours and the match is lost, whatever else still stands</td></tr>
-            <tr><th>Computer levels</th><td>Easy, Moderate, Hard and Expert, chosen in the New match menu for every computer in the match, your ally too. The computer starts with the same HQ and Scrap as you, pays the same prices and sees only what its side sees. Higher levels build, expand, scout and attack better. When something of its base is destroyed, it builds it again</td></tr>
-            <tr><th>Four players</th><td>Canyon Crossing and Timber Valley are for four: 2 v 2 with a computer ally, or free for all. Roofs, turrets and dots on the minimap take each player's color: you are green, your ally blue, and the others red and yellow (blue too in a free for all). You see what your ally sees. A player whose HQ falls is out. In 2 v 2 your ally fights on without you, and you win if they win. From minute 25 the computers attack with everything they have</td></tr>
+            <tr><th>Win</th><td>Destroy the enemy's HQ. Lose yours and the match is lost, whatever else still stands. With Instant capture switched off, a player fights on without an HQ until every building but walls is gone, but can't put up new ones</td></tr>
+            <tr><th>Skirmish setup</th><td>Main menu, Skirmish. Each line is a player: pick who plays (a computer level, or Closed), the side, the color, the start and the team. Players of the same team are allies; with team None a player is alone. Tap a number on the map to start there. A color or start that somebody has already is swapped with yours</td></tr>
+            <tr><th>Short game</th><td>Building, training, research, income and Capstones are twice as fast. Game speed is something else: it makes the whole match run slower or faster, units and shots too</td></tr>
+            <tr><th>Crates</th><td>With Crates appear on, crates come down on parachutes. The first ground unit to reach one opens it: Scrap, more firepower, armor or speed for the units near it, a promotion, repairs for all you have, a look at your enemies' bases and armies for 30 seconds, or a new unit. A blue cross above a unit means that a crate made it better for good</td></tr>
+            <tr><th>Build off allies</th><td>When it is on, you can place buildings next to your allies' buildings, and they next to yours</td></tr>
+            <tr><th>Computer levels</th><td>Easy, Moderate, Hard and Expert, chosen for each computer on the Skirmish screen. The computer starts with the same HQ and Scrap as you, pays the same prices and sees only what its side sees. Higher levels build, expand, scout and attack better. When something of its base is destroyed, it builds it again</td></tr>
+            <tr><th>More players</th><td>Roofs, turrets and dots on the minimap take each player's color. You see what your allies see. A player who is out loses everything; your allies fight on without you, and you win if they win. From minute 25 the computers attack with everything they have</td></tr>
             <tr><th>Deselect, or cancel a waiting command</th><td>Hold one finger still until the ring fills, then lift it (slide away to call it off)</td></tr>
             <tr><th>Take one tank out of the selection</th><td>Hold one finger, then tap the tank with a second</td></tr>
             <tr><th>Move the map</th><td>Drag two or three fingers</td></tr>

@@ -4,12 +4,33 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 
 ## The match
 
-- One player against one computer opponent, on a map chosen in the main menu. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks a faction for each side: Civil, Mechanical, Electrical or Chemical. Both may play the same one.
-- **Four players:** Canyon Crossing (240 × 160, 20 fields) and Timber Valley (160 × 240, 20 fields), both mirrored both ways, are played by four, the player and three computers, each with their own faction: 2 v 2 or free for all. In 2 v 2 the ally has the other base on your bank of the river.
-- Each side starts with an HQ and 5,000 Scrap. The opponent's base starts built up.
-- **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left. With four, a player whose HQ falls is out and everything they had left is destroyed within seconds (one building and 8 units an update). The last side standing wins. In 2 v 2 your ally fights on when you are out: you watch, can't give orders, win if they win, and can leave. In a free for all the match ends when you are out.
+- One player against one computer opponent, on a map chosen on the skirmish setup screen. Every map is the same turned half a turn: Snowline City (192 × 192 tiles, 12 salvage fields), Desert Lake (224 × 144, 10 fields) and Island City (180 × 180, 12 fields). The player picks a faction for each side: Civil, Mechanical, Electrical or Chemical. Both may play the same one.
+- **Four players:** Canyon Crossing (240 × 160, 20 fields) and Timber Valley (160 × 240, 20 fields), both mirrored both ways, have room for four, the player and up to three computers, each with their own faction, in any teams.
+- Each side starts with an HQ and 5,000 Scrap, or as many Credits as the setup screen says. The opponent's base starts built up.
+- **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left (unless Instant capture is off, see Match options). With four, a player whose HQ falls is out and everything they had left is destroyed within seconds (one building and 8 units an update). The last side standing wins. In 2 v 2 your ally fights on when you are out: you watch, can't give orders, win if they win, and can leave. In a free for all the match ends when you are out.
 - The match holds 512 units, at most 250 a side, harvesters included; a map for four players holds 1,024. There is no selection limit.
 - The rules run 15 updates a second. Distances are sub-tiles, 1,024 to a tile.
+
+### Setting up a match
+
+- **Players:** one row for each starting spot of the map. Row 1 is you; the others are computers (Easy to Expert) or closed, so a map takes from two players up to all it has room for. Players on your team are allies, all others enemies.
+- **Side:** one of the four factions. **Color:** Blue, Red, Yellow, Green, Orange, Violet, Pink or Cyan. **Start:** a numbered spot, shown on the map's picture. No two players have the same color or spot: taking one that is in use swaps.
+- **Team:** Alpha, Beta, Omega, Epsilon, Gamma, or none (alone). A match needs two sides.
+- **Game type:** Battle leaves the teams to you, Free for all has none, Team alliance makes two teams as even as can be and puts allies side by side.
+- **Maps** are in a list, sorted by name or by number of players, up or down.
+
+### Match options
+
+All values are in `data/crates.json` and `data/combat.json`. The options are part of the match and its save.
+
+- **Short game** (off): building, training, research, income and Capstones go twice as fast, and the computer runs through its timetable twice as fast. Fighting and moving stay the same.
+- **Crates appear** (off): the first falls after a minute, then one every 30 seconds until one more than there are players lie on the map, never within 9 tiles of a building. It lands after 3 seconds. The first ground unit to reach it opens it. Inside, at random: 1,500 Scrap; for the player's units within 4 tiles, for good, 25% more damage, 25% less damage taken, 20% more speed, or a rank; all their units and buildings whole again; the enemies' places shown for 30 seconds; or a new unit. Blue crosses beside a unit show its gifts.
+- **Superweapons** (on): off leaves out the Capstones.
+- **Build off allies** (off): buildings may also stand near an ally's base.
+- **Destroyable bridges** (off): a bridge has 16,000 HP, as a building, and only Force fire and Capstone strikes hurt it. A damaged one shows a health bar. When it falls, all on it are lost and its tiles are deep water; routes change for everybody at once.
+- **Instant capture** (on): a fallen HQ puts a player out. Off, they fight on until their last building is gone (walls and fences don't count), but can start no new buildings. They keep training and research in what still stands.
+- **Game speed** (Medium): the whole match runs at 75, 100 or 150%.
+- **Credits** (5,000): the Scrap everybody starts with, 2,500 to 20,000.
 
 ## Economy
 
@@ -21,7 +42,23 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 - **Queues:** each barracks and factory has its own queue, up to 20 of each unit it trains. All of the first kind are made before the next kind starts.
 - **Repairing a building:** runs until it is whole; waits when Scrap runs out. It can be paused, carried on with, and cancelled (what was mended stays). So can a building that is going up. A full repair costs half the price, at 25% of the building speed. Civil buildings mend 50% faster.
 - **Repairing vehicles:** a Motor Pool, Repair Gantry, Rewind Shop or Decon Bay mends its side's vehicles, mechs and harvesters within 9 tiles of its middle: 2.5% of full HP a second (Mechanical 3.75%), a full repair costing 25% of the vehicle's price. Two do not mend faster. Soldiers are not mended.
+- **Engineers:** every faction's barracks trains them, 400 Scrap, 100 HP, no weapon. An Engineer repairs the building of its side it was sent to, or while standing still the nearest damaged one within 3.5 tiles, for 24 HP a second (Civil 36), free, also in a fight. Several Engineers add up.
 - **Selling:** half the price back for a finished building, everything paid so far for one still going up. The HQ can't be sold.
+
+## Tech buildings
+
+- They stand on every map from the start, the same for every player, and belong to nobody. All players know where they are.
+- **Occupying:** only an Engineer can go in, one for each building. It belongs to that Engineer's player as long as the Engineer is inside. Unload (tap the building) lets the Engineer out and sets it free.
+- **Fighting over one:** one that nobody holds can't be attacked and mends itself by 2% a second. One an enemy holds can: at 0 HP the Engineer inside steps out unhurt, and the building is free again with 25% of its HP. It is never destroyed or sold, needs no power, and doesn't let you build near it.
+- Losing your HQ in a match of four sets yours free. They don't count as buildings you have left.
+
+| Building | Size | HP | What it does for its player |
+| --- | --- | --- | --- |
+| Tech Oil Derrick | 2 × 2 | 1200 | Every salvage field your harvesters work grows back 6 Scrap a second more (4 without). Several add up |
+| Tech Hospital | 3 × 3 | 1500 | Soldiers within 9 tiles heal 3% of full HP a second |
+| Tech Outpost | 3 × 3 | 1500 | Mends vehicles within 9 tiles as a repair building does, at the same price |
+
+The numbers are in `data/tech.json`, the places in `data/maps/`.
 
 ## Terrain
 
@@ -32,7 +69,7 @@ Maps are in `data/maps/`; `src/sim/terrain.ts` turns their shapes into tiles. A 
 - **Trees** (Timber Valley): about 1,300, alone and in small groves, with room for a tank between them. They stop units and buildings, but no shots. None within 15 tiles of an HQ, on roads, ramps and fields, or at the ends of bridges.
 - **Rock** (mountains and city blocks) stops movement and shots, for both sides, units and defenses. Shots pass over cliffs, water, buildings and walls. Units ordered to attack or force fire move until they have a clear line; units and defenses that choose for themselves pick targets they can hit.
 - **Rough ground** stops harvesters, except the Scrap Crawler.
-- **Water** stops everything on the ground, but no shots. **Bridges** cross it: 14 tiles wide, open to all units in both directions, no building on them, and they can't be destroyed.
+- **Water** stops everything on the ground, but no shots. **Bridges** cross it: 14 tiles wide, open to all units in both directions, no building on them, and they can't be destroyed unless the match option says so.
 - **Building:** the whole footprint on one level, and not on a ramp, cliff, rock or water.
 - **Groups** close up where the ground narrows, such as at a ramp, and spread out again behind it.
 - The stress test and the tank battle keep their old flat ground.
@@ -53,7 +90,7 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - **Attack move:** units stop to fight enemies within 13 tiles, then go on. When part of a group fights, the rest joins in.
 - Units hit by an enemy fire back; idle units help friends within 5 tiles.
 - **Walls** are obstacles, never targets. Units go round them. Only Force fire breaks one. The computer does the same, and force fires at a wall only when walls close off every way in.
-- **Force fire** hits whatever is at the spot, friend or foe, and stops when the unit or building aimed at is gone.
+- **Force fire** hits whatever is at the spot, friend or foe, and stops when the unit or building aimed at is gone. Units without a weapon don't take part and carry on with what they were doing.
 - **Routes:** when the way is blocked while units move, they take the next shortest way, or stop at the nearest spot they can reach.
 
 ## Allies
@@ -63,11 +100,11 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - Scrap, power, repair buildings, garrisons and carriers are not shared. A Scrubber Tower or Decon Bay leaves an ally's gas alone.
 - Two enemies' gas on one spot hurts no more than one.
 - **Health bars:** always over enemy units and buildings you can see (over enemy walls and Fence Pylons once damaged); over your own units while selected or being mended, and over your own and your ally's buildings once damaged.
-- With four players, roofs, turrets, helmets, health bar edges and minimap marks take the player's color: you green, your ally blue, the others red and yellow (blue, red and yellow in a free for all).
+- Roofs, turrets, helmets, health bar edges and minimap marks take the color chosen for each player.
 
 ## The computer opponent
 
-- Four levels, chosen in the New match menu for every computer in the match, an ally too: Easy, Moderate, Hard and Expert. They differ only in how well they play. All start with an HQ and the same Scrap as the player, pay the same prices, wait the same times and know only what their side sees. No level gets free Scrap, health or sight.
+- Four levels, chosen for each computer on the setup screen, an ally too: Easy, Moderate, Hard and Expert. They differ only in how well they play. All start with an HQ and the same Scrap as the player, pay the same prices, wait the same times and know only what their side sees. No level gets free Scrap, health or sight.
 - **Easy** has one refinery, one site at a time and a small army. It first attacks at about minute 7, later every 4 minutes, with few units.
 - **Moderate** has two refineries, scouts, attacks in waves from minute 5, uses abilities, and has all three tiers and in a long match a Capstone.
 - **Hard** builds two things at a time and takes more salvage fields, up to four refineries. It trains what does best against the units it has seen, and attacks from minute 5, every 2.5 minutes, with 85% of its army.
@@ -76,6 +113,7 @@ Damage is `damage × percentage ÷ 100`, at least 1:
 - **Defending:** units at home go for enemies near its buildings, with twice the attackers' worth. It builds an anti-air defense for every two enemy aircraft in sight, up to its level's limit.
 - **Attacking:** the nearest enemy base it knows of. With four players, from minute 25 everything it has attacks, and new units as soon as they are trained. Matches of four computers end after 15 to 31 minutes on both maps.
 - **Special units:** from Moderate on it keeps an EMP Van or a Recovery Rig, and mans its Pillboxes with four soldiers each. Hard and Expert also keep a Fume Carrier, or a Sky Crane and a Tunnel Boring Machine. An EMP Van drives in among enemy vehicles and pulses once most of them are round it; a Fume Carrier lays its trail through soldiers without masks. A Sky Crane sets Pillboxes down at refineries with fewer than two defenses. A Tunnel Boring Machine takes six soldiers or more to the far side of the enemy HQ. Demolition Crews go for buildings near them.
+- **Engineers:** from minute 3 it trains one at a time for the tech buildings it wants: Easy 1, Moderate 2, Hard 3, Expert 4. It leaves those with armed enemies near them alone. Engineers left over repair its base.
 - **From the side:** Hard and Expert send the quickest third of a wave of twelve units or more round the flank, to the other side each time.
 - **Raids:** every 3 minutes from minute 6, Expert sends five quick units at the harvesters of the enemy refinery farthest from its HQ.
 - **Danger:** units of Hard and Expert leave a square that a Capstone is about to hit, and soldiers without masks leave gas.
@@ -93,7 +131,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Generator Yard | 1 | 2 × 2 | 480 | +100 | 975 | None |  |
 | Batching Plant | 1 | 3 × 3 | 1440 | -20 | 1560 | Generator Yard | Comes with one harvester |
 | Quarry Pit | 1 | 3 × 3 | 800 | -10 | 1040 | Batching Plant | +150 Scrap a minute, at most 3 |
-| Worker Camp | 1 | 3 × 2 | 320 | -10 | 1040 | Generator Yard | Trains Hardhat, Demolition Crew |
+| Worker Camp | 1 | 3 × 2 | 320 | -10 | 1040 | Generator Yard | Trains Hardhat, Demolition Crew, Engineer |
 | Heavy Equipment Depot | 1 | 4 × 3 | 1440 | -25 | 1950 | Batching Plant | Trains Dump Hauler, Compactor, Rockfall Launcher, Concrete Pumper, Tunnel Boring Machine |
 | Survey Tower | 1 | 2 × 2 | 640 | -40 | 1040 | Batching Plant | Turns on the minimap |
 | Pillbox | 1 | 2 × 2 | 400 | 0 | 1170 | Worker Camp | Ballistic 18, range 7, every 0.7 s |
@@ -112,6 +150,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Dump Hauler | 1550 | 600 | heavy | 2.2 | None | Harvester, 600 Scrap a load |
 | Hardhat | 130 | 125 | infantry | 1.8 | Ballistic 12, range 5, every 1.0 s |  |
 | Demolition Crew | 440 | 140 | infantry | 2.1 | Explosive 600, range 1, every 6.0 s, buildings only, blows after 5 s |  |
+| Engineer | 400 | 100 | infantry | 1.9 | None | Repairs buildings, 36 HP a second; occupies tech buildings |
 | Compactor | 1200 | 1200 | heavy | 2.5 | Explosive 110, range 7, every 2.8 s, splash 0.5 |  |
 | Rockfall Launcher | 1300 | 450 | light | 1.8 | Explosive 170, range 11, every 5.0 s, splash 1.5 | Artillery |
 | Concrete Pumper | 900 | 480 | light | 2.5 | Explosive 14, range 5, every 1.3 s | Sprays a cone that halves speed for 5 s; patches buildings and walls |
@@ -125,7 +164,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Assembly Hall | 1 | 4 × 4 | Start | 0 | 3000 | None | HQ. Losing it loses the match |
 | Combustion Plant | 1 | 2 × 2 | 600 | +100 | 750 | None |  |
 | Salvage Mill | 1 | 3 × 3 | 1800 | -20 | 1200 | Combustion Plant | Comes with one harvester |
-| Fitters' Barracks | 1 | 3 × 2 | 400 | -10 | 800 | Combustion Plant | Trains Rivetman, Exo Trooper |
+| Fitters' Barracks | 1 | 3 × 2 | 400 | -10 | 800 | Combustion Plant | Trains Rivetman, Exo Trooper, Engineer |
 | Fabrication Bay | 1 | 4 × 3 | 1800 | -30 | 1500 | Salvage Mill | Trains Scrap Crawler, Strider, Bulwark, Hammerfall Walker, Recovery Rig, Gyrocopter, Colossus Walker |
 | Gyro Tower | 1 | 2 × 2 | 800 | -40 | 800 | Salvage Mill | Turns on the minimap |
 | Rotary Cannon Turret | 1 | 2 × 2 | 600 | -15 | 900 | Fitters' Barracks | Ballistic 12, range 7, every 0.3 s |
@@ -142,6 +181,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Scrap Crawler | 1400 | 550 | heavy | 2.3 | None | Harvester, 500 Scrap a load |
 | Rivetman | 120 | 115 | infantry | 1.8 | Ballistic 11, range 5, every 0.9 s |  |
 | Exo Trooper | 350 | 200 | infantry | 1.3 | Explosive 40, range 5, every 2.0 s | Takes 75% of Ballistic damage |
+| Engineer | 400 | 100 | infantry | 1.9 | None | Repairs buildings, 24 HP a second; occupies tech buildings |
 | Strider | 600 | 500 | light | 4.0 | Ballistic 20, range 6, every 0.4 s, also aircraft at 50% |  |
 | Bulwark | 1000 | 1050 | heavy | 2.3 | Explosive 95, range 7, every 2.7 s, splash 0.5 |  |
 | Hammerfall Walker | 1300 | 520 | light | 2.0 | Explosive 150, range 11, every 4.1 s, splash 1.2 | Artillery; stands still 1.3 s before it fires; Overdrive |
@@ -156,7 +196,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Main Substation | 1 | 4 × 4 | Start | 0 | 3000 | None | HQ. Losing it loses the match |
 | Turbine Plant | 1 | 2 × 2 | 600 | +150 | 750 | None |  |
 | Smelter | 1 | 3 × 3 | 1800 | -20 | 1200 | Turbine Plant | Comes with one harvester |
-| Lineworker Depot | 1 | 3 × 2 | 400 | -10 | 800 | Turbine Plant | Trains Volt Rifleman, Coilgunner |
+| Lineworker Depot | 1 | 3 × 2 | 400 | -10 | 800 | Turbine Plant | Trains Volt Rifleman, Coilgunner, Engineer |
 | Motor Works | 1 | 4 × 3 | 1800 | -30 | 1500 | Smelter | Trains Induction Hauler, Arc Rover, Stormcoil Tank, EMP Van, Static Drone, Railgun Carriage |
 | Signal Mast | 1 | 2 × 2 | 800 | -40 | 800 | Smelter | Turns on the minimap |
 | Fence Pylon | 1 | 1 × 1 | 100 | -5 | 300 | Turbine Plant | Live fence to the next pylon, up to 5 tiles away |
@@ -173,6 +213,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Induction Hauler | 1400 | 550 | heavy | 2.3 | None | Harvester, 500 Scrap a load, unloads twice as fast |
 | Volt Rifleman | 150 | 115 | infantry | 1.8 | Electric 14, range 4.5, every 1.6 s, jumps to 1 more |  |
 | Coilgunner | 400 | 130 | infantry | 1.5 | Electric 70, range 8, every 3.0 s |  |
+| Engineer | 400 | 100 | infantry | 1.9 | None | Repairs buildings, 24 HP a second; occupies tech buildings |
 | Arc Rover | 600 | 430 | light | 4.2 | Electric 22, range 5, every 0.8 s, jumps to 2 more |  |
 | Stormcoil Tank | 1000 | 920 | heavy | 2.4 | Electric 70, range 6.5, every 2.7 s, jumps to 1 more |  |
 | EMP Van | 900 | 430 | light | 3.5 | None | Pulse |
@@ -187,7 +228,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Process Control Center | 1 | 4 × 4 | Start | 0 | 2400 | None | HQ. Losing it loses the match |
 | Biogas Digester | 1 | 2 × 2 | 500 | +100 | 600 | None |  |
 | Leach Refinery | 1 | 3 × 3 | 1800 | -20 | 960 | Biogas Digester | Comes with one harvester |
-| Muster Hall | 1 | 3 × 2 | 300 | -10 | 640 | Biogas Digester | Trains Masked Trooper, Sprayer, Acid Grenadier, Stim Runner, Catalyzed Bruiser, Apex Mutant |
+| Muster Hall | 1 | 3 × 2 | 300 | -10 | 640 | Biogas Digester | Trains Masked Trooper, Sprayer, Acid Grenadier, Stim Runner, Catalyzed Bruiser, Apex Mutant, Engineer |
 | Tanker Depot | 1 | 4 × 3 | 1600 | -30 | 1200 | Leach Refinery | Trains Slurry Tanker, Fume Carrier, Corroder, Canister Mortar Truck, Crop Duster |
 | Scrubber Tower | 1 | 2 × 2 | 800 | -40 | 640 | Leach Refinery | Turns on the minimap; clears enemy gas within 6 tiles |
 | Vapor Sprayer | 1 | 2 × 2 | 600 | -15 | 720 | Muster Hall | Chemical 26, range 6, every 1.0 s, sprays a cone and leaves gas |
@@ -205,6 +246,7 @@ Costs and HP include the faction bonus. Civil buildings go up 25% faster.
 | Sprayer | 200 | 118 | infantry | 1.9 | Chemical 9, range 3.5, every 1.3 s, leaves gas | Sprays a cone; triple damage to a soldier inside a garrison |
 | Acid Grenadier | 300 | 125 | infantry | 1.7 | Chemical 74, range 6, every 2.4 s, splash 0.6 | Corrodes what it hits |
 | Stim Runner | 150 | 105 | infantry | 2.9 | Ballistic 5, range 4.5, every 0.3 s | Stim |
+| Engineer | 400 | 100 | infantry | 1.9 | None | Repairs buildings, 24 HP a second; occupies tech buildings |
 | Fume Carrier | 700 | 520 | light | 3.8 | None | Carries 5 soldiers; gas trail |
 | Catalyzed Bruiser | 600 | 345 | infantry | 2.3 | Explosive 85, range 1.5, every 1.1 s, splash 0.5 | Takes 75% of Ballistic damage; heals 1.5% a second; can't be run over |
 | Corroder | 1000 | 950 | heavy | 2.4 | Chemical 130, range 6.5, every 2.7 s, splash 0.5 | Corrodes what it hits |
@@ -230,7 +272,7 @@ Values are in `data/combat.json`; sight, crushing and abilities are on each unit
 - **Artillery:** outranges every Tier 1 defense and sees as far as it fires. Its shells take about a second to land, so moving targets are often missed. Mountains and city blocks stop them. No minimum range.
 - **Bastion Cannon:** can't fire at anything within 3 tiles of its walls (4 from its middle) and takes the nearest enemy outside that circle. An enemy that drives in under it is let go. Placing or tapping it shows both circles.
 - **Brace (Hammerfall Walker):** after moving it stands still for 1.3 seconds before it fires.
-- **Capstones:** one for each player, 5,000 Scrap, after the Tier 3 lab; the New match menu can leave them out. A finished one charges for 6 minutes, at half speed when its owner is short of power and not at all without any. Every player sees the time left. Its strike goes to any square of the map, explored or not; everybody sees the square for 4 seconds before it hits. Its damage ignores armor and hurts everyone in the square, the owner's own too. An HQ loses at most half of its full HP to one strike.
+- **Capstones:** one for each player, 5,000 Scrap, after the Tier 3 lab; the setup screen can leave them out (Superweapons). A finished one charges for 6 minutes, at half speed when its owner is short of power and not at all without any. Every player sees the time left. Its strike goes to any square of the map, explored or not; everybody sees the square for 4 seconds before it hits. Its damage ignores armor and hurts everyone in the square, the owner's own too. An HQ loses at most half of its full HP to one strike.
   - **Seismic Strike (Civil):** 6 × 6 tiles, 2,000 to buildings, 600 to ground units, and rubble that halves the speed of ground units for 30 seconds.
   - **Wrecking Slug (Mechanical):** 3 × 3 tiles, 4,000 to buildings and ground units.
   - **Blackout Pulse (Electrical):** 10 × 10 tiles, 200 to everything, aircraft too; vehicles, mechs, aircraft, defenses and power plants are off for 20 seconds.

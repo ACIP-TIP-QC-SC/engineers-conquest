@@ -1,0 +1,10 @@
+{
+  "_note": "Tech buildings stand on the map from the start and belong to nobody until an Engineer goes in. They are never placed, sold or destroyed: at 0 HP the Engineer inside is driven out and the building is nobody's again, with holdPercent of its HP, and mends itself by restTenths tenths of a percent a second while it is empty. heals: soldiers near it, in tenths of a percent of full HP a second (reach: bayRadius in economy.json). mends: 1 when it mends vehicles near it as a repair building does. regrow: Scrap a second more for every salvage field its player's harvesters work in. Maps say where they stand (tech in data/maps).",
+  "holdPercent": 25,
+  "restTenths": 20,
+  "buildings": [
+    { "id": "oilDerrick", "name": "Tech Oil Derrick", "size": [2, 2], "hp": 1200, "sight": 10, "regrow": 6 },
+    { "id": "techHospital", "name": "Tech Hospital", "size": [3, 3], "hp": 1500, "sight": 10, "heals": 30 },
+    { "id": "techOutpost", "name": "Tech Outpost", "size": [3, 3], "hp": 1500, "sight": 12, "mends": 1 }
+  ]
+}

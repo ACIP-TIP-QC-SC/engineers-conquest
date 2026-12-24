@@ -55,6 +55,8 @@ export interface StressConfig {
     groupLagDistance: number;
     /** After waiting this long for stragglers, a group goes on slowly. */
     groupWaitTicks: number;
+    /** Units farther apart than this, and more for a big army, move as groups of their own. */
+    groupReach: number;
     /** Room a group of soldiers keeps from rock (vehicles keep the tank's radius). */
     soldierRadius: number;
     /** A straight line counts as clear when rock is at least this far from it. */

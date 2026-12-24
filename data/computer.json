@@ -1,5 +1,5 @@
 {
-  "_units": "How the computer plays at each level. Nobody gets free Scrap, faster building or sight through the fog: the levels differ only in what they do. Ticks are rules updates (15 per second); 0 for a time means never. armyBase and armyPerMinute (Scrap worth of army) are what it wants to have before it spends on anything beyond the first buildings. A wave goes once waveTicks have passed and the units at home are worth waveWorth plus waveGrowth for each wave before it, and sendPercent of them go; with waveCap 1 only so many as make up that worth. armyMax: it stops training once its army is worth so many percent of what it wants to have (0: never). jobScrap: for each so much Scrap in hand one more building trains at the same time. weights: how much of its army's worth it wants in each unit. garrison: soldiers in each defense that takes them. dodge: 1 to leave gas and squares about to be struck. flank: 1 to send a third of a big wave round the side. raidTicks and raidSize: how often how many quick units go for harvesters. support: how many of these units it keeps, for each level. extras: how many Helipads and Capacitor Banks it builds.",
+  "_units": "How the computer plays at each level. Nobody gets free Scrap, faster building or sight through the fog: the levels differ only in what they do. Ticks are rules updates (15 per second); 0 for a time means never. armyBase and armyPerMinute (Scrap worth of army) are what it wants to have before it spends on anything beyond the first buildings. A wave goes once waveTicks have passed and the units at home are worth waveWorth plus waveGrowth for each wave before it, and sendPercent of them go; with waveCap 1 only so many as make up that worth. armyMax: it stops training once its army is worth so many percent of what it wants to have (0: never). jobScrap: for each so much Scrap in hand one more building trains at the same time. weights: how much of its army's worth it wants in each unit. garrison: soldiers in each defense that takes them. dodge: 1 to leave gas and squares about to be struck. flank: 1 to send a third of a big wave round the side. raidTicks and raidSize: how often how many quick units go for harvesters. support: how many of these units it keeps, for each level. extras: how many Helipads and Capacitor Banks it builds. tech: how many tech buildings it wants to hold, sending an Engineer to each from minute 3 on.",
   "levels": [
     {
       "name": "Easy",
@@ -35,7 +35,8 @@
       "flank": 0,
       "raidTicks": 0,
       "raidSize": 0,
-      "extras": 0
+      "extras": 0,
+      "tech": 1
     },
     {
       "name": "Moderate",
@@ -71,7 +72,8 @@
       "flank": 0,
       "raidTicks": 0,
       "raidSize": 0,
-      "extras": 0
+      "extras": 0,
+      "tech": 2
     },
     {
       "name": "Hard",
@@ -107,7 +109,8 @@
       "flank": 1,
       "raidTicks": 0,
       "raidSize": 0,
-      "extras": 1
+      "extras": 1,
+      "tech": 3
     },
     {
       "name": "Expert",
@@ -143,7 +146,8 @@
       "flank": 1,
       "raidTicks": 2700,
       "raidSize": 5,
-      "extras": 1
+      "extras": 1,
+      "tech": 4
     }
   ],
   "weights": {

@@ -1,4 +1,5 @@
 import type { Base, Building } from './base';
+import { strikeBridges } from './bridges';
 import { BUILDINGS, COMBAT, ECONOMY, FACTIONS, UNITS, type Strike } from './catalog';
 import * as F from './fixed';
 import type { Fixed } from './fixed';
@@ -31,9 +32,14 @@ export function strikeCorner(strike: Strike, x: number, y: number, width: number
   return [corner(x, width), corner(y, height)];
 }
 
+/** What a player's Capstone charges in an update. */
+function chargeRate(base: Base, owner: number): number {
+  return (base.lowPower(owner) ? ECONOMY.lowPowerPercent : 100) * base.pace;
+}
+
 /** Updates until a Capstone can strike: 0 when it is ready. Short of power it charges at half speed. */
 export function strikeWait(base: Base, b: Building): number {
-  const rate = base.lowPower(b.owner) ? ECONOMY.lowPowerPercent : 100;
+  const rate = chargeRate(base, b.owner);
   return Math.trunc((FULL_CHARGE - b.charge + rate - 1) / rate);
 }
 
@@ -61,7 +67,7 @@ export function updateStrikes(base: Base): void {
   const w = base.world;
   base.buildings.forEach((b, id) => {
     if (b.state !== B_DONE || !BUILDINGS[b.type]!.strike || b.charge >= FULL_CHARGE || base.players[b.owner]!.powerMade === 0) return;
-    b.charge = Math.min(FULL_CHARGE, b.charge + (base.lowPower(b.owner) ? ECONOMY.lowPowerPercent : 100));
+    b.charge = Math.min(FULL_CHARGE, b.charge + chargeRate(base, b.owner));
     if (b.charge === FULL_CHARGE) w.emit(EV_STRIKE, b.type, 0, 0, b.owner, STRIKE_READY, id);
   });
   const all = base.strikes;
@@ -106,6 +112,7 @@ function work(base: Base, k: number): void {
     base.strikeBuilding(id, s.structure, by);
     if (gas && b.hp > 0) b.corroded = w.tick + COMBAT.corrode.ticks;
   }
+  if (since === 0) strikeBridges(base, x0, y0, x1, y1, s.structure, by);
   if (s.kind === 'blackout') base.updatePower();
 }
 
@@ -121,7 +128,7 @@ export function bestStrike(base: Base, p: number, s: Strike): [Fixed, Fixed] | n
   const w = base.world;
   const half = (s.tiles * F.ONE) >> 1;
   /** An HQ costs nothing, but losing it loses the match. */
-  const worth = (b: Building): number => BUILDINGS[b.type]!.cost || COMBAT.strikes.hqWorth;
+  const worth = (b: Building): number => BUILDINGS[b.type]!.role === 'tech' ? 0 : BUILDINGS[b.type]!.cost || COMBAT.strikes.hqWorth;
   const seen = base.buildings.filter((b, id) => b.state === B_DONE && (!w.foes(b.owner, p) || BUILDINGS[b.type]!.role === 'hq' || base.known(id, p)));
   let best: [Fixed, Fixed] | null = null;
   let most = COMBAT.strikes.leastWorth;
