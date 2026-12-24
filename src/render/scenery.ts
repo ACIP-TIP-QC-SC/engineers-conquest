@@ -47,8 +47,8 @@ const WILD: Record<string, Wild> = {
     slope: [{ plant: 'rocks', chance: 170, colours: grey, size: [1, 2] }, { plant: 'snowPine', chance: 120, colours: PINES, size: [0.7, 1.1] }],
     cliff: [{ plant: 'rocks', chance: 200, colours: grey, size: [0.5, 1] }, { plant: 'snowPine', chance: 45, colours: PINES, size: [0.55, 0.8] }],
     shore: [{ plant: 'reeds', chance: 260, colours: DRY, size: [0.7, 1.1] }, { plant: 'rock', chance: 100, colours: grey, size: [0.5, 1.2] }],
-    low: [{ plant: 'grass', chance: 90, colours: [0x7f8a66, 0x8f9a7a], size: [0.7, 1.2] }, { plant: 'pebbles', chance: 50, colours: grey, size: [0.7, 1.4] }],
-    high: [{ plant: 'grass', chance: 24, colours: [0xa0a07c, 0x8a8a66], size: [0.6, 1] }, { plant: 'pebbles', chance: 30, colours: grey, size: [0.7, 1.4] }],
+    low: [{ plant: 'grass', chance: 150, colours: [0x7f8a66, 0x8f9a7a, 0xa89a6c], size: [0.7, 1.3] }, { plant: 'pebbles', chance: 60, colours: grey, size: [0.7, 1.5] }],
+    high: [{ plant: 'grass', chance: 40, colours: [0xa0a07c, 0x8a8a66], size: [0.6, 1] }, { plant: 'pebbles', chance: 40, colours: grey, size: [0.7, 1.5] }],
     city: { roof: 0xe9eef1, tree: 0x8a9a94 },
   },
   desert: {
@@ -56,8 +56,8 @@ const WILD: Record<string, Wild> = {
     slope: [{ plant: 'rocks', chance: 220, colours: SAND, size: [1, 2.1] }],
     cliff: [{ plant: 'rocks', chance: 230, colours: SAND, size: [0.5, 1] }, { plant: 'cactus', chance: 30, colours: [0x5f7a44], size: [0.6, 0.9] }],
     shore: [{ plant: 'palm', chance: 300, colours: [0x5c7f3a, 0x6b8c3c], size: [0.9, 1.4] }, { plant: 'reeds', chance: 240, colours: [0x7c8a4a], size: [0.7, 1.1] }],
-    low: [{ plant: 'grass', chance: 45, colours: DRY, size: [0.7, 1.3] }, { plant: 'pebbles', chance: 75, colours: SAND, size: [0.7, 1.6] }],
-    high: [{ plant: 'grass', chance: 30, colours: DRY, size: [0.7, 1.2] }, { plant: 'pebbles', chance: 50, colours: SAND, size: [0.7, 1.4] }],
+    low: [{ plant: 'grass', chance: 75, colours: DRY, size: [0.7, 1.3] }, { plant: 'pebbles', chance: 95, colours: SAND, size: [0.7, 1.5] }],
+    high: [{ plant: 'grass', chance: 50, colours: DRY, size: [0.7, 1.2] }, { plant: 'pebbles', chance: 60, colours: SAND, size: [0.7, 1.5] }],
     city: { roof: 0xc9ac80, tree: 0x6d8648 },
   },
   canyon: {
@@ -65,8 +65,8 @@ const WILD: Record<string, Wild> = {
     slope: [{ plant: 'rocks', chance: 260, colours: RED, size: [1, 2.2] }],
     cliff: [{ plant: 'rocks', chance: 230, colours: RED, size: [0.5, 1.05] }, { plant: 'bush', chance: 80, colours: GREENS, size: [0.8, 1.4] }],
     shore: [{ plant: 'reeds', chance: 260, colours: [0x7c8a4a, 0x6a7a42], size: [0.7, 1.2] }, { plant: 'rock', chance: 130, colours: RED, size: [0.5, 1.3] }],
-    low: [{ plant: 'grass', chance: 60, colours: DRY, size: [0.7, 1.3] }, { plant: 'pebbles', chance: 75, colours: RED, size: [0.7, 1.6] }],
-    high: [{ plant: 'grass', chance: 170, colours: [0x74883e, 0x8a9a48], size: [0.7, 1.3] }, { plant: 'bush', chance: 12, colours: GREENS, size: [0.5, 0.8] }],
+    low: [{ plant: 'grass', chance: 95, colours: DRY, size: [0.7, 1.3] }, { plant: 'pebbles', chance: 95, colours: RED, size: [0.7, 1.5] }],
+    high: [{ plant: 'grass', chance: 330, colours: [0x74883e, 0x8a9a48, 0x68803a], size: [0.7, 1.3] }, { plant: 'flowers', chance: 16, colours: [0xe8c23a, 0xf0ead8], size: [0.8, 1.2] }, { plant: 'bush', chance: 14, colours: GREENS, size: [0.5, 0.8] }],
     city: { roof: 0x9a8c7c, tree: 0x5c7a3a },
   },
   pine: {
@@ -74,8 +74,8 @@ const WILD: Record<string, Wild> = {
     slope: [{ plant: 'pine', chance: 820, colours: PINES, size: [0.8, 1.4] }, { plant: 'rocks', chance: 60, colours: grey, size: [1, 1.8] }],
     cliff: [{ plant: 'rocks', chance: 170, colours: grey, size: [0.5, 1] }, { plant: 'pine', chance: 130, colours: PINES, size: [0.55, 0.9] }, { plant: 'bush', chance: 80, colours: GREENS, size: [0.8, 1.3] }],
     shore: [{ plant: 'reeds', chance: 330, colours: [0x6f8440, 0x7f9048], size: [0.8, 1.2] }, { plant: 'rock', chance: 110, colours: grey, size: [0.5, 1.3] }],
-    low: [{ plant: 'grass', chance: 200, colours: [0x5c7a3a, 0x6f8c44], size: [0.7, 1.4] }, { plant: 'bush', chance: 14, colours: GREENS, size: [0.5, 0.8] }, { plant: 'log', chance: 5, colours: GREENS, size: [0.8, 1.1] }],
-    high: [{ plant: 'grass', chance: 26, colours: [0x8f9a70], size: [0.6, 1] }, { plant: 'pebbles', chance: 34, colours: grey, size: [0.7, 1.4] }],
+    low: [{ plant: 'grass', chance: 380, colours: [0x5c7a3a, 0x6f8c44, 0x4f6e34], size: [0.7, 1.4] }, { plant: 'flowers', chance: 26, colours: [0xf0ead8, 0xb08ad0, 0xe8c23a], size: [0.8, 1.2] }, { plant: 'bush', chance: 18, colours: GREENS, size: [0.5, 0.8] }, { plant: 'log', chance: 6, colours: GREENS, size: [0.8, 1.1] }, { plant: 'pebbles', chance: 20, colours: grey, size: [0.7, 1.5] }],
+    high: [{ plant: 'grass', chance: 40, colours: [0x8f9a70], size: [0.6, 1] }, { plant: 'pebbles', chance: 40, colours: grey, size: [0.7, 1.5] }],
     city: { roof: 0x7a6e60, tree: 0x4c6a34 },
   },
   city: {
@@ -83,28 +83,28 @@ const WILD: Record<string, Wild> = {
     slope: [{ plant: 'rocks', chance: 170, colours: grey, size: [1, 1.9] }, { plant: 'bush', chance: 200, colours: GREENS, size: [0.9, 1.6] }],
     cliff: [{ plant: 'rocks', chance: 190, colours: grey, size: [0.5, 1] }, { plant: 'bush', chance: 130, colours: GREENS, size: [0.8, 1.4] }],
     shore: [{ plant: 'reeds', chance: 180, colours: [0x6f8440], size: [0.7, 1.1] }, { plant: 'rock', chance: 150, colours: grey, size: [0.5, 1.2] }],
-    low: [{ plant: 'grass', chance: 180, colours: [0x64803c, 0x7c9446], size: [0.7, 1.3] }, { plant: 'bush', chance: 10, colours: GREENS, size: [0.5, 0.8] }],
-    high: [{ plant: 'grass', chance: 120, colours: [0x8f9a4c, 0xa0a456], size: [0.7, 1.2] }, { plant: 'pebbles', chance: 20, colours: grey, size: [0.7, 1.3] }],
+    low: [{ plant: 'grass', chance: 340, colours: [0x64803c, 0x7c9446, 0x587536], size: [0.7, 1.3] }, { plant: 'flowers', chance: 30, colours: [0xf0ead8, 0xe86a5a, 0xe8c23a], size: [0.8, 1.2] }, { plant: 'bush', chance: 14, colours: GREENS, size: [0.5, 0.8] }, { plant: 'pebbles', chance: 14, colours: grey, size: [0.7, 1.5] }],
+    high: [{ plant: 'grass', chance: 260, colours: [0x8f9a4c, 0xa0a456], size: [0.7, 1.2] }, { plant: 'flowers', chance: 22, colours: [0xf0ead8, 0xe8c23a], size: [0.8, 1.2] }, { plant: 'pebbles', chance: 22, colours: grey, size: [0.7, 1.5] }],
     city: { roof: 0x8d877c, tree: 0x5c7a3a },
   },
 };
 
 /** Plants too small to throw a shadow worth drawing. */
-const SMALL: ReadonlySet<Plant> = new Set<Plant>(['grass', 'pebbles', 'reeds', 'bush', 'log']);
+const SMALL: ReadonlySet<Plant> = new Set<Plant>(['grass', 'flowers', 'pebbles', 'reeds', 'bush', 'log']);
 
 let material: THREE.Material | null = null;
-/** Each plant, full and simple. */
-const shapes = new Map<Plant, [THREE.BufferGeometry, THREE.BufferGeometry]>();
+/** Each plant in its levels of detail. */
+const shapes = new Map<Plant, THREE.BufferGeometry[]>();
 
-function shapeOf(plant: Plant): [THREE.BufferGeometry, THREE.BufferGeometry] {
+function shapeOf(plant: Plant): THREE.BufferGeometry[] {
   let g = shapes.get(plant);
   if (!g) {
-    const make = (simple: boolean): THREE.BufferGeometry => {
-      const k = new Kit(simple);
+    const make = (level: number): THREE.BufferGeometry => {
+      const k = new Kit(level);
       NATURE[plant](k);
       return k.geometry();
     };
-    shapes.set(plant, (g = [make(false), make(true)]));
+    shapes.set(plant, (g = [0, 1, 2].map(make)));
   }
   return g;
 }
@@ -121,9 +121,9 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
   const paint = (material ??= kitMaterial());
   const wild = WILD[map.shapes.look] ?? WILD.snow!;
   const white = new THREE.Color(0xffffff);
-  const add = ([full, simple]: readonly [THREE.BufferGeometry, THREE.BufferGeometry], count: number, fill: (m: ModelMesh) => void, into: THREE.Group, shadow: boolean): ModelMesh => {
-    const m = new ModelMesh(full, simple, paint, count);
-    m.begin(false);
+  const add = (levels: readonly THREE.BufferGeometry[], count: number, fill: (m: ModelMesh) => void, into: THREE.Group, shadow: boolean): ModelMesh => {
+    const m = new ModelMesh(levels, paint, count);
+    m.begin();
     fill(m);
     m.end();
     m.mesh.computeBoundingSphere();
@@ -139,7 +139,8 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
   const kitAt = (x: number, z: number): Kit => {
     const key = square(x, z);
     let k = built.get(key);
-    if (!k) built.set(key, (k = new Kit()));
+    // The middle level: they are many, large, and always drawn whole.
+    if (!k) built.set(key, (k = new Kit(1)));
     return k;
   };
   allRects(map.shapes, map.shapes.blocks).forEach(([x, y, w, h], i) => {
@@ -154,7 +155,7 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
   const still = new THREE.Matrix4();
   for (const k of built.values()) {
     const g = k.geometry();
-    add([g, g], 1, (m) => {
+    add([g], 1, (m) => {
       const [arr, n] = m.next(white, white);
       still.toArray(arr, n * 16);
     }, group, true);
@@ -199,8 +200,7 @@ export function buildScenery(map: MapDef, heights: Heights, group: THREE.Group, 
   const grow = new THREE.Vector3();
   for (const { plant, at } of spots.values()) {
     const tiny = SMALL.has(plant);
-    const [full, simple] = shapeOf(plant);
-    const mesh = add([copyOf(full), copyOf(simple)], at.length, (m) => {
+    const mesh = add(shapeOf(plant).map(copyOf), at.length, (m) => {
       for (const [x, y, z, size, turn, hex] of at) {
         const [arr, n] = m.next(colour.set(hex), white);
         m4.compose(place.set(x, y, z), spin.setFromAxisAngle(up, turn), grow.setScalar(size)).toArray(arr, n * 16);

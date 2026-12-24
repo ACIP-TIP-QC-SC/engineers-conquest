@@ -29,35 +29,115 @@ const steel: Look = { paint: STEEL, skin: 'panel' };
 const dark: Look = { paint: DARK, skin: 'panel' };
 const concrete: Look = { paint: CONCRETE, skin: 'concrete' };
 
+const steelPlain: Look = { paint: STEEL, skin: 'plain' };
+const fine = (look: Look): Look => ({ ...look, fine: true });
+const tiny = (look: Look): Look => ({ ...look, tiny: true });
+
 /** The slab a building stands on. */
 function slab(k: Kit, w: number, d: number, look: Look = concrete): void {
-  k.box(w - 0.12, 0.14, d - 0.12, 0, 0.05, 0, look);
+  const [hw, hd] = [w / 2 - 0.06, d / 2 - 0.06];
+  k.block(w - 0.06, 0.08, d - 0.06, w - 0.1, d - 0.1, 0, 0, 0.0, 0, { ...look, shade: 0.72 });
+  k.box(w - 0.12, 0.12, d - 0.12, 0, 0.06, 0, look);
+  // A kerb round the edge, joints between the plates, drains and painted corners.
+  k.both((s) => {
+    k.box(w - 0.12, 0.045, 0.09, 0, 0.135, s * (hd - 0.045), fine({ ...look, shade: 1.12 }));
+    k.box(0.09, 0.045, d - 0.12, s * (hw - 0.045), 0.135, 0, fine({ ...look, shade: 1.12 }));
+    k.both((t) => k.box(0.26, 0.05, 0.095, s * (hw - 0.13), 0.137, t * (hd - 0.045), tiny({ paint: HAZARD, skin: 'hazard', scale: 3 })));
+    k.box(0.34, 0.012, 0.11, s * hw * 0.42, 0.122, hd - 0.2, tiny({ paint: DARK, skin: 'grate', scale: 6 }));
+  });
+  for (let x = 1; x < w; x++) k.box(0.018, 0.008, d - 0.3, x - w / 2, 0.122, 0, tiny({ paint: DARK, skin: 'plain' }));
+  for (let z = 1; z < d; z++) k.box(w - 0.3, 0.008, 0.018, 0, 0.122, z - d / 2, tiny({ paint: DARK, skin: 'plain' }));
 }
 
 /** A roller door in the front wall at z. */
 function door(k: Kit, x: number, z: number, w: number, h: number, frame: Look = { paint: HAZARD, skin: 'hazard', scale: 1.5 }): void {
-  k.box(w + 0.16, h + 0.1, 0.06, x, h / 2 + 0.12, z, frame);
-  k.box(w, h, 0.08, x, h / 2 + 0.1, z + 0.02, { paint: SLATE, skin: 'vent', scale: 0.7 });
+  k.both((s) => k.box(0.09, h + 0.06, 0.1, x + s * (w / 2 + 0.045), h / 2 + 0.12, z + 0.015, frame));
+  k.box(w + 0.18, 0.1, 0.12, x, h + 0.15, z + 0.02, frame);
+  k.box(w, h, 0.06, x, h / 2 + 0.1, z + 0.01, { paint: SLATE, skin: 'vent', scale: 0.9 });
+  // The drum it rolls onto, a lamp over it, posts to keep trucks off, and a ramp.
+  k.box(w + 0.1, 0.13, 0.15, x, h + 0.26, z + 0.04, fine(dark));
+  k.box(0.16, 0.05, 0.08, x, h + 0.24, z + 0.14, fine({ paint: LIGHT, skin: 'lamp', glow: true }));
+  k.both((s) => {
+    k.tube(0.04, 0.04, 0.26, x + s * (w / 2 + 0.09), 0.24, z + 0.2, fine({ paint: HAZARD, skin: 'hazard', scale: 6 }), 8);
+    k.box(0.05, 0.07, 0.03, x + s * w * 0.3, 0.2, z + 0.05, tiny(steelPlain));
+  });
+  k.block(w, 0.03, 0.24, w * 0.96, 0.08, 0, x, 0.13, z + 0.16, fine({ paint: DARK, skin: 'grate', scale: 4 }));
 }
 
 /** A band of windows, lit from inside, in the front wall. */
 function windows(k: Kit, x: number, y: number, z: number, w: number, h = 0.22, lit = false): void {
-  k.box(w, h, 0.05, x, y, z, lit ? { paint: WARM, skin: 'lamp', glow: true, shade: 0.7 } : { paint: GLASS, skin: 'glass', scale: 0.8 });
-  for (let n = 0; n <= Math.round(w / 0.4); n++) k.box(0.035, h + 0.04, 0.07, x - w / 2 + (n * w) / Math.round(w / 0.4), y, z, { paint: DARK, skin: 'plain', fine: true });
+  const n = Math.max(1, Math.round(w / 0.32));
+  k.box(w, h, 0.03, x, y, z, lit ? { paint: WARM, skin: 'lamp', glow: true, shade: 0.62 } : { paint: GLASS, skin: 'glass', scale: 0.8 });
+  for (let q = 0; q <= n; q++) k.box(0.03, h + 0.03, 0.065, x - w / 2 + (q * w) / n, y, z, fine({ paint: DARK, skin: 'plain' }));
+  k.box(w, 0.018, 0.05, x, y + h * 0.18, z, tiny({ paint: DARK, skin: 'plain' }));
+  // Sill and lintel stand out of the wall; some blinds are down.
+  k.box(w + 0.1, 0.035, 0.11, x, y - h / 2 - 0.015, z + 0.02, fine({ paint: CREAM, skin: 'plain', shade: 0.9 }));
+  k.box(w + 0.1, 0.03, 0.08, x, y + h / 2 + 0.015, z + 0.01, fine({ paint: DARK, skin: 'plain' }));
+  for (let q = 0; q < n; q++) if ((q * 7 + Math.round(w * 10)) % 3 === 0) k.box(w / n - 0.04, h * 0.45, 0.04, x - w / 2 + ((q + 0.5) * w) / n, y + h * 0.26, z, tiny({ paint: CREAM, skin: 'vent', scale: 6 }));
 }
 
 /** Walls and a flat roof with a low edge. */
 function hall(k: Kit, w: number, h: number, d: number, x: number, z: number, walls: Look = {}, roof: Look = trim): void {
+  const low = h < 0.45;
   k.box(w, h, d, x, h / 2, z, walls);
-  k.box(w + 0.1, 0.1, d + 0.1, x, h, z, { paint: DARK, skin: 'plain' });
-  k.box(w - 0.12, 0.08, d - 0.12, x, h + 0.04, z, roof);
+  k.box(w + 0.07, 0.16, d + 0.07, x, 0.16, z, { ...concrete, shade: 0.75 });
+  // The roof lies inside a parapet with a coping.
+  k.box(w - 0.08, 0.06, d - 0.08, x, h + 0.02, z, roof);
+  k.both((s) => {
+    k.box(w + 0.1, 0.15, 0.09, x, h + 0.035, z + s * (d / 2 + 0.005), { paint: DARK, skin: 'plain' });
+    k.box(0.09, 0.15, d + 0.1, x + s * (w / 2 + 0.005), h + 0.035, z, { paint: DARK, skin: 'plain' });
+    k.box(w + 0.13, 0.025, 0.12, x, h + 0.12, z + s * (d / 2 + 0.005), fine({ ...roof, skin: 'plain', shade: 1.1 }));
+    k.box(0.12, 0.025, d + 0.13, x + s * (w / 2 + 0.005), h + 0.12, z, fine({ ...roof, skin: 'plain', shade: 1.1 }));
+    if (low) return;
+    // Posts at the corners, a rain pipe, a wall lamp and a meter box.
+    k.both((t) => k.box(0.075, h - 0.02, 0.075, x + s * (w / 2 - 0.02), h / 2, z + t * (d / 2 - 0.02), fine({ ...walls, skin: 'plain', shade: 0.8 })));
+    k.rod([x + s * (w / 2 + 0.04), 0.12, z + d * 0.3], [x + s * (w / 2 + 0.04), h + 0.02, z + d * 0.3], 0.024, fine(steelPlain));
+    k.box(0.05, 0.06, 0.08, x + s * (w / 2 + 0.03), Math.min(h - 0.12, 0.85), z - d * 0.1, tiny({ paint: LIGHT, skin: 'lamp', glow: true }));
+    k.box(0.06, 0.18, 0.14, x + s * (w / 2 + 0.03), 0.42, z + d * 0.12, tiny(steel));
+  });
+  if (w * d > 0.9) roofParts(k, x, h + 0.05, z, w - 0.2, d - 0.2);
+}
+
+/** What stands about on a flat roof: a hatch, a duct, a skylight, an aerial, cable trays. Which and where follows from its size. */
+function roofParts(k: Kit, x: number, y: number, z: number, w: number, d: number): void {
+  const n = Math.round(w * 13 + d * 29 + x * 7 + z * 3 + 99);
+  const [sx, sz] = [n % 2 ? 1 : -1, n % 3 ? 1 : -1];
+  k.box(0.2, 0.05, 0.2, x + sx * w * 0.34, y + 0.025, z - sz * d * 0.34, fine(steel));
+  k.box(0.1, 0.015, 0.02, x + sx * w * 0.34, y + 0.06, z - sz * d * 0.34, tiny({ paint: BLACK, skin: 'plain' }));
+  if (w * d > 1.6) {
+    k.box(0.3, 0.05, 0.42, x - sx * w * 0.32, y + 0.03, z + sz * d * 0.18, fine({ paint: DARK, skin: 'plain' }));
+    k.block(0.26, 0.05, 0.38, 0.05, 0.3, 0, x - sx * w * 0.32, y + 0.08, z + sz * d * 0.18, fine({ paint: GLASS, skin: 'glass', scale: 'fit' }));
+  }
+  k.pipe(0.045, 0.045, w * 0.5, x, y + 0.08, z - sz * d * 0.42, fine({ paint: STEEL, skin: 'ribs', scale: 6 }), 8);
+  k.both((s) => k.box(0.04, 0.07, 0.12, x + s * w * 0.18, y + 0.03, z - sz * d * 0.42, tiny(dark)));
+  k.rod([x + sx * w * 0.44, y, z + sz * d * 0.44], [x + sx * w * 0.44, y + 0.55, z + sz * d * 0.44], 0.01, fine({ paint: BLACK, skin: 'plain' }));
+  k.box(0.13, 0.012, 0.012, x + sx * w * 0.44, y + 0.44, z + sz * d * 0.44, tiny({ paint: BLACK, skin: 'plain' }));
+  for (const q of [0.15, 0.3]) k.tube(0.03, 0.03, 0.12, x + sx * w * q, y + 0.06, z + sz * d * 0.4, tiny(steelPlain), 7);
 }
 
 /** Walls under a pitched roof, its ridge along x. */
 function shed(k: Kit, w: number, h: number, d: number, x: number, z: number, rise: number, walls: Look = {}, roof: Look = { paint: 'trim', skin: 'ribs' }): void {
   k.box(w, h, d, x, h / 2, z, walls);
+  k.box(w + 0.07, 0.16, d + 0.07, x, 0.16, z, { ...concrete, shade: 0.75 });
   k.block(w + 0.16, rise, d + 0.2, w + 0.16, 0.08, 0, x, h + rise / 2, z, roof);
   k.box(w + 0.2, 0.06, 0.12, x, h + rise, z, { paint: DARK, skin: 'plain' });
+  const lean = Math.atan2(rise, d / 2 + 0.06);
+  const up = Math.hypot(rise, d / 2 + 0.06);
+  k.both((s) => {
+    // Gutters with rain pipes, bargeboards on the gables, and strips of skylight.
+    k.rod([x - w / 2 - 0.08, h - 0.01, z + s * (d / 2 + 0.11)], [x + w / 2 + 0.08, h - 0.01, z + s * (d / 2 + 0.11)], 0.032, fine(steelPlain));
+    k.both((t) => {
+      k.rod([x + t * (w / 2 - 0.06), 0.12, z + s * (d / 2 + 0.05)], [x + t * (w / 2 - 0.06), h, z + s * (d / 2 + 0.09)], 0.022, fine(steelPlain));
+      k.box(0.05, 0.08, up, x + t * (w / 2 + 0.07), h + rise / 2, z + s * (d / 4 + 0.03), fine({ paint: DARK, skin: 'plain', turn: [s * lean, 0, 0] }));
+      k.box(0.075, h, 0.075, x + t * (w / 2 - 0.02), h / 2, z + s * (d / 2 - 0.02), fine({ ...walls, skin: 'plain', shade: 0.8 }));
+    });
+    for (const q of w > 1.8 ? [-0.3, 0.05, 0.38] : [0.0]) k.box(0.22, 0.03, up * 0.5, x + q * w, h + rise * 0.52 + 0.02, z + s * (d / 4 + 0.05), fine({ paint: GLASS, skin: 'glass', scale: 'fit', turn: [s * lean, 0, 0] }));
+    k.box(0.04, 0.16, 0.22, x + s * (w / 2 + 0.02), h + rise * 0.3, z, fine({ paint: DARK, skin: 'vent', scale: 5 }));
+  });
+  for (const q of w > 1.8 ? [-0.22, 0.22] : [0]) {
+    k.tube(0.075, 0.065, 0.14, x + q * w, h + rise + 0.08, z, fine(steelPlain), 9);
+    k.tube(0.1, 0.03, 0.07, x + q * w, h + rise + 0.18, z, fine(dark), 9);
+  }
 }
 
 /** A factory roof: teeth with glass on their left sides. */
@@ -67,39 +147,68 @@ function sawtooth(k: Kit, w: number, d: number, x: number, y: number, z: number,
     const cx = x - w / 2 + seg * (n + 0.5);
     k.block(seg, 0.42, d, 0.08, d, -seg / 2 + 0.06, cx, y + 0.21, z, roof);
     k.box(0.03, 0.28, d - 0.2, cx - seg / 2 + 0.01, y + 0.21, z, { paint: WARM, skin: 'glass', scale: 0.8 });
+    k.box(0.07, 0.05, d + 0.06, cx - seg / 2 + 0.05, y + 0.42, z, fine({ paint: DARK, skin: 'plain' }));
+    k.box(0.06, 0.05, d + 0.04, cx + seg / 2 - 0.03, y + 0.03, z, tiny(steelPlain));
+    for (let q = 1; q < 5; q++) k.box(0.045, 0.3, 0.025, cx - seg / 2 + 0.005, y + 0.21, z - d / 2 + (q * d) / 5, fine({ paint: DARK, skin: 'plain' }));
+    if (n % 2 === 0) k.tube(0.07, 0.07, 0.12, cx + seg * 0.1, y + 0.3, z + d * 0.25, fine(steelPlain), 8);
   }
 }
 
 function chimney(k: Kit, x: number, z: number, r: number, h: number, look: Look = { paint: 0x9a9186, skin: 'brick', scale: 1.4 }): void {
-  k.tube(r * 1.25, r, h, x, h / 2, z, look, 12);
-  k.tube(r * 1.12, r * 1.12, h * 0.1, x, h * 0.86, z, { paint: 'trim', skin: 'plain' }, 12);
-  k.tube(r * 1.16, r * 1.16, 0.08, x, h, z, { paint: DARK, skin: 'plain' }, 12);
+  k.tube(r * 1.25, r, h, x, h / 2, z, look, 14);
+  k.box(r * 3, 0.28, r * 3, x, 0.18, z, { ...concrete, shade: 0.8 });
+  k.tube(r * 1.12, r * 1.12, h * 0.1, x, h * 0.86, z, { paint: 'trim', skin: 'plain' }, 14);
+  k.tube(r * 1.16, r * 1.16, 0.08, x, h, z, { paint: DARK, skin: 'plain' }, 14);
   k.tube(r * 0.8, r * 0.8, 0.04, x, h + 0.04, z, { paint: BLACK, skin: 'plain' }, 10);
+  // Iron bands, rungs up the front, and a red lamp for aircraft.
+  for (const t of [0.3, 0.5, 0.7]) k.tube(r * (1.27 - 0.25 * t), r * (1.27 - 0.25 * t), 0.035, x, h * t, z, fine({ paint: DARK, skin: 'plain' }), 14);
+  for (let q = 0; q < h * 5; q++) k.box(0.1, 0.014, 0.05, x, 0.35 + q * 0.2, z + r * (1.25 - 0.25 * Math.min(1, (0.35 + q * 0.2) / h)) + 0.02, tiny(steelPlain));
+  k.box(0.05, 0.06, 0.05, x + r * 1.15, h + 0.06, z, fine({ paint: 0xff4a2a, skin: 'lamp', glow: true }));
 }
 
 /** An upright tank with bands and a domed top. */
 function silo(k: Kit, x: number, z: number, r: number, h: number, look: Look = { skin: 'panel' }, band: Look = { paint: 'trim', skin: 'plain' }): void {
-  k.tube(r, r, h, x, h / 2, z, look, 14);
-  k.dome(r, x, h, z, look, 0.45, 14);
-  for (const at of [0.3, 0.82]) k.tube(r * 1.04, r * 1.04, 0.09, x, h * at, z, band, 14);
-  k.tube(0.07, 0.07, 0.14, x, h + r * 0.45, z, { paint: DARK, skin: 'plain', fine: true }, 6);
+  k.tube(r, r, h, x, h / 2, z, look, 16);
+  k.tube(r * 1.1, r * 1.1, 0.14, x, 0.16, z, { ...concrete, shade: 0.8 }, 16);
+  k.dome(r, x, h, z, look, 0.45, 16);
+  for (const at of [0.3, 0.82]) k.tube(r * 1.04, r * 1.04, 0.09, x, h * at, z, band, 16);
+  k.tube(r * 1.02, r * 1.02, 0.03, x, h * 0.56, z, fine({ paint: DARK, skin: 'plain' }), 16);
+  // A hatch on top inside a rail, and a ladder in its cage.
+  k.tube(0.09, 0.09, 0.1, x, h + r * 0.45, z, fine({ paint: DARK, skin: 'plain' }), 8);
+  k.ring(r * 0.62, 0.012, x, h + r * 0.36 + 0.13, z, fine(steelPlain), 16);
+  for (let q = 0; q < 6; q++) {
+    const a = (q * PI) / 3;
+    k.rod([x + Math.cos(a) * r * 0.62, h + r * 0.3, z + Math.sin(a) * r * 0.62], [x + Math.cos(a) * r * 0.62, h + r * 0.36 + 0.13, z + Math.sin(a) * r * 0.62], 0.009, tiny(steelPlain));
+  }
+  const [lx, lz] = [x + r * 0.5, z + r * 0.92];
+  k.both((s) => k.rod([lx + s * 0.055, 0.1, lz], [lx + s * 0.055, h + 0.1, lz], 0.011, fine(steelPlain)));
+  for (let q = 0; q < h * 6; q++) k.box(0.11, 0.012, 0.012, lx, 0.25 + q * 0.16, lz, tiny(steelPlain));
+  for (let q = 1; q < h * 2; q++) k.ring(0.1, 0.008, lx, 0.5 + q * 0.42, lz + 0.05, tiny(steelPlain), 8);
+  k.tube(0.05, 0.05, 0.05, x - r * 0.95, 0.45, z + r * 0.3, tiny({ paint: 0xc8402c, skin: 'hub', scale: 'fit', turn: [0, 0, PI / 2] }), 9);
 }
 
 /** A tank lying along x on cradles. */
 function drum(k: Kit, x: number, y: number, z: number, long: number, r: number, look: Look = {}): void {
-  k.pipe(r, r, long, x, y, z, look, 14);
+  k.pipe(r, r, long, x, y, z, look, 16);
   k.both((s) => {
     k.ball(r, x + (s * long) / 2, y, z, { ...look, skin: 'plain' }, 1, 12);
-    k.pipe(r * 1.05, r * 1.05, 0.08, x + s * long * 0.28, y, z, { paint: 'trim', skin: 'plain' }, 14);
-    k.box(0.14, y, r * 1.5, x + s * long * 0.28, y / 2, z, dark);
+    k.pipe(r * 1.05, r * 1.05, 0.08, x + s * long * 0.28, y, z, { paint: 'trim', skin: 'plain' }, 16);
+    k.block(0.2, y, r * 1.7, 0.12, r * 1.5, 0, x + s * long * 0.28, y / 2, z, dark);
+    if (r > 0.18) k.rod([x + s * 0.12, y + r * 0.96, z], [x + s * 0.12, y + r * 1.5, z], 0.018, tiny(steelPlain));
   });
+  k.tube(r * 0.3, r * 0.3, r * 0.3, x, y + r * 1.02, z, fine(steelPlain), 9);
+  k.ring(r * 0.24, r * 0.05, x, y + r * 1.36, z, fine({ paint: 0xc8402c, skin: 'plain' }), 10);
+  k.pipe(r * 0.2, r * 0.2, 0.03, x + long / 2 + r * 0.98, y, z, fine({ paint: 0xf4f0e2, skin: 'plain' }), 9);
 }
 
 /** A fan in a round housing, blowing up. */
 function fan(k: Kit, x: number, y: number, z: number, r: number, turns = 1.6): void {
-  k.tube(r * 1.14, r * 1.14, 0.18, x, y + 0.09, z, { paint: DARK, skin: 'vent', scale: 3 }, 14);
+  k.tube(r * 1.14, r * 1.14, 0.18, x, y + 0.09, z, { paint: DARK, skin: 'vent', scale: 3 }, 16);
   k.tube(r, r, 0.02, x, y + 0.185, z, { paint: BLACK, skin: 'plain' }, 14);
-  for (let b = 0; b < 2; b++) k.box(r * 1.9, 0.02, r * 0.3, x, y + 0.21, z, { paint: STEEL, skin: 'plain', turn: [0, (b * PI) / 2, 0], rig: Kit.rotor(x, z, turns) });
+  for (let b = 0; b < 3; b++) k.box(r * 1.9, 0.02, r * 0.3, x, y + 0.21, z, { paint: STEEL, skin: 'plain', turn: [0, (b * PI) / 3, 0], rig: Kit.rotor(x, z, turns) });
+  k.tube(r * 0.22, r * 0.18, 0.05, x, y + 0.23, z, fine({ paint: 'trim', skin: 'plain' }), 9);
+  for (const q of [1.13, 0.72, 0.4]) k.ring(r * q, 0.01 + (q > 1 ? 0.014 : 0), x, y + 0.255, z, q > 1 ? fine(steelPlain) : tiny(steelPlain), 16);
+  k.box(r * 2.2, 0.012, 0.016, x, y + 0.255, z, tiny(steelPlain));
 }
 
 /** A cogwheel standing upright, facing the player; it lies flat with `flat`. `spin` in turns a second. */
@@ -171,19 +280,31 @@ function coil(k: Kit, x: number, y: number, z: number, r: number, tall: number, 
 }
 
 function crates(k: Kit, x: number, z: number): void {
-  k.box(0.3, 0.3, 0.3, x, 0.26, z, { paint: 0xa98455, skin: 'wood', scale: 3, turn: [0, 0.2, 0] });
-  k.box(0.26, 0.26, 0.26, x + 0.32, 0.24, z + 0.05, { paint: 0x8f6f48, skin: 'wood', scale: 3, turn: [0, -0.3, 0] });
-  k.box(0.22, 0.22, 0.22, x + 0.1, 0.52, z, { paint: 0xa98455, skin: 'wood', scale: 3, turn: [0, 0.6, 0], fine: true });
+  k.box(0.72, 0.04, 0.42, x + 0.16, 0.14, z + 0.02, fine({ paint: 0x7a5f3c, skin: 'wood', scale: 4 }));
+  for (const [dx, y, dz, a, turn, paint] of [[0, 0.3, 0, 0.3, 0.2, 0xa98455], [0.34, 0.28, 0.05, 0.26, -0.3, 0x8f6f48], [0.1, 0.55, 0, 0.21, 0.6, 0xa98455]] as const) {
+    const look: Look = { paint, skin: 'wood', scale: 3, turn: [0, turn, 0] };
+    k.box(a, a, a, x + dx, y, z + dz, look);
+    for (const q of [-0.42, 0.42]) k.box(a * 1.06, a * 0.12, a * 1.06, x + dx, y + a * q, z + dz, tiny({ ...look, shade: 0.75 }));
+  }
 }
 
 function barrels(k: Kit, x: number, z: number, paint: Look['paint'] = 'trim'): void {
-  for (const [dx, dz] of [[0, 0], [0.24, 0.04], [0.1, 0.22]] as const) k.tube(0.11, 0.11, 0.3, x + dx, 0.26, z + dz, { paint, skin: 'ribs', scale: 2 }, 8);
+  for (const [n, [dx, dz]] of ([[0, 0], [0.24, 0.04], [0.1, 0.22]] as const).entries()) {
+    k.tube(0.11, 0.11, 0.3, x + dx, 0.27, z + dz, { paint, skin: 'panel', scale: 2, shade: 1 - n * 0.1 }, 10);
+    for (const y of [0.13, 0.27, 0.41]) k.tube(0.118, 0.118, 0.02, x + dx, y, z + dz, fine({ paint, skin: 'plain', shade: 0.8 }), 10);
+    k.tube(0.025, 0.025, 0.02, x + dx + 0.05, 0.43, z + dz, tiny({ paint: BLACK, skin: 'plain' }), 6);
+  }
 }
 
 /** A flood lamp on a pole. */
 function flood(k: Kit, x: number, z: number, tall = 1.3): void {
-  k.tube(0.035, 0.03, tall, x, tall / 2, z, { paint: DARK, skin: 'plain' }, 5);
-  k.box(0.22, 0.1, 0.1, x, tall, z, { paint: LIGHT, skin: 'lamp', glow: true });
+  k.box(0.16, 0.12, 0.16, x, 0.15, z, fine({ ...concrete, shade: 0.8 }));
+  k.tube(0.04, 0.028, tall, x, tall / 2, z, { paint: DARK, skin: 'plain' }, 6);
+  k.box(0.42, 0.03, 0.03, x, tall, z, dark);
+  k.both((s) => {
+    k.block(0.15, 0.11, 0.1, 0.12, 0.07, 0, x + s * 0.14, tall + 0.03, z, { paint: DARK, skin: 'plain', turn: [0.5, 0, 0] });
+    k.box(0.12, 0.075, 0.02, x + s * 0.14, tall + 0.01, z + 0.055, { paint: LIGHT, skin: 'lamp', glow: true, turn: [0.5, 0, 0] });
+  });
 }
 
 /** A mast with the owner's flag. */
@@ -194,13 +315,27 @@ function flag(k: Kit, x: number, y: number, z: number, tall = 0.9): void {
 
 /** An air unit for a roof. */
 function vent(k: Kit, x: number, y: number, z: number, w = 0.4): void {
-  k.box(w, w * 0.6, w, x, y + w * 0.3, z, { paint: STEEL, skin: 'vent', scale: 2.5 });
+  k.box(w, w * 0.6, w, x, y + w * 0.36, z, { paint: STEEL, skin: 'vent', scale: 2.5 });
+  k.box(w * 1.06, w * 0.07, w * 1.06, x, y + w * 0.68, z, fine({ paint: STEEL, skin: 'plain', shade: 1.1 }));
+  k.tube(w * 0.34, w * 0.34, w * 0.05, x, y + w * 0.73, z, fine({ paint: BLACK, skin: 'hub', scale: 'fit' }), 12);
+  k.both((s) => k.box(w * 0.1, w * 0.1, w * 0.9, x + s * w * 0.36, y + w * 0.04, z, tiny(dark)));
+  k.rod([x + w * 0.5, y + w * 0.25, z], [x + w * 0.85, y + w * 0.05, z], w * 0.06, tiny({ paint: COPPER, skin: 'plain' }));
 }
 
 /** A pipe laid over several corners. */
 function pipe(k: Kit, r: number, look: Look, ...points: readonly (readonly [number, number, number])[]): void {
-  for (let n = 0; n + 1 < points.length; n++) k.rod(points[n]!, points[n + 1]!, r, look);
-  for (const p of points.slice(1, -1)) k.ball(r * 1.15, ...p, look, 1, 6);
+  points.forEach((p, n) => {
+    const next = points[n + 1];
+    if (next) k.rod(p, next, r, look, 8);
+    const other = next ?? points[n - 1]!;
+    const long = Math.hypot(other[0] - p[0], other[1] - p[1], other[2] - p[2]);
+    // Flanges where two lengths meet, and at the ends.
+    const by = (d: number): [number, number, number] => [0, 1, 2].map((q) => p[q]! + ((other[q]! - p[q]!) * d) / long) as [number, number, number];
+    k.rod(by(r * 1.5), by(r * 2.1), r * 1.45, fine({ ...look, shade: 0.8 }), 8);
+    if (n > 0 && next) k.ball(r * 1.15, ...p, look, 1, 8);
+    // Trestles under long level runs.
+    if (next && Math.abs(next[1] - p[1]) < 0.01 && p[1] < 0.9 && long > 0.7) k.rod([(p[0] + next[0]) / 2, 0.1, (p[2] + next[2]) / 2], [(p[0] + next[0]) / 2, p[1], (p[2] + next[2]) / 2], r * 0.6, fine(dark));
+  });
 }
 
 /** Sandbags in a ring of radius r, open toward the front. */

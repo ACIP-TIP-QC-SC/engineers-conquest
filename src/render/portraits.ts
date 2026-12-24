@@ -65,7 +65,7 @@ export class Portraits {
     const homes = parts.map((m) => m.mesh.parent);
     const box = new THREE.Box3();
     for (const m of parts) {
-      m.begin(false);
+      m.begin();
       const [matrix, k] = m.next(s.body, s.trim);
       new THREE.Matrix4().makeScale(s.size, s.size, s.size).toArray(matrix, k * 16);
       m.end();
@@ -94,7 +94,7 @@ export class Portraits {
     r.shadowMap.enabled = shadows;
     parts.forEach((m, k) => {
       homes[k]?.add(m.mesh);
-      m.begin(false);
+      m.begin();
       m.end();
     });
 

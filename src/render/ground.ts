@@ -16,41 +16,52 @@ export const GRAIN = 1;
 export const STONE = 2;
 export const PAVED = 3;
 
-const SIZE = 256;
+const SIZE = 512;
 /** How many tiles one close-up picture covers. */
-const COVERS = 5;
+const COVERS = 8;
 
 /** Height (0..1) at each dot of a close-up, and how bright it is there (0.5 is the ground's own colour). */
 const SURFACE: Record<Layer, (u: number, v: number) => [height: number, light: number]> = {
   turf: (u, v) => {
-    // Short blades: thin noise drawn out one way or the other, in clumps.
-    const clump = fbm(u * 6, v * 6, 3, 11, 6);
-    const lean = noise(u * 10, v * 10, 15, 10) > 0.5;
-    const blade = lean ? noise(u * 96, v * 32, 12, 0) * 0.5 + noise(u * 64, v * 24, 13, 0) * 0.5 : noise(u * 32, v * 96, 14, 0) * 0.5 + noise(u * 24, v * 64, 16, 0) * 0.5;
-    return [clump * 0.45 + blade * 0.55, 0.5 + (blade - 0.5) * 0.62 + (clump - 0.5) * 0.35];
+    // The soil between the blades; the blades themselves are laid on it by sow().
+    const clump = fbm(u * 9, v * 9, 3, 11, 9);
+    const soil = noise(u * 128, v * 128, 12, 128);
+    return [clump * 0.3 + soil * 0.1, 0.3 + clump * 0.14 + soil * 0.08];
   },
   grain: (u, v) => {
-    const drift = fbm(u * 4, v * 4, 4, 21, 4);
-    const ripple = Math.sin((v * 14 + drift * 3.2 + Math.sin(u * 6.2832) * 0.4) * 6.2832) * 0.5 + 0.5;
-    const speck = noise(u * 128, v * 128, 25, 128);
-    return [drift * 0.55 + ripple * 0.3 + speck * 0.15, 0.5 + (drift - 0.5) * 0.28 + (ripple - 0.5) * 0.04 + (speck - 0.5) * 0.16];
+    const drift = fbm(u * 6, v * 6, 4, 21, 6);
+    // Ripples left by the wind, broken up and fading in and out.
+    const wave = Math.sin((v * 26 + drift * 4.5 + Math.sin(u * 6.2832) * 0.5) * 6.2832) * 0.5 + 0.5;
+    const here = Math.max(0, Math.min(1, noise(u * 7, v * 7, 23, 7) * 2.4 - 0.7));
+    const speck = noise(u * 256, v * 256, 25, 256);
+    // Small stones and crumbs, half buried.
+    const [near, , id] = cells(u * 26, v * 26, 27, 26);
+    const crumb = id > 0.8 ? Math.max(0, 1 - near * (4.4 - id)) : 0;
+    return [drift * 0.45 + wave * here * 0.2 + speck * 0.1 + crumb * 0.5, 0.49 + (drift - 0.5) * 0.24 + (wave - 0.5) * here * 0.06 + (speck - 0.5) * 0.15 - crumb * 0.13];
   },
   stone: (u, v) => {
-    const wob = (fbm(u * 8, v * 8, 3, 33, 8) - 0.5) * 0.9;
-    const [near, next, id] = cells(u * 7 + wob, v * 7 + wob, 31, 7);
+    const wob = (fbm(u * 12, v * 12, 3, 33, 12) - 0.5) * 0.9;
+    const [near, next, id] = cells(u * 11 + wob, v * 11 + wob, 31, 11);
     const crack = Math.min(1, (next - near) * 4.5);
-    const rough = fbm(u * 16, v * 16, 3, 35, 16);
-    return [crack * (0.45 + id * 0.35) + rough * 0.2, 0.3 + crack * 0.16 + (id - 0.5) * 0.2 + (rough - 0.5) * 0.4 + 0.06];
+    const [n2, x2, id2] = cells(u * 34 + wob, v * 34 + wob, 37, 34);
+    const chips = Math.min(1, (x2 - n2) * 3.5);
+    const rough = fbm(u * 32, v * 32, 3, 35, 32);
+    return [crack * (0.4 + id * 0.35) + chips * 0.12 + rough * 0.16, 0.27 + crack * 0.15 + (id - 0.5) * 0.18 + chips * 0.06 + (id2 - 0.5) * 0.08 + (rough - 0.5) * 0.36 + 0.06];
   },
   paved: (u, v) => {
-    const [sx, sy] = [u * 5, v * 5];
-    const seam = Math.min(Math.min(sx % 1, 1 - (sx % 1)), Math.min(sy % 1, 1 - (sy % 1)));
-    const slab = noise(Math.floor(sx) + 0.0, Math.floor(sy) + 0.0, 41, 5);
-    const rough = fbm(u * 20, v * 20, 3, 43, 20);
-    const [near, next] = cells(u * 3 + rough * 0.25, v * 3 + rough * 0.25, 45, 3);
-    const crack = next - near < 0.018 ? 0 : 1;
-    const flat = seam < 0.022 ? 0.2 : 1;
-    return [flat * (0.7 + crack * 0.2) + rough * 0.1, (flat < 1 ? 0.3 : 0.5 + (slab - 0.5) * 0.1) + (rough - 0.5) * 0.24 - (1 - crack) * 0.1];
+    const [sx, sy] = [u * 8, v * 8];
+    const rough = fbm(u * 40, v * 40, 3, 43, 40);
+    const wear = (rough - 0.5) * 0.03;
+    const seam = Math.min(Math.min(sx % 1, 1 - (sx % 1)), Math.min(sy % 1, 1 - (sy % 1))) + wear;
+    const slab = noise(Math.floor(sx), Math.floor(sy), 41, 8);
+    const [near, next, id] = cells(u * 5 + rough * 0.25, v * 5 + rough * 0.25, 45, 5);
+    const crack = next - near < 0.014 && id > 0.35 ? 0 : 1;
+    // Oil and damp, and grit in the seams.
+    const stain = Math.min(0.13, Math.max(0, fbm(u * 7, v * 7, 3, 47, 7) - 0.56) * 0.9);
+    const flat = seam < 0.02 ? 0.2 : 1;
+    const lip = seam >= 0.02 && seam < 0.045 ? 0.07 : 0;
+    const speck = noise(u * 256, v * 256, 49, 256);
+    return [flat * (0.7 + crack * 0.2) + rough * 0.1, (flat < 1 ? 0.27 : 0.5 + (slab - 0.5) * 0.13 + lip) + (rough - 0.5) * 0.2 + (speck - 0.5) * 0.09 - (1 - crack) * 0.13 - stain];
   },
   water: (u, v) => {
     const a = fbm(u * 5, v * 7, 3, 51, 0) * 0.5 + fbm(u * 9 + 3, v * 6, 3, 53, 0) * 0.5;
@@ -58,7 +69,7 @@ const SURFACE: Record<Layer, (u: number, v: number) => [height: number, light: n
   },
 };
 /** How strongly each surface's bumps show. */
-const BUMPS: Record<Layer, number> = { turf: 2.2, grain: 1.3, stone: 4.2, paved: 1.6, water: 3 };
+const BUMPS: Record<Layer, number> = { turf: 1.5, grain: 1.7, stone: 4, paved: 1.6, water: 3 };
 
 /** Makes a picture repeat without a seam: its far edges are faded into the near ones. */
 function wrapped(make: (u: number, v: number) => [number, number], u: number, v: number): [number, number] {
@@ -77,6 +88,33 @@ function wrapped(make: (u: number, v: number) => [number, number], u: number, v:
   return out;
 }
 
+/** Lays blades of grass over the turf, each a short stroke that is thin and bright at its tip, leaning with its neighbours. */
+function sow(h: Float32Array, l: Float32Array): void {
+  let seed = 7;
+  const dice = (): number => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const BLADES = 15000;
+  for (let n = 0; n < BLADES; n++) {
+    const [x, y] = [dice() * SIZE, dice() * SIZE];
+    const clump = fbm((x / SIZE) * 9, (y / SIZE) * 9, 2, 11, 9);
+    if (dice() > 0.35 + clump) continue;
+    const way = noise((x / SIZE) * 11, (y / SIZE) * 11, 15, 11) * 12.6 + (dice() - 0.5) * 2.6;
+    const long = 7 + dice() * 12;
+    const [cx, cy, bend] = [Math.cos(way), Math.sin(way), (dice() - 0.5) * 0.09];
+    const tone = 0.42 + dice() * 0.2 + (clump - 0.5) * 0.25;
+    const up = 0.35 + (n / BLADES) * 0.4;
+    for (let t = 0; t < long; t += 0.7) {
+      const q = t / long;
+      const half = q < 0.7 ? 1 : 0;
+      const [px, py] = [x + cx * t - cy * bend * t * t, y + cy * t + cx * bend * t * t];
+      for (let w = 0; w <= half; w++) {
+        const k = ((Math.floor(py + cx * w) + SIZE) % SIZE) * SIZE + ((Math.floor(px - cy * w) + SIZE) % SIZE);
+        h[k] = up + q * 0.25;
+        l[k] = tone + q * 0.16 - w * 0.06;
+      }
+    }
+  }
+}
+
 let made: THREE.DataArrayTexture | null = null;
 
 /** All close-ups in one texture: bumps in red and green, brightness in blue, height in alpha. */
@@ -88,6 +126,7 @@ function closeUps(): THREE.DataArrayTexture {
   LAYERS.forEach((name, layer) => {
     const make = SURFACE[name];
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) [h[y * SIZE + x], l[y * SIZE + x]] = wrapped(make, x / SIZE, y / SIZE);
+    if (name === 'turf') sow(h, l);
     const bump = BUMPS[name];
     for (let y = 0; y < SIZE; y++) {
       for (let x = 0; x < SIZE; x++) {
@@ -167,6 +206,9 @@ w *= w;
 w /= max(1e-4, w.x + w.y + w.z + w.w);
 vec4 close = a * w.x + b * w.y + c * w.z + d * w.w;
 paint *= close.b * 2.0;
+// Large, faint patches keep the close-up from showing that it repeats.
+float far = texture(uClose, vec3(vAt.xz / 61.0 + 0.37, 4.0)).a + texture(uClose, vec3(vAt.zx / 23.0, 4.0)).a - 1.0;
+paint *= 1.0 + far * 0.34;
 // Layers of rock in cliffs.
 paint *= 1.0 - steep * 0.2 * (0.5 + 0.5 * sin(vAt.y * 8.0 + (vAt.x + vAt.z) * 0.7 + close.a * 3.0));
 vec2 tilt = close.rg * 2.0 - 1.0;
@@ -185,7 +227,7 @@ diffuseColor.rgb = paint;`,
 
 /** Water with small waves that run two ways, see-through by the shore (`deep`, 0..1, at each corner), with foam along it. */
 export function waterMaterial(colour: THREE.ColorRepresentation): THREE.MeshPhongMaterial {
-  const m = new THREE.MeshPhongMaterial({ color: colour, specular: 0x16140f, shininess: 150, transparent: true });
+  const m = new THREE.MeshPhongMaterial({ color: colour, specular: 0x4a463c, shininess: 210, transparent: true });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uClose = { value: closeUps() };
     shader.uniforms.uTime = kitTime;

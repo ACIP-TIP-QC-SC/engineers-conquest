@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Blasts } from '../../src/render/blasts';
-import { Effects, MAX_PUFFS } from '../../src/render/effects';
+import { Effects, FILM_BLAST, MAX_PUFFS } from '../../src/render/effects';
 import { gearOf, Kit } from '../../src/render/kit';
 import { UNIT_MODELS } from '../../src/render/models/units';
 
@@ -12,10 +12,29 @@ const make = (): { fx: Effects; blasts: Blasts; meshes: THREE.Mesh[] } => {
 };
 const values = (m: THREE.Mesh): Float32Array => (m.geometry.getAttribute('aFrom') as THREE.InterleavedBufferAttribute).data.array as Float32Array;
 
+describe('moving pictures', () => {
+  it('wait for their sheet, then play and are over', () => {
+    const { fx, meshes } = make();
+    const films = meshes[1]!;
+    const play = (start: number): void => fx.play({ look: FILM_BLAST, x: 1, y: 0, z: 1, size: 2, start, life: 800 });
+    play(1000);
+    fx.draw(1000);
+    expect(films.visible).toBe(false);
+    fx.filmReady = true;
+    play(1000);
+    fx.draw(1000);
+    expect(films.visible).toBe(true);
+    const v = (films.geometry.getAttribute('aAt') as THREE.InterleavedBufferAttribute).data.array as Float32Array;
+    expect([...v.slice(0, 16)].every(Number.isFinite)).toBe(true);
+    fx.draw(1900);
+    expect(films.visible).toBe(false);
+  });
+});
+
 describe('fire, smoke and marks', () => {
   it('shows puffs until the last is over, then draws nothing', () => {
     const { fx, blasts, meshes } = make();
-    const puffs = meshes[1]!;
+    const puffs = meshes[2]!;
     fx.draw(5000);
     expect(puffs.visible).toBe(false);
     blasts.explode(10, 0.5, 10, 1, 5000);
@@ -34,7 +53,7 @@ describe('fire, smoke and marks', () => {
 
   it('keeps to its limit in the largest battle, and sends only what is new', () => {
     const { fx, blasts, meshes } = make();
-    const buffer = (meshes[1]!.geometry.getAttribute('aFrom') as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer;
+    const buffer = (meshes[2]!.geometry.getAttribute('aFrom') as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer;
     for (let k = 0; k < 200; k++) blasts.explode(k, 0.5, 3, 2, 1000);
     fx.draw(1000);
     expect(fx.counts[0]).toBe(MAX_PUFFS);
@@ -59,7 +78,7 @@ describe('fire, smoke and marks', () => {
     blasts.crackle(2, 1, 2, 100);
     blasts.spurt([1, 1, 1], [4, 0, 4], 1, 100, 400, new THREE.Color(0xffffff));
     fx.draw(100);
-    const v = values(meshes[1]!);
+    const v = values(meshes[2]!);
     const stride = v.length / MAX_PUFFS;
     for (let k = 0; k < fx.counts[0]; k++) {
       for (let q = 0; q < stride; q++) expect(Number.isFinite(v[k * stride + q])).toBe(true);

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.30.0: a new look and sound
+
+- **Infantry** rebuilt: every soldier is an engineer of their field, with the clothes, tools and gear of the trade.
+- **Mechs, vehicles, aircraft and buildings** with far more detail, bevelled edges, and shade where parts meet.
+- **Ground, trees, rocks and snow** are sharper and richer.
+- **Effects:** moving pictures for explosions, acid, fire and lightning; shots glow.
+- **Interface:** steel panels, picture cards, a new typeface, faction emblems and colours, a blueprint minimap.
+- **Sound effects** rewritten: guns, explosions, metal, lightning, engines and mech steps.
+- When the frame rate stays below 50 for four seconds, models become simpler until the next match.
+- No rules changed, and saved matches still load.
+
 ## 0.29.1: roads that meet carry on
 
 - Where two roads meet end to end, as on the bridges of Timber Valley and Canyon Crossing, they no longer fade out in

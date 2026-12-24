@@ -70,6 +70,7 @@ import { CameraRig, type GroundPoint } from './camera-rig';
 import { Heights, PLATEAU_HEIGHT, buildLandscape, placeOf, type Landscape } from './landscape';
 import { Kit, ModelMesh, OUT, RUNNING, gearOf, kitMaterial, kitTime, type Gear } from './kit';
 import { setPlain } from './ground';
+import { streakShape, streaks } from './streaks';
 import { Blasts } from './blasts';
 import { Effects, MARK_TREADS, MARK_TYRES } from './effects';
 import { BUILDING_MODELS, scaffold } from './models/buildings';
@@ -234,6 +235,7 @@ const BUSY = 14;
 /** How often a chimney, a fire, a smoking vehicle and a driving one give off a puff (ms). */
 const CHIMNEY_MS = 330;
 const FIRE_MS = 95;
+const FLAMES_MS = 700;
 const SMOKE_MS = 170;
 const DUST_MS = 150;
 const TRAIL_MS = 45;
@@ -287,13 +289,23 @@ interface Shell {
 }
 
 type AirLook = 'gyro' | 'drone' | 'duster' | 'crane';
+const WALKER_LOOKS: ReadonlySet<string> = new Set(['mech', 'artilleryMech', 'colossus']);
 const AIR_LOOKS: ReadonlySet<string> = new Set<AirLook>(['gyro', 'drone', 'duster', 'crane']);
 /** Soldiers are drawn a little larger than life, to be made out from above; wide ones more so. */
 function soldierSize(radius: number): number {
-  return radius > 450 ? APEX_SIZE : radius > 320 ? 1.7 : radius > 260 ? 1.4 : 1.25;
+  return radius > 450 ? APEX_SIZE : radius > 320 ? 1.75 : radius > 260 ? 1.5 : 1.38;
 }
-/** From this far (tiles) on, units are drawn in their simple version. */
+/** From these distances (tiles) on, models are drawn in their middle and their simple version. */
+const MIDDLE_FROM = 52;
 const SIMPLE_FROM = 88;
+/** With more units than this in view they are drawn one level simpler, and with more than CROWD_SIMPLE in the simplest, so that big battles stay smooth. */
+const CROWD_MIDDLE = 60;
+const CROWD_SIMPLE = 170;
+/** Shade under things: how far above the ground it lies, and how much wider than the thing it reaches. */
+const SHADE_UP = 0.03;
+const SHADE_WIDE = 1.42;
+/** Walls and roofs are cut into pieces of about this size (tiles) for baked shade. */
+const BUILDING_CELL = 0.5;
 /** How far outside the view a unit is still drawn, for its shadow (tiles). */
 const VIEW_MARGIN = 3;
 /** How far above the usual height the health bar of a tall unit shows, and where a Colossus Walker's guns are. */
@@ -311,6 +323,9 @@ const BEAM_MS = 320;
 interface UnitMeshes {
   base: ModelMesh;
   top: ModelMesh | null;
+  /** Its footprint, for the shade under it. */
+  long: number;
+  wide: number;
   gear: Gear | null;
 }
 
@@ -419,6 +434,8 @@ export class BattleScene {
   private readonly driven = new Float32Array(MAX_UNITS);
   private readonly moving = new Float32Array(MAX_UNITS);
   private simpleModels = false;
+  /** How many units were drawn in the last frame. */
+  private inView = 0;
   /** What a Sky Crane carries is drawn as its faction's harvester. */
   private readonly cargo = UNITS.findIndex((u) => u.id === 'dumpHauler');
   private readonly frustum = new THREE.Frustum();
@@ -446,6 +463,9 @@ export class BattleScene {
   private readonly slung: ModelMesh;
   /** Aircraft by look, their tail fins in the owner's colour, rotors, and a dark spot on the ground below each where shadows are off. */
   private readonly airShadows: THREE.InstancedMesh;
+  /** Soft shade on the ground close under units and buildings, where little light gets in. */
+  private readonly unitShade: THREE.InstancedMesh;
+  private readonly siteShade: THREE.InstancedMesh;
   /** The leaps under way, by unit number. */
   private readonly leaps = new Map<number, { start: number; dur: number }>();
   /** How much higher than usual each unit's health bar shows. */
@@ -470,7 +490,7 @@ export class BattleScene {
   private readonly quat = new THREE.Quaternion();
   private mapGroup = new THREE.Group();
   private land: Landscape | null = null;
-  private readonly sky = new THREE.HemisphereLight(0xdfe8d8, 0x4a4438, 1.5);
+  private readonly sky = new THREE.HemisphereLight(0xdfe8d8, 0x4a4438, 1.2);
   /** The models of each building type on the map so far, by type, and scaffolding by size. */
   private readonly buildingModels = new Map<number, BuildingMeshes>();
   private readonly scaffolds = new Map<string, ModelMesh>();
@@ -528,7 +548,7 @@ export class BattleScene {
     this.rig = new CameraRig(this.camera, { width: tiles, height: tiles });
 
     this.scene.add(this.sky);
-    this.sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+    this.sun = new THREE.DirectionalLight(0xfff1d6, 2.95);
     this.sun.shadow.mapSize.set(2048, 2048);
     const cam = this.sun.shadow.camera;
     cam.near = 1;
@@ -541,7 +561,7 @@ export class BattleScene {
     this.wrecks = this.model(wreckModel, MAX_WRECKS);
     this.slung = this.model(slungPillbox);
 
-    this.shells = this.instanced(new THREE.OctahedronGeometry(0.5, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1024, false, true);
+    this.shells = this.instanced(streakShape(), streaks(0xffffff, 1), 1024, false, true);
     this.effects = new Effects(this.scene, (x, z) => this.heightAt(x, z));
     this.blasts = new Blasts(this.effects, (x, z) => this.heightAt(x, z));
 
@@ -573,6 +593,11 @@ export class BattleScene {
 
     this.airShadows = this.instanced(new THREE.CircleGeometry(0.75, 16).rotateX(-Math.PI / 2).translate(0, 0.05, 0), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }), MAX_IN_MATCH, false, false);
 
+    const sheet = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const soft = new THREE.MeshBasicMaterial({ color: 0x0a0c10, map: shadeTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.unitShade = this.instanced(sheet, soft, MAX_UNITS, false);
+    this.siteShade = this.instanced(sheet, soft, FIRST_BUILDINGS, false);
+
     // Health bars over damaged buildings.
     this.bBarBacks = this.instanced(new THREE.PlaneGeometry(1, 1), overlay(0xffffff, 0.75), FIRST_BUILDINGS, false, true);
     this.bBarFills = this.instanced(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), overlay(0xffffff), FIRST_BUILDINGS, false, true);
@@ -580,8 +605,8 @@ export class BattleScene {
     this.bBarFills.renderOrder = 3;
 
     const beam = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0);
-    this.bolts = this.instanced(beam, new THREE.MeshBasicMaterial({ color: 0x4fc3ff }), MAX_BOLTS * BOLT_PARTS, false);
-    this.wires = this.instanced(beam.clone(), new THREE.MeshBasicMaterial({ color: 0x8fe6ff }), 64, false);
+    this.bolts = this.instanced(streakShape().translate(0.5, 0, 0), streaks(0x3aa8ff, 0), MAX_BOLTS * BOLT_PARTS, false);
+    this.wires = this.instanced(beam, new THREE.MeshBasicMaterial({ color: 0x8fe6ff }), 64, false);
 
     this.strikes = new StrikeMarks(this.scene, (x, z) => this.heightAt(x, z));
     this.gas = this.instanced(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: puffTexture(), transparent: true, opacity: 0.5, depthWrite: false }), 512, false, true);
@@ -684,7 +709,7 @@ export class BattleScene {
     this.gunAngles.clear();
     this.gunFired.clear();
     for (const h of this.heaps) {
-      h.begin(false);
+      h.begin();
       h.end();
     }
     this.bBarBacks.count = 0;
@@ -956,9 +981,11 @@ export class BattleScene {
 
   /** Draws the buildings in view, with their guns turning and their walls going up. */
   private drawBuildings(now: number): void {
-    const simple = this.drawSimple;
+    const level = this.level;
     const all = [...this.buildingModels.values()].flatMap((m) => [m.base, m.top, m.arm]).concat([...this.scaffolds.values()]);
-    for (const m of all) m?.begin(simple);
+    for (const m of all) m?.begin(level);
+    const shade = this.siteShade.instanceMatrix.array as Float32Array;
+    let ns = 0;
     for (const b of this.standing) {
       const t = BUILDINGS[b.type]!;
       this.bigBall.center.set(b.cx, b.base + 1, b.cz);
@@ -968,6 +995,7 @@ export class BattleScene {
       // Below 0: how high it stands so far.
       const running = b.risen >= 0 ? -b.risen * model.tall : b.out ? OUT : RUNNING;
       writeYaw(...model.base.next(b.body, b.trim, 0, running), 1, 0, b.cx, b.base, b.cz);
+      if (t.role !== 'wall' && t.role !== 'fence' && ns < FIRST_BUILDINGS) writeSheet(shade, ns++, 1, 0, b.cx, b.base + SHADE_UP, b.cz, t.w * SHADE_WIDE, t.h * SHADE_WIDE);
       if (model.arm) {
         WALL_SIDES.forEach(([dx, dz], k) => {
           if (b.joins & (1 << k)) writeYaw(...model.arm!.next(b.body, b.trim, 0, running), dx, dz, b.cx, b.base, b.cz);
@@ -994,6 +1022,7 @@ export class BattleScene {
       writeYaw(...model.top.next(b.body, b.trim, 0, running, kick), Math.cos(angle), Math.sin(angle), b.cx, b.base, b.cz);
     }
     for (const m of all) m?.end();
+    showSheets(this.siteShade, ns);
   }
 
   /** Smoke from the chimneys of a building at work, and from its walls when it is damaged; fire when it is badly so. */
@@ -1012,7 +1041,10 @@ export class BattleScene {
       const x = b.cx + (((own * 0.618) % 1) - 0.5) * t.w * 0.7;
       const z = b.cz + (((own * 0.414) % 1) - 0.3) * t.h * 0.7;
       if (this.due(now, SMOKE_MS, own)) this.blasts.smoke(x, b.base + tall + 0.3, z, 0.9, b.health < BURNS_BELOW ? 1 : 0.5, now);
-      if (b.health < BURNS_BELOW && this.due(now, FIRE_MS, own)) this.blasts.burn(x, b.base + tall, z, 0.8, now);
+      if (b.health < BURNS_BELOW && this.due(now, FIRE_MS, own)) {
+        this.blasts.burn(x, b.base + tall, z, 0.8, now);
+        if (this.due(now, FLAMES_MS, own)) this.blasts.flames(x, b.base + tall - 0.1, z, 1.7, now, FLAMES_MS * 2.4);
+      }
     }
   }
 
@@ -1021,10 +1053,10 @@ export class BattleScene {
     let m = this.buildingModels.get(type);
     if (!m) {
       const make = BUILDING_MODELS[BUILDINGS[type]!.id]!;
-      const base = this.model(make.base);
+      const base = this.model(make.base, undefined, undefined, BUILDING_CELL);
       base.mesh.geometry.computeBoundingBox();
       m = { base, top: make.top ? this.model(make.top) : null, arm: make.arm ? this.model(make.arm, 64) : null, tall: base.mesh.geometry.boundingBox!.max.y };
-      for (const part of [m.base, m.top, m.arm]) part?.begin(this.drawSimple);
+      for (const part of [m.base, m.top, m.arm]) part?.begin(this.level);
       this.buildingModels.set(type, m);
     }
     return m;
@@ -1036,7 +1068,7 @@ export class BattleScene {
     let m = this.scaffolds.get(key);
     if (!m) {
       m = this.model((k) => scaffold(k, t.w, t.h));
-      m.begin(this.drawSimple);
+      m.begin(this.level);
       this.scaffolds.set(key, m);
     }
     return m;
@@ -1044,7 +1076,7 @@ export class BattleScene {
 
   /** Scrap piles on each salvage field, fewer as it runs low (FIELD_STRIDE values each). */
   updateFields(buf: Int32Array): void {
-    for (const h of this.heaps) h.begin(this.drawSimple);
+    for (const h of this.heaps) h.begin(this.level);
     const n = Math.min(this.fieldDiscs.length, buf.length / FIELD_STRIDE);
     for (let f = 0; f < n; f++) {
       const amount = buf[f * FIELD_STRIDE + 3]!;
@@ -1076,7 +1108,7 @@ export class BattleScene {
   setGhost(g: Ghost | null): void {
     const aimed = g && g.strike !== undefined ? BUILDINGS[g.type]!.strike : null;
     this.strikes.setAim(g && aimed ? { tx: g.tx, ty: g.ty, tiles: aimed.tiles } : null);
-    this.ghostModel?.begin(true);
+    this.ghostModel?.begin(2);
     this.ghostModel?.end();
     this.ghostModel = null;
     if (!g || aimed) {
@@ -1098,7 +1130,7 @@ export class BattleScene {
       this.ghosts.set(g.type, model);
     }
     this.ghostModel = model;
-    model.begin(false);
+    model.begin();
     for (let k = 0; k < n; k++) {
       const x = cells[2 * k]! + t.w / 2;
       const z = cells[2 * k + 1]! + t.h / 2;
@@ -1301,7 +1333,10 @@ export class BattleScene {
         } else if (fired && fired.chain > 0) {
           const up = unit < 0 ? 2 : type?.look === 'infantry' ? 0.5 : TURRET_Y;
           this.boltList.push({ ax: sx, ay: from + up, az: sy, bx: ex, by: to + 0.45, bz: ey, start: now });
-          if (shots % every === 0) this.blasts.crackle(ex, to + 0.5, ey, now);
+          if (shots % every === 0) {
+            this.blasts.crackle(ex, to + 0.5, ey, now);
+            this.blasts.shock(ex, to + 0.6, ey, unit < 0 ? 2.4 : 1.5, now);
+          }
         } else if (fired && fired.cone > 0) {
           this.spray(sx, from + (unit < 0 ? 1.05 : 0.55), sy, ex, to + 0.4, ey, fired.cone * ANGLE_TO_RAD, now, fired.slow > 0 ? CONCRETE : GAS_LIGHT);
         } else if (fired && fired.melee > 0) {
@@ -1327,8 +1362,8 @@ export class BattleScene {
             start: now,
             dur: events[e + 6]! * TICK_MS,
             colour: thin ? SHELL_COLOURS.tracer : kind === DMG_ELECTRIC ? SHELL_COLOURS.electric : kind === DMG_CHEMICAL ? SHELL_COLOURS.acid : SHELL_COLOURS.shell,
-            long: thin ? 0.7 : kind === DMG_ELECTRIC ? 1 : 0.3 + power * 0.2,
-            thick: thin ? 0.05 : 0.08 + power * 0.1,
+            long: thin ? 1 : kind === DMG_ELECTRIC ? 1.3 : kind === DMG_CHEMICAL ? 0.45 + power * 0.2 : 0.7 + power * 0.5,
+            thick: thin ? 0.05 : 0.08 + power * 0.07,
             lob: fired && fired.over > 0 && fired.splash > 0 ? far * 0.24 : kind === DMG_CHEMICAL && soldier ? far * 0.2 : 0.15,
             smoky: kind === DMG_EXPLOSIVE && damage >= SMOKY_SHOT && !charge,
           });
@@ -1368,6 +1403,7 @@ export class BattleScene {
         const [x, z, r] = [2, 3, 4].map((k) => events[e + k]! / SUB) as [number, number, number];
         const y = this.heightAt(x, z) + 0.6;
         this.hear('powerDown', x, z, 0.6);
+        this.blasts.pulse(x, y - 0.2, z, r * 2.3, now, PULSE_MS * 1.6);
         for (let k = 0; k < PULSE_BOLTS; k++) {
           const a = (k / PULSE_BOLTS) * 2 * Math.PI;
           this.boltList.push({ ax: x, ay: y, az: z, bx: x + Math.cos(a) * r, by: y, bz: z + Math.sin(a) * r, start: now, life: PULSE_MS });
@@ -1386,7 +1422,7 @@ export class BattleScene {
           const size = lost ? 0.7 + Math.min(1.3, lost.hp / 900) : 1;
           this.hear(size > 1.3 ? 'bigBlast' : 'blast', x, y, Math.min(1, 0.5 + size * 0.3));
           if (flew) this.hear('blast', x, y, 0.6, 480);
-          this.blasts.explode(x, y0 + (flew ? AIR_HEIGHT : 0.5), y, size, now);
+          this.blasts.explode(x, y0 + (flew ? AIR_HEIGHT : 0.5), y, size, now, flew ? 'any' : lost && WALKER_LOOKS.has(lost.look) ? 'wreck' : 'fuel');
           // It comes down burning.
           for (let k = 0; flew && k < 8; k++) this.blasts.burn(x, y0 + AIR_HEIGHT * (1 - (k / 8) ** 2), y, 0.6, now + k * 60);
           if (flew) this.blasts.explode(x, y0 + 0.3, y, 0.7, now + 480);
@@ -1422,7 +1458,7 @@ export class BattleScene {
   /** Wrecks in sight (WRECK_STRIDE values each) at rules update `tick`, or null for none. */
   setWrecks(buf: Int32Array | null, tick: number): void {
     const n = buf ? Math.min(MAX_WRECKS, buf.length / WRECK_STRIDE) : 0;
-    this.wrecks.begin(this.drawSimple);
+    this.wrecks.begin(this.level);
     for (let k = 0; k < n; k++) {
       const o = k * WRECK_STRIDE;
       const x = buf![o]! / SUB;
@@ -1483,10 +1519,14 @@ export class BattleScene {
     } else if (kind === 'blackout') {
       this.hear('powerDown', x, z, 2);
       this.hear('zap', x, z, 1);
+      this.blasts.strike(x, z, 9, now);
+      for (let k = 0; k < 4; k++) this.blasts.strike(x + Math.cos(k * 1.57 + 0.5) * n * 0.3, z + Math.sin(k * 1.57 + 0.5) * n * 0.3, 6, now + 130 + k * 110);
+      this.blasts.pulse(x, y + 0.5, z, n * 1.5, now + 60, PULSE_MS * 3);
       this.boltList.push({ ax: x, ay: y + 22, az: z, bx: x, by: y + 0.4, bz: z, start: now, life: PULSE_MS * 1.5 });
       for (let ring = 0; ring < 3; ring++) {
-        for (let k = 0; k < PULSE_BOLTS; k++) {
-          const a = ((k + ring / 3) / PULSE_BOLTS) * 2 * Math.PI;
+        const n0 = PULSE_BOLTS / 2;
+        for (let k = 0; k < n0; k++) {
+          const a = ((k + ring / 3) / n0) * 2 * Math.PI;
           const far = (n / 2) * (0.6 + ring * 0.35);
           this.boltList.push({ ax: x, ay: y + 0.8, az: z, bx: x + Math.cos(a) * far, by: y + 0.6, bz: z + Math.sin(a) * far, start: now + ring * 140, life: PULSE_MS });
         }
@@ -1494,6 +1534,8 @@ export class BattleScene {
     } else {
       this.hear('acidSplash', x, z, 2);
       this.hear('whoosh', x, z, 0.8);
+      this.blasts.toxic(x, z, n * 0.6, now);
+      for (let k = 0; k < 5; k++) this.blasts.toxic(x + Math.cos(k * 1.26) * n * 0.32, z + Math.sin(k * 1.26) * n * 0.32, n * 0.3, now + 120 + k * 70);
       for (let k = 0; k < 24; k++) {
         const a = k * 2.4;
         const r = (n / 2) * Math.sqrt((k + 1) / 24);
@@ -1532,12 +1574,15 @@ export class BattleScene {
     this.portraits.takeNext((key) => this.sitter(key));
     count = Math.min(count, MAX_UNITS);
     const samePrev = prev.length === next.length;
-    const simple = this.drawSimple;
+    const level = this.unitLevel();
     for (const m of this.models.values()) {
-      m.base.begin(simple);
-      m.top?.begin(simple);
+      m.base.begin(level);
+      m.top?.begin(level);
     }
-    this.slung.begin(simple);
+    this.slung.begin(level);
+    const shade = this.unitShade.instanceMatrix.array as Float32Array;
+    let ns = 0;
+    let shown = 0;
     kitTime.value = (now / 1000) % 3600;
     this.camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.tmp.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
@@ -1618,6 +1663,7 @@ export class BattleScene {
       } else if (type) this.drawTall[i] = TALL[type.look] ?? 0;
       this.ball.center.set(x, up, y);
       if (!this.frustum.intersectsSphere(this.ball)) continue;
+      shown++;
 
       const model = this.modelOf(type?.index ?? 0);
       const [far, moves] = [this.driven[i]!, this.moving[i]!];
@@ -1625,8 +1671,11 @@ export class BattleScene {
       const [tcos, tsin] = [Math.cos(ta), Math.sin(ta)];
       if (soldier) {
         // Soldiers face where they aim.
-        const [arr, k] = model.base.next(body, trim, far, moves);
-        writeYawScaled(arr, k, tcos, tsin, x, up, y, soldierSize(type.radius));
+        const size = soldierSize(type.radius);
+        const age = now - this.lastFire[i]!;
+        const [arr, k] = model.base.next(body, trim, far, moves, age < RECOIL_MS ? RECOIL_DIST * (1 - age / RECOIL_MS) : 0);
+        writeYawScaled(arr, k, tcos, tsin, x, up, y, size);
+        if (level < 2 && ns < MAX_UNITS) writeSheet(shade, ns++, tcos, tsin, x, g + SHADE_UP, y, 0.62 * size, 0.74 * size, slopeX, slopeZ);
         if (state & STATE_DUG && nd < MAX_IN_MATCH) writeYaw(dm, nd++, 1, 0, x, g, y, slopeX, slopeZ);
         continue;
       }
@@ -1645,6 +1694,7 @@ export class BattleScene {
       const age = now - this.lastFire[i]!;
       const kick = age < RECOIL_MS ? RECOIL_DIST * (1 - age / RECOIL_MS) : 0;
       writeYaw(...model.base.next(body, trim, far, moves, kick), hcos, hsin, x, g, y, slopeX, slopeZ);
+      if (ns < MAX_UNITS) writeSheet(shade, ns++, hcos, hsin, x, g + SHADE_UP, y, model.long * SHADE_WIDE, model.wide * SHADE_WIDE, slopeX, slopeZ);
       if (model.top) writeYaw(...model.top.next(body, trim, far, moves, kick), tcos, tsin, x, g, y, slopeX, slopeZ);
     }
     for (let i = count; i < this.drawnCount; i++) this.drawFlags[i] = 0;
@@ -1654,6 +1704,8 @@ export class BattleScene {
       m.top?.end();
     }
     this.slung.end();
+    this.inView = shown;
+    showSheets(this.unitShade, ns);
     for (const [m, c] of [
       [this.banks, nd],
       [this.airShadows, this.shadows ? 0 : nf],
@@ -1699,17 +1751,29 @@ export class BattleScene {
   }
 
   /** From far away the small parts can't be seen, so they aren't drawn. */
-  private get drawSimple(): boolean {
-    return this.simpleModels || this.rig.distance > SIMPLE_FROM;
+  private get level(): number {
+    const far = this.simpleModels || this.rig.distance > SIMPLE_FROM ? 2 : this.rig.distance > MIDDLE_FROM ? 1 : 0;
+    return Math.max(far, this.eased);
   }
+  /** Never closer than this level, when the device can't keep up (ease.ts). */
+  eased = 0;
 
-  private model(make: (k: Kit) => void, room?: number, material = this.material): ModelMesh {
-    const [full, simple] = [false, true].map((far) => {
-      const kit = new Kit(far);
+  /** The level for units: simpler still in a crowd. A little slack keeps it from flipping back and forth. */
+  private unitLevel(): number {
+    const [middle, simple] = [CROWD_MIDDLE, CROWD_SIMPLE].map((n, k) => (this.shownLevel > k ? n * 0.85 : n));
+    this.shownLevel = Math.max(this.level, this.inView > simple! ? 2 : this.inView > middle! ? 1 : 0);
+    return this.shownLevel;
+  }
+  private shownLevel = 0;
+
+  /** `cell`: large faces are cut into pieces of about this size in the finest version, so that shade can lie on them. */
+  private model(make: (k: Kit) => void, room?: number, material = this.material, cell = 0): ModelMesh {
+    const levels = [0, 1, 2].map((level) => {
+      const kit = new Kit(level, level === 0 ? cell : 0);
       make(kit);
       return kit.geometry();
     });
-    const m = new ModelMesh(full!, simple!, material, room);
+    const m = new ModelMesh(levels, material, room);
     if (material === this.material) {
       m.mesh.castShadow = this.shadows;
       this.casters.push(m.mesh);
@@ -1724,9 +1788,11 @@ export class BattleScene {
     if (!m) {
       const make = UNIT_MODELS[UNITS[type]?.id ?? 'testTank'] ?? UNIT_MODELS.testTank!;
       const base = this.model(make.base);
-      m = { base, top: make.top ? this.model(make.top) : null, gear: gearOf(base.mesh.geometry) };
-      m.base.begin(this.drawSimple);
-      m.top?.begin(this.drawSimple);
+      base.mesh.geometry.computeBoundingBox();
+      const { min, max } = base.mesh.geometry.boundingBox!;
+      m = { base, top: make.top ? this.model(make.top) : null, gear: gearOf(base.mesh.geometry), long: Math.min(max.x, -min.x) * 2, wide: max.z - min.z };
+      m.base.begin(this.level);
+      m.top?.begin(this.level);
       this.models.set(type, m);
     }
     return m;
@@ -1858,9 +1924,8 @@ export class BattleScene {
   render(): void {
     this.aimSun();
     if (this.land) {
-      const simple = this.drawSimple;
-      this.land.small.visible = !simple;
-      for (const p of this.land.plants) p.setSimple(simple);
+      this.land.small.visible = this.level < 2;
+      for (const p of this.land.plants) p.setLevel(this.level);
     }
     this.renderer.render(this.scene, this.camera);
   }
@@ -2086,6 +2151,26 @@ function helpsNear(t: BuildingType): boolean {
   return t.role === 'repair' || t.scrubTiles > 0 || t.heals > 0;
 }
 
+/** A soft square, darkest in the middle: the shade under a thing. */
+function shadeTexture(): THREE.DataTexture {
+  const N = 64;
+  const px = new Uint8Array(N * N * 4).fill(255);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const [dx, dy] = [Math.abs((x + 0.5) / N - 0.5) * 2, Math.abs((y + 0.5) / N - 0.5) * 2];
+      const d = Math.pow(dx ** 4 + dy ** 4, 0.25);
+      const t = Math.max(0, Math.min(1, (1 - d) / 0.55));
+      px[(y * N + x) * 4 + 3] = Math.round(150 * t * t * (3 - 2 * t));
+    }
+  }
+  const t = new THREE.DataTexture(px, N, N);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** A soft, uneven white puff, thinner toward its edge. */
 function puffTexture(): THREE.DataTexture {
   const N = 64;
@@ -2197,6 +2282,24 @@ function writeYawScaled(arr: Float32Array, k: number, c: number, s: number, x: n
   writeYaw(arr, k, c * scale, s * scale, x, y, z);
   const o = k * 16;
   arr[o + 5] = scale;
+}
+
+/** writeYaw for a flat sheet, `long` and `wide`. */
+function writeSheet(arr: Float32Array, k: number, c: number, s: number, x: number, y: number, z: number, long: number, wide: number, slopeX = 0, slopeZ = 0): void {
+  writeYaw(arr, k, c, s, x, y, z, slopeX, slopeZ);
+  const o = k * 16;
+  for (let q = 0; q < 3; q++) {
+    arr[o + q]! *= long;
+    arr[o + 8 + q]! *= wide;
+  }
+}
+
+function showSheets(m: THREE.InstancedMesh, count: number): void {
+  m.count = count;
+  m.visible = count > 0;
+  m.instanceMatrix.clearUpdateRanges();
+  m.instanceMatrix.addUpdateRange(0, count * 16);
+  m.instanceMatrix.needsUpdate = true;
 }
 
 function writeYaw(arr: Float32Array, k: number, c: number, s: number, x: number, y: number, z: number, slopeX = 0, slopeZ = 0): void {

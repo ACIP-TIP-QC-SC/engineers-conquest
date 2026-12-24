@@ -1,5 +1,5 @@
 /** What each weapon, hit and engine sounds like. Rules in, names of sounds out: nothing here touches the speakers. */
-import { DMG_BALLISTIC, DMG_CHEMICAL, DMG_ELECTRIC, DMG_FLAK, type UnitLook, type WEAPONS } from '../sim/catalog';
+import { BUILDINGS, DMG_BALLISTIC, DMG_CHEMICAL, DMG_ELECTRIC, DMG_FLAK, UNITS, type UnitLook, type WEAPONS } from '../sim/catalog';
 import type { SoundName } from './synth';
 
 export type Weapon = (typeof WEAPONS)[number];
@@ -9,8 +9,20 @@ export type Heard = readonly [SoundName, number];
 /** Where something can be heard; `delay` in ms from now. */
 export type Hear = (name: SoundName, x: number, z: number, loud: number, delay?: number) => void;
 
+/** Weapons with a sound of their own, by who carries them. */
+const OWN: Readonly<Record<string, Heard>> = {
+  rivetman: ['rivet', 0.6],
+  maskedTrooper: ['carbine', 0.55],
+  stormcoilTank: ['thunder', 0.8],
+  arcTower: ['thunder', 0.75],
+};
+const own = new Map<number, Heard>();
+for (const t of [...UNITS, ...BUILDINGS]) if (t.weapon >= 0 && OWN[t.id]) own.set(t.weapon, OWN[t.id]!);
+
 /** A shot leaving the barrel. */
 export function shotSound(w: Weapon): Heard | null {
+  const special = own.get(w.index);
+  if (special) return special;
   if (w.fuse > 0) return ['charge', 0.8];
   if (w.pierce > 0) return ['rail', 1];
   if (w.slow > 0) return ['pump', 0.7];
@@ -42,7 +54,7 @@ export function hitSound(w: Weapon): Heard {
   if (w.type === DMG_FLAK) return ['flakBurst', 0.5];
   if (w.type === DMG_ELECTRIC) return ['pulse', 0.35];
   if (w.type === DMG_CHEMICAL) return ['acidSplash', w.reload <= 6 ? 0.25 : 0.6];
-  return w.damage >= 80 || w.splash > 0 ? ['blast', 0.4 + Math.min(0.5, w.damage / 350)] : ['thud', 0.6];
+  return w.damage >= 80 || w.splash > 0 ? ['blast', 0.4 + Math.min(0.5, w.damage / 350)] : ['clang', 0.55];
 }
 
 export type Engine = 'treads' | 'wheels' | 'steps' | 'rotors';

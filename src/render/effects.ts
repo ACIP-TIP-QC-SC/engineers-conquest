@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cells, fbm, smooth } from './noise';
+import filmUrl from './pictures/effects.webp';
 
 /**
  * Fire, smoke, sparks, dust and marks on the ground. Every puff is a small picture that faces the
@@ -237,6 +238,121 @@ function paintMarks(): Uint8Array {
   return px;
 }
 
+/**
+ * Moving pictures: explosions, splashes and lightning, 16 frames each, from one sheet made by
+ * scripts/make_effects.py. These are its rows.
+ */
+export const FILM_BLAST = 0;
+export const FILM_FUEL = 1;
+export const FILM_WRECK = 2;
+export const FILM_BURST = 3;
+export const FILM_TOXIC = 4;
+export const FILM_SPLASH = 5;
+export const FILM_STATIC = 6;
+export const FILM_PULSE = 7;
+export const FILM_MUZZLE = 8;
+export const FILM_FLAMES = 9;
+export const FILM_LIGHTNING = 10;
+export const FILM_SHRAPNEL = 11;
+const FILM_ROWS = 12;
+const FILM_FRAMES = 16;
+/** Most of them at once. */
+const MAX_FILMS = 420;
+
+export interface Film {
+  look: number;
+  /** The middle of its lower edge (tiles; y is up); of the whole when it is `flat` or `along`. */
+  x: number;
+  y: number;
+  z: number;
+  /** Tiles across. */
+  size: number;
+  start: number;
+  life: number;
+  colour?: THREE.Color;
+  /** How much light it gives instead of covering (0..1). */
+  light?: number;
+  cover?: number;
+  /** Lies on the ground. */
+  flat?: boolean;
+  /** Points along this way over the ground, starting at (x, y, z). */
+  along?: readonly [dx: number, dz: number];
+  /** Rises this many tiles while it plays. */
+  rise?: number;
+}
+
+const FILM_VERTEX = /* glsl */ `
+attribute vec4 aAt;   // where, and when (s)
+attribute vec4 aHow;  // size, life (s), row, 0 stands / 1 flat / 2 along
+attribute vec4 aTint; // colour, cover
+attribute vec4 aMore; // light, rise, way over the ground
+uniform float uTime;
+varying vec4 vUv; // of this frame and of the next
+varying float vMix;
+varying vec4 vTint;
+varying float vLight;
+void main() {
+  float p = (uTime - aAt.w) / aHow.y;
+  if (p < 0.0 || p >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float size = aHow.x * 0.5;
+  vec3 at = aAt.xyz + vec3(0.0, aMore.y * p, 0.0);
+  vec4 mv;
+  if (aHow.w > 1.5) {
+    vec2 dir = (viewMatrix * vec4(aMore.z, 0.0, aMore.w, 0.0)).xy;
+    dir /= length(dir) + 1e-4;
+    vec2 q = vec2(position.x + 0.9, position.y);
+    mv = viewMatrix * vec4(at, 1.0);
+    mv.xy += vec2(q.x * dir.x - q.y * dir.y, q.x * dir.y + q.y * dir.x) * size;
+    mv.z += size * 0.5;
+  } else if (aHow.w > 0.5) {
+    mv = viewMatrix * vec4(at.x + position.x * size, at.y, at.z - position.y * size, 1.0);
+  } else {
+    mv = viewMatrix * vec4(at, 1.0);
+    // Half of them mirrored.
+    float side = fract(aAt.x * 7.3 + aAt.z * 3.1 + aAt.w * 5.7) < 0.5 ? -1.0 : 1.0;
+    mv.xy += vec2(position.x * side, position.y + 0.8) * size;
+    mv.z += min(size, 2.2) * 0.7;
+  }
+  gl_Position = projectionMatrix * mv;
+  // Fast at first, slower as it burns out.
+  float f = (1.0 - (1.0 - p) * (1.0 - p)) * ${(FILM_FRAMES - 1).toFixed(1)};
+  // Flames go on at one pace.
+  if (abs(aHow.z - ${FILM_FLAMES.toFixed(1)}) < 0.5) f = p * ${(FILM_FRAMES - 1).toFixed(1)};
+  float here = floor(f);
+  vMix = f - here;
+  float next = min(here + 1.0, ${(FILM_FRAMES - 1).toFixed(1)});
+  float v = 1.0 - (aHow.z + 1.0 - uv.y) / ${FILM_ROWS.toFixed(1)};
+  vUv = vec4((here + uv.x) / ${FILM_FRAMES.toFixed(1)}, v, (next + uv.x) / ${FILM_FRAMES.toFixed(1)}, v);
+  vTint = vec4(aTint.rgb, aTint.a * (1.0 - smoothstep(0.55, 1.0, p)) * smoothstep(0.0, 0.04, p));
+  // It lights up while it is hot, and covers once it is smoke.
+  vLight = aMore.x * (1.0 - smoothstep(0.1, 0.6, p));
+}
+`;
+const FILM_FRAGMENT = /* glsl */ `
+uniform sampler2D uPictures;
+varying vec4 vUv;
+varying float vMix;
+varying vec4 vTint;
+varying float vLight;
+void main() {
+  // The colours are already multiplied by how much they cover.
+  vec4 s = mix(texture2D(uPictures, vUv.xy), texture2D(uPictures, vUv.zw), vMix) * vTint.a;
+  if (s.a < 0.01) discard;
+  gl_FragColor = vec4(s.rgb * vTint.rgb * (1.0 + vLight * 0.35), s.a * (1.0 - vLight * 0.5));
+}
+`;
+
+/** The sheet of moving pictures. It may come in after the game starts: until then there is nothing to see. */
+function film(): THREE.Texture {
+  const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const t = new THREE.Texture();
+  t.source = blank.source;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.premultiplyAlpha = true;
+  return t;
+}
+
 function pictures(px: Uint8Array, layers: number): THREE.DataArrayTexture {
   const t = new THREE.DataArrayTexture(px, SIZE, SIZE, layers);
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -333,6 +449,7 @@ class Pool {
 export class Effects {
   private readonly puffs: Pool;
   private readonly marks: Pool;
+  private readonly films: Pool;
   /** Times are kept from here, so that they stay exact after hours. */
   private zero = -1;
 
@@ -348,8 +465,26 @@ export class Effects {
     this.marks = new Pool(MAX_MARKS, 12, [['aAt', 4], ['aLie', 4], ['aSlope', 4]], MARK_VERTEX, MARK_FRAGMENT, pictures(paintMarks(), 3), {});
     // Marks lie under everything else that is see-through.
     this.marks.mesh.renderOrder = -1;
-    scene.add(this.marks.mesh, this.puffs.mesh);
+    const sheet = film();
+    const ready = new THREE.ImageBitmapLoader();
+    ready.setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'premultiply' });
+    ready.load(filmUrl, (image) => {
+      sheet.dispose();
+      sheet.image = image;
+      sheet.needsUpdate = true;
+      this.filmReady = true;
+    });
+    this.films = new Pool(MAX_FILMS, 16, [['aAt', 4], ['aHow', 4], ['aTint', 4], ['aMore', 4]], FILM_VERTEX, FILM_FRAGMENT, sheet, {
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+    });
+    // Smoke, sparks and flying pieces go over the moving pictures.
+    scene.add(this.marks.mesh, this.films.mesh, this.puffs.mesh);
   }
+
+  /** Whether the sheet of moving pictures is in. Until then none are played. */
+  filmReady = false;
 
   private seconds(ms: number): number {
     if (this.zero < 0) this.zero = ms;
@@ -387,6 +522,18 @@ export class Effects {
     v[o + 21] = p.fall ?? 0;
   }
 
+  /** Plays one of the moving pictures. */
+  play(p: Film): void {
+    if (!this.filmReady) return;
+    const start = this.seconds(p.start);
+    const o = this.films.next(start + p.life / 1000);
+    const c = p.colour;
+    this.films.values.set(
+      [p.x, p.y, p.z, start, p.size, p.life / 1000, p.look, p.along ? 2 : p.flat ? 1 : 0, c?.r ?? 1, c?.g ?? 1, c?.b ?? 1, p.cover ?? 1, p.light ?? 0, p.rise ?? 0, p.along?.[0] ?? 0, p.along?.[1] ?? 0],
+      o,
+    );
+  }
+
   /** A mark on the ground, `long` by `wide` tiles, its length along (dx, dz), for `life` ms. */
   mark(look: number, x: number, z: number, dx: number, dz: number, long: number, wide: number, start: number, life: number, strength = 1): void {
     const from = this.seconds(start);
@@ -400,12 +547,14 @@ export class Effects {
 
   draw(now: number): void {
     const t = this.seconds(now);
+    this.films.draw(t);
     this.puffs.draw(t);
     this.marks.draw(t);
   }
 
   clear(): void {
     this.puffs.clear();
+    this.films.clear();
     this.marks.clear();
     this.zero = -1;
   }

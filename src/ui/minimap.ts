@@ -94,10 +94,16 @@ export class Minimap {
     const top = ((this.long - this.height) / 2) * k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (state.dark) {
-      ctx.fillStyle = '#0c0e0b';
+      ctx.fillStyle = '#0e1a24';
       ctx.fillRect(0, 0, px, px);
-      ctx.fillStyle = '#9aa294';
-      ctx.font = `${Math.round(px / 13)}px system-ui, sans-serif`;
+      // Squared paper, like the wells behind the pictures.
+      ctx.fillStyle = '#1b2f40';
+      for (let line = 1; line < 10; line++) {
+        ctx.fillRect(Math.round((line * px) / 10), 0, 1, px);
+        ctx.fillRect(0, Math.round((line * px) / 10), px, 1);
+      }
+      ctx.fillStyle = '#a9c4d6';
+      ctx.font = `600 ${Math.round(px / 10)}px 'Barlow Condensed', system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const words = state.dark.split('\n');
@@ -105,7 +111,7 @@ export class Minimap {
       return;
     }
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#0c0e0b';
+    ctx.fillStyle = '#0e1a24';
     ctx.fillRect(0, 0, px, px);
     ctx.setTransform(k, 0, 0, k, left, top);
     ctx.drawImage(this.ground, 0, 0);

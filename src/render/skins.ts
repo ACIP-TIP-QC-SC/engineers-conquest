@@ -5,6 +5,7 @@ import * as THREE from 'three';
  * each kind of surface, all in one texture, so that a whole model is one draw call.
  * They are grey, because the model's own colours come from its faces; the fourth
  * channel says how much the surface shines. One picture covers one tile, and repeats.
+ * A second texture holds the bumps, worked out from how light and dark each picture is.
  */
 
 export const SKIN = {
@@ -26,10 +27,18 @@ export const SKIN = {
   lamp: 15,
   leaf: 16,
   bark: 17,
+  flesh: 18,
+  leather: 19,
+  webbing: 20,
+  tape: 21,
+  hull: 22,
+  plaster: 23,
 } as const;
 export type Skin = keyof typeof SKIN;
 
+/** The pictures are laid out on a square of SIZE, and painted DOTS across. */
 const SIZE = 128;
+const DOTS = 256;
 
 /** How much each surface shines, 0 to 255. */
 const SHINE: Record<Skin, number> = {
@@ -51,6 +60,40 @@ const SHINE: Record<Skin, number> = {
   lamp: 255,
   leaf: 6,
   bark: 4,
+  flesh: 34,
+  leather: 46,
+  webbing: 12,
+  tape: 210,
+  hull: 120,
+  plaster: 10,
+};
+
+/** How strongly each surface's light and dark show as bumps; below 0, the dark parts stand out. */
+const BUMP: Record<Skin, number> = {
+  plain: 0.5,
+  panel: 1.6,
+  hazard: 0.15,
+  track: 1.5,
+  vent: 1.8,
+  glass: 0,
+  ribs: 1.6,
+  concrete: 1.2,
+  brick: 1.6,
+  hub: 1.2,
+  windows: 1.2,
+  wood: 1.2,
+  grate: 1.5,
+  scrap: 2,
+  cloth: 1.5,
+  lamp: 0,
+  leaf: 1.6,
+  bark: 1.6,
+  flesh: 0.6,
+  leather: 1.4,
+  webbing: 1.4,
+  tape: 0.4,
+  hull: 1.5,
+  plaster: 1,
 };
 
 /** Always the same pictures: a small random-number maker of its own. */
@@ -104,15 +147,87 @@ function plate(g: Pen, x: number, y: number, w: number, h: number, rivets: boole
   }
 }
 
+/** Thin scratches down to bright metal. */
+function scratches(g: Pen, r: () => number, n: number): void {
+  for (let k = 0; k < n; k++) {
+    const [x, y, a, long] = [r() * SIZE, r() * SIZE, r() * 6.28, 3 + r() * 10];
+    g.strokeStyle = grey(r() < 0.75 ? 255 : 30, 0.2 + r() * 0.35);
+    g.lineWidth = 0.5 + r() * 0.5;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a) * long, y + Math.sin(a) * long);
+    g.stroke();
+  }
+}
+
+/** Paint chipped off along the edges of a plate. */
+function worn(g: Pen, r: () => number, x: number, y: number, w: number, h: number): void {
+  for (let k = 0; k < (w + h) / 5; k++) {
+    const along = r();
+    const [px, py] = r() < 0.5 ? [x + along * w, r() < 0.6 ? y + 2 : y + h - 3] : [r() < 0.6 ? x + 2 : x + w - 3, y + along * h];
+    g.fillStyle = r() < 0.65 ? grey(255, 0.6) : grey(60, 0.45);
+    g.beginPath();
+    g.ellipse(px, py, 0.6 + r() * 2.2, 0.5 + r() * 1.1, r() * 3, 0, 7);
+    g.fill();
+  }
+}
+
+/** Dirt that ran down. */
+function runs(g: Pen, r: () => number, n: number): void {
+  for (let k = 0; k < n; k++) {
+    const [x, y, long] = [r() * SIZE, r() * SIZE, 10 + r() * 26];
+    const f = g.createLinearGradient(0, y, 0, y - long);
+    f.addColorStop(0, 'rgba(40,24,10,0.3)');
+    f.addColorStop(1, 'rgba(40,24,10,0)');
+    g.fillStyle = f;
+    g.fillRect(x, y - long, 1 + r() * 2.4, long);
+  }
+}
+
+function bolt(g: Pen, x: number, y: number): void {
+  g.fillStyle = grey(0, 0.5);
+  g.beginPath();
+  g.arc(x + 0.7, y + 0.7, 2, 0, 7);
+  g.fill();
+  g.fillStyle = grey(255, 0.65);
+  g.beginPath();
+  g.arc(x, y, 1.4, 0, 7);
+  g.fill();
+}
+
+/** Threads crossing, `each` units apart. */
+function weave(g: Pen, each: number, strong: number): void {
+  for (let k = 0; k < SIZE; k += each) {
+    g.fillStyle = grey(0, strong);
+    g.fillRect(k, 0, each / 3, SIZE);
+    g.fillStyle = grey(0, strong * 0.8);
+    g.fillRect(0, k, SIZE, each / 3);
+  }
+}
+
 const PAINT: Record<Skin, (g: Pen, r: () => number) => void> = {
-  plain: (g, r) => grime(g, r, 26, 0.14),
+  plain: (g, r) => {
+    grime(g, r, 26, 0.13);
+    scratches(g, r, 14);
+  },
   panel: (g, r) => {
-    grime(g, r, 22, 0.13);
-    for (const [x, y, w, h] of [[0, 0, 76, 56], [76, 0, 52, 88], [0, 56, 44, 72], [44, 56, 32, 72], [76, 88, 52, 40]] as const) plate(g, x, y, w, h, w > 40);
-    for (let k = 0; k < 16; k++) {
-      g.fillStyle = grey(255, 0.25 * r());
-      g.fillRect(r() * SIZE, r() * SIZE, 3 + r() * 12, 1);
+    grime(g, r, 26, 0.13);
+    for (const [x, y, w, h] of [[0, 0, 76, 56], [76, 0, 52, 88], [0, 56, 44, 72], [44, 56, 32, 72], [76, 88, 52, 40]] as const) {
+      plate(g, x, y, w, h, w > 40);
+      worn(g, r, x, y, w, h);
     }
+    // A small grille and a cover in two of the plates.
+    for (let k = 0; k < 5; k++) {
+      g.fillStyle = grey(20, 0.7);
+      g.fillRect(88, 30 + k * 6, 28, 3);
+      g.fillStyle = grey(255, 0.35);
+      g.fillRect(88, 33 + k * 6, 28, 1);
+    }
+    g.strokeStyle = grey(0, 0.45);
+    g.lineWidth = 1.2;
+    g.strokeRect(12, 74, 20, 26);
+    runs(g, r, 12);
+    scratches(g, r, 18);
   },
   hazard: (g, r) => {
     g.fillStyle = grey(26);
@@ -274,9 +389,25 @@ const PAINT: Record<Skin, (g: Pen, r: () => number) => void> = {
     }
   },
   cloth: (g, r) => {
-    g.fillStyle = grey(235);
+    g.fillStyle = grey(226);
     g.fillRect(0, 0, SIZE, SIZE);
-    grime(g, r, 46, 0.3);
+    // Folds: soft dark and light bands, bent.
+    for (let k = 0; k < 15; k++) {
+      const [x, y, long, lean] = [r() * SIZE, r() * SIZE, 26 + r() * 50, (r() - 0.5) * 60];
+      for (const [off, v, a] of [[0, 0, 0.17], [3, 255, 0.24]] as const) {
+        g.strokeStyle = grey(v, a);
+        g.lineWidth = 4 + r() * 3;
+        g.lineCap = 'round';
+        for (const dx of [-SIZE, 0, SIZE]) for (const dy of [-SIZE, 0, SIZE]) {
+          g.beginPath();
+          g.moveTo(x + dx + off, y + dy);
+          g.quadraticCurveTo(x + dx + off + long * 0.5, y + dy + lean, x + dx + off + long, y + dy + lean * 0.4);
+          g.stroke();
+        }
+      }
+    }
+    weave(g, 2, 0.1);
+    grime(g, r, 24, 0.12);
   },
   lamp: () => {},
   leaf: (g, r) => {
@@ -294,6 +425,73 @@ const PAINT: Record<Skin, (g: Pen, r: () => number) => void> = {
       g.restore();
     }
   },
+  flesh: (g, r) => {
+    g.fillStyle = grey(236);
+    g.fillRect(0, 0, SIZE, SIZE);
+    grime(g, r, 40, 0.07);
+  },
+  leather: (g, r) => {
+    g.fillStyle = grey(200);
+    g.fillRect(0, 0, SIZE, SIZE);
+    grime(g, r, 50, 0.2);
+    for (let k = 0; k < 420; k++) {
+      g.fillStyle = grey(r() < 0.5 ? 40 : 255, 0.14);
+      g.fillRect(r() * SIZE, r() * SIZE, 1 + r() * 3, 1);
+    }
+    // Stitches along the edges.
+    g.fillStyle = grey(255, 0.55);
+    for (let k = 0; k < 32; k++) for (const e of [4, 122]) {
+      g.fillRect(k * 4, e, 2.4, 1.2);
+      g.fillRect(e, k * 4, 1.2, 2.4);
+    }
+  },
+  webbing: (g, r) => {
+    g.fillStyle = grey(205);
+    g.fillRect(0, 0, SIZE, SIZE);
+    weave(g, 4, 0.3);
+    grime(g, r, 20, 0.14);
+  },
+  // Reflective tape: tiny diamonds.
+  tape: (g) => {
+    g.fillStyle = grey(236);
+    g.fillRect(0, 0, SIZE, SIZE);
+    g.strokeStyle = grey(150, 0.6);
+    g.lineWidth = 1;
+    for (let k = -SIZE; k < SIZE * 2; k += 8) {
+      g.beginPath();
+      g.moveTo(k, 0);
+      g.lineTo(k + SIZE, SIZE);
+      g.moveTo(k + SIZE, 0);
+      g.lineTo(k, SIZE);
+      g.stroke();
+    }
+  },
+  // Painted armour: large plates, weld seams, bolts, and paint worn off at the edges.
+  hull: (g, r) => {
+    grime(g, r, 34, 0.15);
+    for (const [x, y, w, h] of [[0, 0, 128, 70], [0, 70, 72, 58], [72, 70, 56, 58]] as const) {
+      plate(g, x, y, w, h, false);
+      worn(g, r, x, y, w, h);
+      for (let k = 12; k < w - 4; k += 14) bolt(g, x + k, y + 7);
+    }
+    g.strokeStyle = grey(0, 0.4);
+    g.lineWidth = 1.2;
+    g.strokeRect(20, 22, 40, 28);
+    g.strokeRect(84, 86, 30, 26);
+    for (const [x, y] of [[23, 25], [57, 25], [23, 47], [57, 47]] as const) bolt(g, x, y);
+    runs(g, r, 16);
+    scratches(g, r, 26);
+  },
+  plaster: (g, r) => {
+    g.fillStyle = grey(228);
+    g.fillRect(0, 0, SIZE, SIZE);
+    grime(g, r, 50, 0.08);
+    for (let k = 0; k < 1100; k++) {
+      g.fillStyle = grey(r() < 0.5 ? 70 : 255, 0.16);
+      g.fillRect(r() * SIZE, r() * SIZE, 1.2, 1.2);
+    }
+    runs(g, r, 10);
+  },
   bark: (g, r) => {
     g.fillStyle = grey(150);
     g.fillRect(0, 0, SIZE, SIZE);
@@ -304,36 +502,61 @@ const PAINT: Record<Skin, (g: Pen, r: () => number) => void> = {
   },
 };
 
-let made: THREE.DataArrayTexture | null = null;
+let made: { colours: THREE.DataArrayTexture; bumps: THREE.DataArrayTexture } | null = null;
 
-/** The texture with all surfaces, painted the first time it is asked for. */
+/** The texture with all surfaces. */
 export function skins(): THREE.DataArrayTexture {
-  if (made) return made;
+  return (made ??= make()).colours;
+}
+
+/** How the surfaces tilt, in red and green: 0.5 is flat. */
+export function bumps(): THREE.DataArrayTexture {
+  return (made ??= make()).bumps;
+}
+
+/** Paints both, the first time one is asked for. */
+function make(): { colours: THREE.DataArrayTexture; bumps: THREE.DataArrayTexture } {
   const names = Object.keys(SKIN) as Skin[];
-  const data = new Uint8Array(SIZE * SIZE * 4 * names.length);
+  const each = DOTS * DOTS;
+  const data = new Uint8Array(each * 4 * names.length);
+  const tilt = new Uint8Array(each * 2 * names.length);
   const canvas = document.createElement('canvas');
-  canvas.width = SIZE;
-  canvas.height = SIZE;
+  canvas.width = DOTS;
+  canvas.height = DOTS;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
+  const clamp = (v: number): number => Math.max(0, Math.min(255, v));
   names.forEach((name, layer) => {
+    g.setTransform(DOTS / SIZE, 0, 0, DOTS / SIZE, 0, 0);
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, SIZE, SIZE);
     PAINT[name](g, dice(layer * 77 + 5));
-    const px = g.getImageData(0, 0, SIZE, SIZE).data;
+    const px = g.getImageData(0, 0, DOTS, DOTS).data;
+    const high = (x: number, y: number): number => px[(((y + DOTS) % DOTS) * DOTS + ((x + DOTS) % DOTS)) * 4]!;
+    const strong = BUMP[name] * 0.55;
+    for (let y = 0; y < DOTS; y++) {
+      for (let x = 0; x < DOTS; x++) {
+        const o = (layer * each + y * DOTS + x) * 2;
+        tilt[o] = clamp(128 + (high(x - 1, y) - high(x + 1, y)) * strong);
+        tilt[o + 1] = clamp(128 + (high(x, y - 1) - high(x, y + 1)) * strong);
+      }
+    }
     // Dark seams shine less than the plates between them.
     for (let k = 0; k < px.length; k += 4) px[k + 3] = (SHINE[name] * (90 + px[k]!)) / 345;
-    data.set(px, layer * SIZE * SIZE * 4);
+    data.set(px, layer * each * 4);
   });
-  made = new THREE.DataArrayTexture(data, SIZE, SIZE, names.length);
-  made.format = THREE.RGBAFormat;
-  made.type = THREE.UnsignedByteType;
-  made.colorSpace = THREE.NoColorSpace;
-  made.wrapS = THREE.RepeatWrapping;
-  made.wrapT = THREE.RepeatWrapping;
-  made.magFilter = THREE.LinearFilter;
-  made.minFilter = THREE.LinearMipmapLinearFilter;
-  made.anisotropy = 4;
-  made.generateMipmaps = true;
-  made.needsUpdate = true;
-  return made;
+  const texture = (from: Uint8Array, format: THREE.PixelFormat): THREE.DataArrayTexture => {
+    const t = new THREE.DataArrayTexture(from, DOTS, DOTS, names.length);
+    t.format = format as THREE.DataArrayTexture['format'];
+    t.type = THREE.UnsignedByteType;
+    t.colorSpace = THREE.NoColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 4;
+    t.generateMipmaps = true;
+    t.needsUpdate = true;
+    return t;
+  };
+  return { colours: texture(data, THREE.RGBAFormat), bumps: texture(tilt, THREE.RGFormat) };
 }

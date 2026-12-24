@@ -28,7 +28,7 @@ describe('the sounds made by code', () => {
   });
 
   it('take little memory', () => {
-    expect(cooked.reduce((sum, c) => sum + c.data.byteLength, 0)).toBeLessThan(20e6);
+    expect(cooked.reduce((sum, c) => sum + c.data.byteLength, 0)).toBeLessThan(24e6);
     expect(RATE).toBe(32_000);
   });
 });

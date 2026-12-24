@@ -35,17 +35,18 @@ describe.each(MAPS.map((m) => [m.name, m] as const))('%s as drawn', (_, map) => 
 
 describe('scenery', () => {
   it('is light: plants, scrap and city blocks', () => {
+    // A tree close by has leaves of its own; from the usual height the next level is drawn.
     for (const make of [...Object.values(NATURE), ...HEAPS]) {
       const [full, simple] = [false, true].map((s) => {
         const k = new Kit(s);
         make(k);
         return k.triangles;
       });
-      expect(full).toBeLessThan(330);
+      expect(full).toBeLessThan(make === NATURE.tree ? 1250 : 750);
       expect(simple).toBeLessThan(200);
     }
     for (let seed = 0; seed < 30; seed++) {
-      const k = new Kit();
+      const k = new Kit(1);
       cityBlock(k, 0, 0, 0, 8, 8, seed, { roof: 0xffffff, tree: 0x4c6a34 });
       expect(k.triangles).toBeLessThan(2600);
       // Nothing hangs over the street, where units drive.

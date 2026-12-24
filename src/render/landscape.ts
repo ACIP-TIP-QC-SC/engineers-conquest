@@ -313,7 +313,7 @@ const WALK: Pair = [0x8f8d86, 0xa3a199];
 
 const SNOW: Place = {
   low: [0x7d8a78, 0xa9b3b0],
-  high: [0xe4ebef, 0xf6f8f9],
+  high: [0xccd6de, 0xe2e9ee],
   on: [TURF, GRAIN],
   dirt: [0x7a6c5c, 0x8f8272],
   rough: [0x6f6456, 0x8d8070],
@@ -323,8 +323,8 @@ const SNOW: Place = {
   bed: [0x4a5a58, 0x5d6a62],
   water: 0x2c5f7c,
   paved: [0x565a5f, 0x676b70],
-  sun: 0xffeed2,
-  sky: 0xd6e4f2,
+  sun: 0xfff6ec,
+  sky: 0xc6d9f4,
 };
 const PLACES: Record<string, Place> = {
   snow: SNOW,

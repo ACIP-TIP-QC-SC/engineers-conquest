@@ -1,8 +1,11 @@
-import { BLACK, BRASS, CONCRETE, COPPER, DARK, GLASS, HAZARD, Kit, LIGHT, RUST, SKINTONE, STEEL, type Look } from '../kit';
+import { BLACK, BRASS, CONCRETE, COPPER, DARK, GLASS, HAZARD, Kit, LIGHT, RUST, STEEL, type Look } from '../kit';
+import { FITTINGS } from './fittings';
+import { colossusWalker, hammerfallWalker, scrapCrawler, strider } from './mechs';
+import { acidGrenadier, apexMutant, catalyzedBruiser, coilgunner, demolitionCrew, exoTrooper, hardhat, maskedTrooper, rivetman, sprayer, stimRunner, voltRifleman } from './soldiers';
 
 /**
  * The look of every unit, by its id in the catalog. `base` turns with the hull and `top`
- * with the gun; soldiers and aircraft are a base alone. All shapes are this game's own.
+ * with the gun; soldiers (soldiers.ts) and aircraft are a base alone. All shapes are this game's own.
  */
 
 export interface UnitModel {
@@ -56,58 +59,6 @@ function cab(k: Kit, x: number, y: number, long: number, tall: number, wide: num
   headlights(k, x + long * 0.5, y + tall * 0.24, wide * 0.38);
 }
 
-interface Man {
-  /** What he wears besides his uniform: 'helmet', 'mask', 'hood', 'cap'. */
-  head?: 'helmet' | 'mask' | 'hood';
-  gun?: (k: Kit) => void;
-  pack?: (k: Kit) => void;
-  bulk?: number;
-  uniform?: Look;
-  /** Bare arms, or fists. */
-  bare?: boolean;
-}
-
-/** A soldier with legs that walk, facing where he aims. */
-function man(k: Kit, { head = 'helmet', gun, pack, bulk = 1, uniform = {}, bare }: Man): void {
-  const cloth: Look = { skin: 'cloth', scale: 2, ...uniform };
-  const w = 0.13 * bulk;
-  k.both((s) => {
-    const rig = Kit.leg(0, 0.42, s > 0 ? 0 : 1, 0.7);
-    k.box(0.14, 0.36, 0.13, 0, 0.24, s * 0.085, { ...cloth, shade: 0.7, rig });
-    k.box(0.2, 0.09, 0.13, 0.03, 0.045, s * 0.085, { paint: BLACK, rig });
-  });
-  k.block(0.2 * bulk, 0.34, 0.27 * bulk, 0.24 * bulk, 0.36 * bulk, 0, 0, 0.58, 0, cloth);
-  // The vest in the owner's colour, and a belt.
-  k.box(0.25 * bulk, 0.2, 0.28 * bulk, 0, 0.62, 0, { paint: 'trim', skin: 'cloth', scale: 2 });
-  k.box(0.23 * bulk, 0.05, 0.3 * bulk, 0, 0.44, 0, { paint: DARK, fine: true });
-  // Arms forward, on the weapon.
-  k.both((s) => k.rod([0, 0.7, s * 0.19 * bulk], [0.2, 0.55, s * 0.1], w * 0.42, bare ? { paint: SKINTONE, skin: 'plain' } : cloth));
-  k.ball(0.095, 0.01, 0.85, 0, { paint: SKINTONE, skin: 'plain' }, 1.15, 8);
-  if (head === 'helmet') {
-    k.dome(0.135, 0, 0.87, 0, { paint: 'trim', skin: 'plain' }, 0.95, 10);
-    k.tube(0.155, 0.15, 0.025, 0.02, 0.875, 0, { paint: 'trim', skin: 'plain', fine: true }, 10);
-  } else {
-    k.dome(0.13, 0, 0.86, 0, { paint: head === 'hood' ? 'body' : 'trim', skin: 'plain' }, 1.05, 10);
-    k.box(0.1, 0.11, 0.13, 0.07, 0.83, 0, { paint: BLACK, skin: 'plain' });
-    k.both((s) => k.box(0.03, 0.045, 0.045, 0.125, 0.865, s * 0.035, { paint: 0x9fe8c0, skin: 'lamp', glow: true }));
-    k.pipe(0.035, 0.045, 0.08, 0.14, 0.79, 0, { paint: STEEL, skin: 'plain', fine: true }, 6);
-  }
-  pack?.(k);
-  gun?.(k);
-}
-
-const rifle = (long: number, paint = BLACK) => (k: Kit): void => {
-  k.box(long, 0.05, 0.04, 0.16 + long / 2, 0.56, 0.04, { paint, skin: 'plain' });
-  k.box(0.14, 0.09, 0.05, 0.12, 0.55, 0.04, { paint, skin: 'plain' });
-  k.box(0.04, 0.1, 0.035, 0.27, 0.49, 0.04, { paint, skin: 'plain', fine: true });
-};
-const backpack = (paint: Look['paint'] = DARK) => (k: Kit): void => {
-  k.box(0.12, 0.26, 0.24, -0.17, 0.64, 0, { paint, skin: 'cloth', scale: 2 });
-};
-const tanks = (paint: Look['paint']) => (k: Kit): void => {
-  k.both((s) => k.tube(0.065, 0.065, 0.32, -0.18, 0.64, s * 0.07, { paint, skin: 'plain' }, 8));
-};
-
 /** A tank's hull on tracks: sloped nose, engine deck with vents, side skirts. */
 function tankHull(k: Kit, long: number, wide: number, body: Look = {}): void {
   k.tracks(long, 0.46, 0.32, wide / 2 - 0.12);
@@ -121,21 +72,6 @@ function tankHull(k: Kit, long: number, wide: number, body: Look = {}): void {
     k.box(0.04, 0.1, 0.06, -long * 0.46, 0.46, s * (wide / 2 - 0.36), { paint: 0xff4a2a, skin: 'lamp', glow: true, fine: true });
   });
   headlights(k, long * 0.42, 0.5, wide * 0.34);
-}
-
-/** A two-legged mech's legs up to the hip at `hip`, with big feet. */
-function mechLegs(k: Kit, hip: number, z: number, s0: number, look: Look = { paint: DARK }): void {
-  k.both((s) => {
-    const rig = Kit.leg(0, hip, s > 0 ? 0 : 1, 0.45);
-    const knee = hip * 0.52;
-    k.pipe(0.1 * s0, 0.1 * s0, 0.12 * s0, 0, hip, s * z, { paint: STEEL, skin: 'hub', scale: 'fit', turn: [0, PI / 2, 0], rig });
-    k.rod([0, hip, s * z], [0.16 * s0, knee, s * z], 0.075 * s0, { ...look, rig });
-    k.rod([0.16 * s0, knee, s * z], [-0.04 * s0, 0.1 * s0, s * z], 0.06 * s0, { paint: STEEL, skin: 'plain', rig });
-    k.block(0.2 * s0, (hip - knee) * 0.75, 0.19 * s0, 0.13 * s0, 0.15 * s0, -0.05, 0.12 * s0, (hip + knee) / 2 - 0.02, s * z, { ...look, paint: 'body', rig });
-    k.ball(0.09 * s0, 0.16 * s0, knee, s * z, { paint: BRASS, skin: 'plain', rig }, 1, 7);
-    k.block(0.42 * s0, 0.1 * s0, 0.26 * s0, 0.26 * s0, 0.18 * s0, -0.04, 0.02, 0.05 * s0, s * z, { ...look, rig });
-    k.both((t) => k.box(0.14 * s0, 0.06 * s0, 0.08 * s0, 0.26 * s0, 0.03 * s0, s * z + t * 0.08 * s0, { paint: STEEL, rig, fine: true }));
-  });
 }
 
 /** Rotor blades, `n` of them, turning. */
@@ -162,7 +98,7 @@ function vessel(k: Kit, x: number, y: number, z: number, long: number, r: number
   for (const at of [-0.3, 0.3]) k.pipe(r * 1.04, r * 1.04, 0.07, x + at * long, y, z, { paint: 'trim', skin: 'plain' }, 14);
 }
 
-export const UNIT_MODELS: Record<string, UnitModel> = {
+const MODELS: Record<string, UnitModel> = {
   testTank: {
     base: (k) => tankHull(k, 1.7, 1.2),
     top: (k) => {
@@ -173,18 +109,8 @@ export const UNIT_MODELS: Record<string, UnitModel> = {
   },
 
   // ---- Civil Engineering: building machines pressed into service ----
-  hardhat: { base: (k) => man(k, { gun: rifle(0.42), pack: backpack(HAZARD) }) },
-  demolitionCrew: {
-    base: (k) =>
-      man(k, {
-        uniform: { shade: 0.75 },
-        pack: (m) => {
-          m.box(0.2, 0.3, 0.32, -0.2, 0.66, 0, { paint: 0xa33a2a, skin: 'wood', scale: 2 });
-          for (const z of [-0.09, 0, 0.09]) m.tube(0.04, 0.04, 0.2, -0.2, 0.86, z, { paint: 0xd0482f, skin: 'plain' }, 6);
-        },
-        gun: (m) => m.box(0.18, 0.14, 0.14, 0.27, 0.54, 0, { paint: HAZARD, skin: 'hazard', scale: 2 }),
-      }),
-  },
+  hardhat: { base: hardhat },
+  demolitionCrew: { base: demolitionCrew },
   dumpHauler: {
     base: (k) => {
       wheels(k, [-0.72, -0.3, 0.66], 0.28, 0.24, 0.55);
@@ -317,75 +243,10 @@ export const UNIT_MODELS: Record<string, UnitModel> = {
   },
 
   // ---- Mechanical Engineering: gears, brass and legs ----
-  rivetman: {
-    base: (k) =>
-      man(k, {
-        pack: backpack(BRASS),
-        gun: (m) => {
-          m.box(0.32, 0.09, 0.08, 0.3, 0.56, 0.04, { paint: BRASS, skin: 'plain' });
-          m.pipe(0.03, 0.03, 0.16, 0.52, 0.57, 0.04, { paint: BLACK, skin: 'plain' }, 6);
-          m.tube(0.05, 0.05, 0.12, 0.24, 0.47, 0.04, { paint: DARK, skin: 'plain', fine: true }, 6);
-        },
-      }),
-  },
-  exoTrooper: {
-    base: (k) => {
-      man(k, { bulk: 1.25, uniform: { shade: 0.8 } });
-      k.both((s) => {
-        const rig = Kit.leg(0, 0.42, s > 0 ? 0 : 1, 0.7);
-        k.box(0.08, 0.4, 0.07, 0, 0.24, s * 0.19, { paint: BRASS, rig });
-        k.rod([0, 0.86, s * 0.27], [0.24, 0.62, s * 0.25], 0.055, { paint: STEEL, skin: 'plain' });
-        k.block(0.24, 0.14, 0.16, 0.16, 0.12, 0, 0, 0.84, s * 0.26, { paint: 'body' });
-        k.tube(0.05, 0.05, 0.3, -0.2, 0.7, s * 0.12, { paint: BRASS, skin: 'plain' }, 7);
-      });
-      // The launcher on the shoulder.
-      k.pipe(0.085, 0.085, 0.75, 0.1, 0.98, 0.26, { paint: DARK, skin: 'plain' }, 8);
-      k.pipe(0.11, 0.11, 0.12, 0.44, 0.98, 0.26, { paint: BRASS, skin: 'plain' }, 8);
-    },
-  },
-  scrapCrawler: {
-    // Six legs under a scoop and a bin.
-    base: (k) => {
-      for (const [i, x] of [-0.62, 0.02, 0.62].entries()) {
-        k.both((s) => {
-          const rig = Kit.leg(x, 0.62, (i + (s > 0 ? 0 : 1)) % 2, 0.35);
-          k.rod([x, 0.62, s * 0.42], [x + 0.06, 0.8, s * 0.82], 0.06, { paint: STEEL, skin: 'plain', rig });
-          k.rod([x + 0.06, 0.8, s * 0.82], [x, 0.04, s * 0.95], 0.05, { paint: DARK, skin: 'plain', rig });
-          k.ball(0.085, x + 0.06, 0.8, s * 0.82, { paint: BRASS, skin: 'plain', rig }, 1, 7);
-          k.box(0.16, 0.05, 0.14, x + 0.02, 0.03, s * 0.95, { paint: STEEL, rig });
-        });
-      }
-      k.block(1.75, 0.3, 0.8, 1.6, 0.9, 0, 0, 0.62, 0);
-      k.block(1.0, 0.46, 0.9, 1.12, 1.12, 0, -0.3, 0.98, 0, { skin: 'ribs', scale: 1.4 });
-      k.box(1.0, 0.07, 0.98, -0.3, 1.18, 0, { paint: RUST, skin: 'scrap', scale: 1.3 });
-      k.both((s) => k.box(1.1, 0.07, 0.06, -0.3, 1.21, s * 0.56, { paint: 'trim', skin: 'plain' }));
-      k.block(0.5, 0.4, 0.66, 0.32, 0.5, -0.06, 0.6, 0.96, 0);
-      k.block(0.04, 0.24, 0.52, 0.04, 0.42, -0.1, 0.84, 0.98, 0, { paint: GLASS, skin: 'glass', scale: 'fit' });
-      // The claw in front.
-      k.both((s) => k.rod([0.8, 0.6, s * 0.2], [1.16, 0.3, s * 0.28], 0.05, { paint: STEEL, skin: 'plain' }));
-      k.block(0.3, 0.26, 0.8, 0.1, 0.8, -0.1, 1.14, 0.18, 0, { paint: DARK });
-      exhaust(k, 0.28, 1.0, 0.4, 0.42);
-      headlights(k, 0.86, 0.66, 0.26);
-    },
-  },
-  strider: {
-    base: (k) => {
-      mechLegs(k, 0.66, 0.26, 1);
-      k.box(0.32, 0.16, 0.44, 0, 0.68, 0, { paint: DARK });
-    },
-    top: (k) => {
-      k.block(0.62, 0.34, 0.5, 0.42, 0.38, -0.06, 0.02, 0.96, 0);
-      k.block(0.05, 0.2, 0.36, 0.05, 0.28, -0.08, 0.31, 0.98, 0, { paint: GLASS, skin: 'glass', scale: 'fit' });
-      k.box(0.36, 0.06, 0.4, -0.08, 1.16, 0, { paint: 'trim' });
-      k.box(0.14, 0.24, 0.34, -0.34, 0.96, 0, { paint: DARK, skin: 'vent', scale: 3 });
-      k.both((s) => {
-        k.block(0.34, 0.2, 0.15, 0.28, 0.12, 0, 0.04, 0.9, s * 0.36, { paint: 'trim' });
-        k.pipe(0.05, 0.05, 0.5, 0.4, 0.9, s * 0.36, { paint: BLACK, skin: 'plain', ...recoil }, 7);
-        k.pipe(0.07, 0.07, 0.1, 0.62, 0.9, s * 0.36, { paint: STEEL, skin: 'vent', scale: 5, ...recoil, fine: true }, 7);
-      });
-      aerial(k, -0.25, 1.15, 0.14, 0.45);
-    },
-  },
+  rivetman: { base: rivetman },
+  exoTrooper: { base: exoTrooper },
+  scrapCrawler,
+  strider,
   bulwark: {
     base: (k) => {
       tankHull(k, 1.85, 1.3);
@@ -405,30 +266,7 @@ export const UNIT_MODELS: Record<string, UnitModel> = {
       aerial(k, -0.4, 0.98, -0.28);
     },
   },
-  hammerfallWalker: {
-    base: (k) => {
-      // Four braced legs.
-      for (const [i, x] of [-0.42, 0.42].entries()) {
-        k.both((s) => {
-          const rig = Kit.leg(x * 0.6, 0.62, (i + (s > 0 ? 0 : 1)) % 2, 0.35);
-          k.rod([x * 0.6, 0.62, s * 0.24], [x * 1.35, 0.74, s * 0.52], 0.075, { paint: 'body', rig });
-          k.rod([x * 1.35, 0.74, s * 0.52], [x * 1.55, 0.06, s * 0.64], 0.055, { paint: STEEL, skin: 'plain', rig });
-          k.ball(0.09, x * 1.35, 0.74, s * 0.52, { paint: BRASS, skin: 'plain', rig }, 1, 7);
-          k.block(0.28, 0.08, 0.26, 0.18, 0.18, 0, x * 1.55, 0.04, s * 0.64, { paint: DARK, rig });
-        });
-      }
-      k.block(0.9, 0.24, 0.6, 0.76, 0.5, 0, 0, 0.66, 0);
-    },
-    top: (k) => {
-      k.tube(0.3, 0.26, 0.12, 0, 0.84, 0, { paint: 'trim' }, 12);
-      k.both((s) => k.block(0.42, 0.4, 0.1, 0.24, 0.1, 0, -0.02, 1.04, s * 0.24));
-      // A fat mortar pointing at the sky.
-      k.pipe(0.17, 0.15, 1.05, 0.3, 1.32, 0, { paint: DARK, skin: 'plain', turn: [0, 0, 0.62], ...recoil }, 12);
-      k.pipe(0.2, 0.2, 0.16, 0.66, 1.58, 0, { paint: BRASS, skin: 'plain', turn: [0, 0, 0.62], ...recoil }, 12);
-      k.pipe(0.21, 0.21, 0.3, -0.04, 1.07, 0, { paint: STEEL, turn: [0, 0, 0.62], ...recoil }, 12);
-      k.box(0.3, 0.3, 0.5, -0.36, 0.98, 0, { paint: 'body', skin: 'vent', scale: 2 });
-    },
-  },
+  hammerfallWalker,
   recoveryRig: {
     base: (k) => {
       k.tracks(1.95, 0.46, 0.32, 0.52);
@@ -467,57 +305,11 @@ export const UNIT_MODELS: Record<string, UnitModel> = {
       rotor(k, 0.1, 0.58, 0, 1.05, 3.4, 4);
     },
   },
-  colossusWalker: {
-    base: (k) => {
-      mechLegs(k, 1.28, 0.5, 2, { paint: DARK });
-      k.block(0.7, 0.34, 1.12, 0.6, 0.9, 0, 0, 1.36, 0, { paint: STEEL });
-      k.both((s) => k.tube(0.2, 0.2, 0.1, 0, 1.32, s * 0.66, { paint: BRASS, skin: 'hub', scale: 'fit', turn: [PI / 2, 0, 0] }));
-    },
-    top: (k) => {
-      k.tube(0.36, 0.34, 0.12, 0, 1.56, 0, { paint: DARK }, 12);
-      k.block(1.2, 0.72, 1.06, 0.9, 0.82, -0.08, 0, 1.98, 0);
-      k.block(0.36, 0.36, 0.5, 0.2, 0.36, -0.05, 0.62, 2.1, 0, { paint: 'trim' });
-      k.block(0.05, 0.12, 0.38, 0.05, 0.34, -0.03, 0.8, 2.14, 0, { paint: 0xffb648, skin: 'lamp', glow: true });
-      k.box(0.3, 0.5, 0.8, -0.62, 1.98, 0, { paint: DARK, skin: 'vent', scale: 2 });
-      k.both((s) => {
-        k.block(0.66, 0.42, 0.34, 0.54, 0.26, 0, -0.02, 2.24, s * 0.74, { paint: 'trim' });
-        k.block(0.7, 0.4, 0.34, 0.6, 0.3, 0, 0.1, 1.78, s * 0.78);
-        barrel(k, 0.42, 1.76, s * 0.78, 1.1, 0.1);
-        // Flak guns on the shoulders.
-        k.pipe(0.05, 0.05, 0.75, 0.1, 2.72, s * 0.14, { paint: BLACK, skin: 'plain', turn: [0, 0, 0.75] }, 7);
-        exhaust(k, -0.62, 2.2, s * 0.26, 0.45);
-      });
-      k.box(0.3, 0.2, 0.46, -0.16, 2.44, 0, { paint: STEEL });
-    },
-  },
+  colossusWalker,
 
   // ---- Electrical Engineering: coils and insulators ----
-  voltRifleman: {
-    base: (k) =>
-      man(k, {
-        uniform: { shade: 0.9 },
-        pack: (m) => {
-          m.box(0.14, 0.28, 0.24, -0.18, 0.64, 0, { paint: 0x24386e });
-          m.both((s) => m.tube(0.02, 0.02, 0.2, -0.18, 0.86, s * 0.07, { paint: COPPER, skin: 'plain' }, 5));
-        },
-        gun: (m) => {
-          m.box(0.4, 0.06, 0.05, 0.34, 0.56, 0.04, { paint: DARK, skin: 'plain' });
-          m.ball(0.05, 0.57, 0.56, 0.04, { paint: SPARK, skin: 'lamp', glow: true }, 1, 6);
-        },
-      }),
-  },
-  coilgunner: {
-    base: (k) =>
-      man(k, {
-        bulk: 1.1,
-        pack: backpack(0x24386e),
-        gun: (m) => {
-          coil(m, 0.42, 0.6, 0.05, 0.6, 0.055, 5);
-          m.both((s) => m.box(0.7, 0.025, 0.02, 0.45, 0.6, 0.05 + s * 0.05, { paint: STEEL, skin: 'plain' }));
-          m.ball(0.035, 0.78, 0.6, 0.05, { paint: SPARK, skin: 'lamp', glow: true }, 1, 5);
-        },
-      }),
-  },
+  voltRifleman: { base: voltRifleman },
+  coilgunner: { base: coilgunner },
   inductionHauler: {
     base: (k) => {
       wheels(k, [-0.7, -0.05, 0.6], 0.29, 0.24, 0.54);
@@ -634,71 +426,12 @@ export const UNIT_MODELS: Record<string, UnitModel> = {
   },
 
   // ---- Chemical Engineering: tanks, pipes and masks ----
-  maskedTrooper: { base: (k) => man(k, { head: 'mask', gun: rifle(0.36), pack: tanks('trim') }) },
-  sprayer: {
-    base: (k) =>
-      man(k, {
-        head: 'mask',
-        uniform: { shade: 0.85 },
-        pack: (m) => {
-          m.tube(0.13, 0.13, 0.36, -0.21, 0.68, 0, { paint: ACID, skin: 'plain' }, 9);
-          m.dome(0.13, -0.21, 0.86, 0, { paint: STEEL, skin: 'plain' }, 0.7, 8);
-          m.tube(0.137, 0.137, 0.05, -0.21, 0.66, 0, { paint: BLACK, skin: 'plain' }, 9);
-        },
-        gun: (m) => {
-          m.pipe(0.03, 0.03, 0.5, 0.4, 0.55, 0.04, { paint: STEEL, skin: 'plain' }, 6);
-          m.pipe(0.03, 0.075, 0.1, 0.68, 0.55, 0.04, { paint: 'trim', skin: 'plain' }, 7);
-        },
-      }),
-  },
-  acidGrenadier: {
-    base: (k) =>
-      man(k, {
-        head: 'mask',
-        bulk: 1.12,
-        pack: backpack('trim'),
-        gun: (m) => {
-          m.pipe(0.055, 0.055, 0.42, 0.34, 0.58, 0.05, { paint: DARK, skin: 'plain' }, 8);
-          m.tube(0.09, 0.09, 0.1, 0.26, 0.56, 0.05, { paint: ACID, skin: 'plain', turn: [0, 0, PI / 2] }, 8);
-          m.both((s) => m.ball(0.05, 0.1, 0.45, s * 0.16, { paint: ACID, skin: 'lamp', glow: true }, 1, 6));
-        },
-      }),
-  },
-  stimRunner: {
-    base: (k) =>
-      man(k, {
-        head: 'hood',
-        bulk: 0.92,
-        bare: true,
-        gun: rifle(0.24),
-        pack: (m) => m.both((s) => m.tube(0.035, 0.035, 0.2, -0.13, 0.7, s * 0.06, { paint: 0xff5ad0, skin: 'lamp', glow: true }, 6)),
-      }),
-  },
-  catalyzedBruiser: {
-    base: (k) => {
-      man(k, { head: 'mask', bulk: 1.5, bare: true, uniform: { shade: 0.75 } });
-      k.both((s) => {
-        k.ball(0.13, 0, 0.74, s * 0.29, { paint: 'body', skin: 'plain' }, 0.9, 8);
-        k.rod([0.02, 0.7, s * 0.31], [0.26, 0.44, s * 0.28], 0.085, { paint: 0x9fc46a, skin: 'plain' });
-        k.box(0.17, 0.16, 0.16, 0.3, 0.42, s * 0.28, { paint: DARK, skin: 'panel', scale: 4 });
-        k.rod([-0.12, 0.8, s * 0.1], [0.02, 0.72, s * 0.3], 0.022, { paint: ACID, skin: 'lamp', glow: true, fine: true });
-      });
-    },
-  },
-  apexMutant: {
-    base: (k) => {
-      // Drawn larger than other soldiers (by the scene).
-      man(k, { head: 'hood', bulk: 1.6, bare: true, uniform: { shade: 0.6 } });
-      k.both((s) => {
-        k.ball(0.16, -0.02, 0.76, s * 0.31, { paint: 0x7fae4a, skin: 'plain' }, 0.95, 9);
-        k.rod([0, 0.72, s * 0.35], [0.2, 0.42, s * 0.4], 0.105, { paint: 0x8fbe5a, skin: 'plain' });
-        k.ball(0.12, 0.24, 0.34, s * 0.4, { paint: 0x7fae4a, skin: 'plain' }, 0.9, 8);
-        k.block(0.2, 0.1, 0.24, 0.1, 0.12, 0, -0.04, 0.88, s * 0.32, { paint: 'trim' });
-        for (const x of [-0.12, 0.04]) k.tube(0.03, 0.004, 0.13, x, 0.96, s * 0.3, { paint: STEEL, skin: 'plain' }, 5);
-      });
-      k.tube(0.08, 0.08, 0.26, -0.27, 0.72, 0, { paint: ACID, skin: 'lamp', glow: true }, 8);
-    },
-  },
+  maskedTrooper: { base: maskedTrooper },
+  sprayer: { base: sprayer },
+  acidGrenadier: { base: acidGrenadier },
+  stimRunner: { base: stimRunner },
+  catalyzedBruiser: { base: catalyzedBruiser },
+  apexMutant: { base: apexMutant },
   slurryTanker: {
     base: (k) => {
       wheels(k, [-0.75, -0.3, 0.66], 0.27, 0.24, 0.54);
@@ -735,7 +468,7 @@ export const UNIT_MODELS: Record<string, UnitModel> = {
     top: (k) => {
       k.block(0.72, 0.3, 0.8, 0.6, 0.6, 0, 0.06, 0.8, 0);
       // Acid in a glass tank behind the gun.
-      k.pipe(0.24, 0.24, 0.6, -0.42, 0.98, 0, { paint: ACID, skin: 'lamp', glow: true, turn: [0, PI / 2, 0] }, 12);
+      k.pipe(0.24, 0.24, 0.6, -0.42, 0.98, 0, { paint: 0xa2e02c, skin: 'glass', scale: 0.8, shade: 1.15, turn: [0, PI / 2, 0] }, 12);
       k.both((s) => {
         k.pipe(0.27, 0.27, 0.08, -0.42, 0.98, s * 0.3, { paint: 'trim', skin: 'panel', turn: [0, PI / 2, 0] }, 12);
         k.rod([-0.3, 1.1, s * 0.2], [0.3, 0.92, s * 0.1], 0.03, { paint: BLACK, skin: 'plain', fine: true });
@@ -790,6 +523,15 @@ export const UNIT_MODELS: Record<string, UnitModel> = {
     },
   },
 };
+
+/** Every unit's model, with what is bolted on (fittings.ts). */
+export const UNIT_MODELS: Record<string, UnitModel> = Object.fromEntries(
+  Object.entries(MODELS).map(([id, model]) => {
+    const more = FITTINGS[id];
+    const join = (a?: (k: Kit) => void, b?: (k: Kit) => void) => (a && b ? (k: Kit): void => { a(k); b(k); } : a);
+    return [id, { base: join(model.base, more?.base)!, top: join(model.top, more?.top) }];
+  }),
+);
 
 /** What stands about after a vehicle was destroyed: a burnt hull with its turret blown askew. */
 export function wreckModel(k: Kit): void {

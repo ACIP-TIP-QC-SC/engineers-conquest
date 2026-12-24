@@ -130,10 +130,11 @@ export class Sound {
     if (!this.awake || this.volumes.effects === 0) return;
     const at = placeSound(this.ear, x, z);
     const heard = Math.max(at.loud, loud > 1 ? 0.4 : 0) * Math.min(1, loud);
-    if (heard > 0.02) this.start(name, heard, at.side, delay / 1000);
+    if (heard > 0.02) this.start(name, heard, at.side, delay / 1000, at.loud);
   }
 
-  private start(name: SoundName, loud: number, side: number, delay: number): void {
+  /** `near`: 1 right here, 0 as far as anything is heard. The air takes the high tones out of what is far away. */
+  private start(name: SoundName, loud: number, side: number, delay: number, near = 1): void {
     const ctx = this.ctx;
     const takes = this.bank.get(name);
     if (!ctx || !takes || !this.awake || this.volumes.effects === 0) return;
@@ -144,15 +145,22 @@ export class Sound {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     // Never twice quite the same.
-    if (takes.length > 1) source.playbackRate.value = 0.94 + Math.random() * 0.12;
+    if (takes.length > 1) source.playbackRate.value = 0.92 + Math.random() * 0.16;
     const gain = ctx.createGain();
     gain.gain.value = loud;
     source.connect(gain);
     let out: AudioNode = gain;
+    if (near < 0.55) {
+      const air = ctx.createBiquadFilter();
+      air.type = 'lowpass';
+      air.Q.value = 0.4;
+      air.frequency.value = 900 + 14_000 * near;
+      out = out.connect(air);
+    }
     if (side !== 0) {
       const pan = ctx.createStereoPanner();
       pan.pan.value = side;
-      out = gain.connect(pan);
+      out = out.connect(pan);
     }
     out.connect(this.bus.effects);
     source.onended = () => {

@@ -5,8 +5,10 @@ import { UNIT_MODELS } from '../../src/render/models/units';
 import { BUILDINGS, UNITS } from '../../src/sim/catalog';
 
 const parts = (id: string): ((k: Kit) => void)[] => [UNIT_MODELS[id]!.base, UNIT_MODELS[id]!.top].filter((p) => p !== undefined);
-const build = (make: (k: Kit) => void, simple = false): Kit => {
-  const k = new Kit(simple);
+/** Level 0 is for a close look, 1 for the usual view, 2 for far away and the largest battles. */
+type Level = 0 | 1 | 2;
+const build = (make: (k: Kit) => void, level: Level = 0): Kit => {
+  const k = new Kit(level);
   make(k);
   return k;
 };
@@ -17,10 +19,13 @@ describe('unit models', () => {
   });
 
   it.each(UNITS.map((u) => u.id))('%s is light enough for a battle of 1,000', (id) => {
-    const count = (simple: boolean): number => parts(id).reduce((n, p) => n + build(p, simple).triangles, 0);
-    expect(count(false)).toBeLessThan(1700);
-    expect(count(true)).toBeLessThan(750);
-    expect(count(true)).toBeLessThan(count(false));
+    const [near, usual, far] = ([0, 1, 2] as const).map((level) => parts(id).reduce((n, p) => n + build(p, level).triangles, 0)) as [number, number, number];
+    expect(near).toBeLessThan(7800);
+    expect(usual).toBeLessThan(3400);
+    // Walkers are few; soldiers and tanks come by the hundred.
+    expect(far).toBeLessThan(['infantry', 'tank'].includes(UNITS.find((u) => u.id === id)!.look) ? 1250 : 1650);
+    expect(usual).toBeLessThan(near * 0.75);
+    expect(far).toBeLessThan(usual * 0.7);
   });
 
   it.each(UNITS.map((u) => u.id))('%s has a proper number at every corner and stands on the ground', (id) => {
@@ -57,10 +62,10 @@ describe('building models', () => {
   it.each(BUILDINGS.map((b) => b.id))('%s is light, stands on the ground and keeps to its tiles', (id) => {
     const b = BUILDINGS.find((x) => x.id === id)!;
     const { base, top, arm } = BUILDING_MODELS[id]!;
-    const most = b.role === 'wall' ? 120 : b.role === 'fence' ? 400 : 4000;
-    expect(build(base).triangles).toBeLessThan(most);
-    expect(build(base, true).triangles).toBeLessThan(b.role === 'wall' ? most : most / 2);
-    if (arm) expect(build(arm).triangles).toBeLessThan(most);
+    // Close by, as the usual view shows it, and from far away.
+    const most = b.role === 'wall' ? [450, 180, 100] : b.role === 'fence' ? [500, 340, 170] : [11_500, 5600, 1700];
+    for (const level of [0, 1, 2] as const) expect(build(base, level).triangles, `level ${level}`).toBeLessThan(most[level]!);
+    if (arm) expect(build(arm).triangles).toBeLessThan(most[0]!);
     for (const [part, room] of [[base, 0.3], [top, 1], [arm, 0]] as const) {
       if (!part) continue;
       const g = build(part).geometry();

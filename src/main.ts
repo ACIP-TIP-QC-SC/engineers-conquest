@@ -2,7 +2,7 @@ import { EV_STRIKE, STRIKE_CHARGING, STRIKE_HIT, STRIKE_LAUNCHED, STRIKE_READY, 
 import './style.css';
 import { BattleScene, MAX_UNITS, buildingHeight } from './render/scene';
 import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/controls';
-import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, placesFor, sidesOn, type MapDef } from './sim/catalog';
+import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, FACTION_MECHANICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, placesFor, sidesOn, type MapDef } from './sim/catalog';
 import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import { playerLooks, shortName, slotsOf, type PlayerLook } from './ui/players';
@@ -68,6 +68,7 @@ import {
 import { GestureRecognizer, type GestureEvent } from './ui/gestures/recognizer';
 import { WATER } from './sim/terrain';
 import { paintGround } from './render/landscape';
+import { Ease } from './render/ease';
 import { setIcon } from './ui/icons';
 import { Around } from './audio/battle';
 import { Sound, type Surround } from './audio/sound';
@@ -262,6 +263,8 @@ scene.setShadows(settings.shadows);
 scene.setSimple(!settings.detail);
 const hud = new Hud($('#hud'));
 const perf = new PerfMonitor();
+/** Draws simpler models when the device can't keep up. */
+const ease = new Ease();
 const run = new StressRun(storage());
 
 /** Where the battlefield starts on screen: below the black strip under the status bar. */
@@ -494,10 +497,13 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   next = new Int32Array(0);
   unitCount = 0;
   scene.reset();
+  scene.eased = 0;
+  ease.reset(true);
   controls.reset();
   recognizer.reset();
   hideGestureMarks();
   matchFaction = load ? load.factions[0]! : (factions?.[0] ?? settings.faction);
+  document.documentElement.style.setProperty('--accent', uiColour(matchFaction));
   matchFactions = load ? [...load.factions] : (factions ?? [matchFaction, 1 - matchFaction]);
   setup = load?.setup ?? newSetup ?? newMatchSetup(mode === 'match' ? 2 : 0);
   looks = playerLooks(setup.sides ?? [0, 1]);
@@ -936,6 +942,9 @@ perf.onSample((sample) => {
   hud.update(sample, perf.recent);
   run.addSample(sample);
   if (isLab() && !paused && !overShown && !document.hidden) fight.add(sample);
+  // Tests of speed show what the device does with everything on.
+  if (run.running || setup === SPEED_TEST || settings.fps30 || paused || document.hidden) ease.reset(false);
+  else if (ease.add(sample.fps)) scene.eased = ease.steps;
 });
 
 let lastFrame = performance.now();
@@ -1448,9 +1457,40 @@ function purpose(t: (typeof BUILDINGS)[number]): string {
   return airOnly(t.weapon) ? ' · hits aircraft only' : t.role === 'repair' ? ' · repairs vehicles near it' : t.role === 'fence' ? ' · live fence to the next pylon' : t.garrison ? ` · room for ${t.garrison} soldiers` : '';
 }
 
+function addSpan(to: Element, className: string, text: string): HTMLSpanElement {
+  const span = Object.assign(document.createElement('span'), { className, textContent: text });
+  to.append(span);
+  return span;
+}
+
+/** A card of the build menu: its picture, name and cost. What it is for and what it needs are for `explain` and for screen readers. */
+function fillCard(b: HTMLButtonElement, name: string, picture: HTMLImageElement, cost: number, use: string, needs: string): void {
+  addSpan(b, 'well', '').append(picture);
+  b.append(Object.assign(document.createElement('strong'), { textContent: name }));
+  addSpan(addSpan(b, 'chips', ''), 'cost', cost.toLocaleString('en-US'));
+  addSpan(b, 'use', use);
+  addSpan(b, 'why', needs);
+}
+
+const cardInfo = $('#card-info');
+/** Says under the cards what a card is for and what it still needs; with no name, how the menu works. */
+function explain(name = '', use = '', needs = ''): void {
+  cardInfo.replaceChildren();
+  if (!name) {
+    cardInfo.textContent = buildTab === 'units' ? 'Tap a unit to train it.' : 'Tap a picture to build it. Locked ones say what they need.';
+    return;
+  }
+  cardInfo.append(Object.assign(document.createElement('b'), { textContent: name }), use ? `: ${use}. ` : ' ');
+  if (needs) addSpan(cardInfo, 'needs', `${needs}.`);
+}
+
 function refreshCards(): void {
   for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === buildTab));
   $('#batch-units').hidden = buildTab !== 'units';
+  if (cardInfo.dataset.tab !== buildTab) {
+    cardInfo.dataset.tab = buildTab;
+    explain();
+  }
   if (buildTab === 'units') {
     refreshUnitCards();
     return;
@@ -1468,7 +1508,6 @@ function refreshCards(): void {
       b.type = 'button';
       b.dataset.building = t.id;
       b.classList.toggle('locked', why !== PLACE_OK);
-      const power = t.power > 0 ? `+${t.power} power` : t.power < 0 ? `${t.power} power` : '';
       let note = '';
       if (why === PLACE_LOCKED) {
         const missing = t.requires.filter((r) => !placed.some((p) => p.owner === 0 && p.type === r && p.state === B_DONE));
@@ -1476,12 +1515,12 @@ function refreshCards(): void {
       } else if (why !== PLACE_OK) {
         note = PLACE_MESSAGES[why] ?? '';
       }
-      b.innerHTML = `<strong></strong><span class="cost"></span><span class="why"></span>`;
-      b.querySelector('strong')!.textContent = `${t.name}${t.tier > 1 ? ` (Tier ${t.tier})` : ''}`;
-      b.querySelector('.cost')!.textContent = `${t.cost} Scrap${power ? ` · ${power}` : ''}${purpose(t)}`;
-      b.querySelector('.why')!.textContent = note;
-      b.prepend(pictureOf('building', t.index));
+      const use = purpose(t).replace(/^ · /, '');
+      fillCard(b, t.name, pictureOf('building', t.index), t.cost, use, note);
+      if (t.power !== 0) addSpan(b.querySelector('.chips')!, `power${t.power > 0 ? ' more' : ''}`, `${t.power > 0 ? '+' : '−'}${Math.abs(t.power)}`);
+      if (t.tier > 1) addSpan(b.querySelector('.well')!, 'tier', `Tier ${t.tier}`);
       b.addEventListener('click', () => {
+        explain(t.name, use, note);
         if (lockReason(placeWorld, 0, matchFaction, t.index) !== PLACE_OK) {
           toast(note || 'Not available yet');
           return;
@@ -1559,18 +1598,13 @@ function refreshUnitCards(): void {
       b.dataset.unit = t.id;
       const needs = unitNeeds({ buildings: placed }, 0, u);
       b.classList.toggle('locked', makers.length === 0 || needs >= 0);
-      b.innerHTML = `<strong></strong><span class="cost"></span><span class="why"></span><span class="count"></span>`;
-      b.querySelector('strong')!.textContent = t.name;
-      b.querySelector('.cost')!.textContent = `${t.cost} Scrap · ${Math.ceil(t.cost / 60)} s`;
-      if (makers.length === 0) {
-        const where = BUILDINGS.filter((x) => x.faction === matchFaction && x.trains.includes(u)).map((x) => x.name);
-        b.querySelector('.why')!.textContent = `Needs ${where.join(' or ')}`;
-      } else if (needs >= 0) {
-        b.querySelector('.why')!.textContent = `Needs ${BUILDINGS[needs]!.name}`;
-      }
+      const where = BUILDINGS.filter((x) => x.faction === matchFaction && x.trains.includes(u)).map((x) => x.name);
+      const note = makers.length === 0 ? `Needs ${where.join(' or ')}` : needs >= 0 ? `Needs ${BUILDINGS[needs]!.name}` : '';
+      fillCard(b, t.name, pictureOf('unit', u), t.cost, `Trained at the ${where.join(' or ')}`, note);
+      addSpan(b.querySelector('.chips')!, 'time', `${Math.ceil(t.cost / 60)} s`);
       const n = queued(u);
-      b.querySelector('.count')!.textContent = n ? `${n} queued` : '';
-      b.prepend(pictureOf('unit', u));
+      addSpan(b.querySelector('.well')!, 'count', n ? `${n} queued` : '');
+      b.addEventListener('click', () => explain(t.name, `Trained at the ${where.join(' or ')}`, note));
       b.addEventListener('click', () => queueUnit(u));
       return b;
     }),
@@ -1648,10 +1682,8 @@ function refreshBuildingPanel(): void {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.dataset.unit = UNITS[u]!.id;
-          btn.textContent = `${UNITS[u]!.name}\n${UNITS[u]!.cost}`;
-          btn.style.whiteSpace = 'pre-line';
-          btn.prepend(pictureOf('unit', u));
           const needs = unitNeeds({ buildings: placed }, 0, u);
+          fillCard(btn, UNITS[u]!.name, pictureOf('unit', u), UNITS[u]!.cost, '', needs >= 0 ? `Needs ${BUILDINGS[needs]!.name}` : '');
           btn.classList.toggle('locked', needs >= 0);
           btn.addEventListener('click', () => {
             if (needs >= 0) {
@@ -2170,7 +2202,7 @@ function refreshPlayUi(): void {
       placeBar.classList.toggle('bad', n === 0);
     } else {
       const why = canPlace(placeWorld, 0, matchFaction, placing.type, placing.tx, placing.ty);
-      placeText.textContent = why === PLACE_OK ? `${t.name}: fits here` : `${t.name}: ${PLACE_MESSAGES[why] ?? 'cannot go here'}`;
+      placeText.textContent = why === PLACE_OK ? `${t.name}: fits here${purpose(t)}` : `${t.name}: ${PLACE_MESSAGES[why] ?? 'cannot go here'}`;
       placeBar.classList.toggle('bad', why !== PLACE_OK);
     }
   }
@@ -2314,12 +2346,20 @@ $('#mm-start').addEventListener('click', () => {
 });
 
 /** A row of buttons, one for each faction. */
+/** A faction's colour for the interface: its own, light enough to read on dark steel. */
+function uiColour(f: number): string {
+  return `color-mix(in oklab, ${FACTIONS[f]!.colour} ${f === FACTION_MECHANICAL ? 72 : 100}%, #fff)`;
+}
+
 function factionButtons(row: HTMLElement, name: string, chosen: () => number, choose: (f: number) => void): () => void {
   const buttons = FACTIONS.map((_, f) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset[name] = String(f);
     b.textContent = shortName(f);
+    b.classList.add('faction');
+    b.style.setProperty('--who', uiColour(f));
+    setIcon(b, FACTIONS[f]!.id);
     b.addEventListener('click', () => {
       choose(f);
       refresh();

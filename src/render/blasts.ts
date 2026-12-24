@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type Effects, MARK_SCORCH, PUFF_CHIP, PUFF_FIRE, PUFF_FLASH, PUFF_GLOW, PUFF_RING, PUFF_SMOKE, PUFF_SPARK } from './effects';
+import { type Effects, FILM_BLAST, FILM_BURST, FILM_FLAMES, FILM_FUEL, FILM_LIGHTNING, FILM_MUZZLE, FILM_PULSE, FILM_SHRAPNEL, FILM_SPLASH, FILM_STATIC, FILM_TOXIC, FILM_WRECK, MARK_SCORCH, PUFF_CHIP, PUFF_FIRE, PUFF_FLASH, PUFF_GLOW, PUFF_RING, PUFF_SMOKE, PUFF_SPARK } from './effects';
 
 /** What shots, hits, explosions, fires and dust are made of, in puffs and marks. Times in ms, places in tiles; y is up. */
 
@@ -43,6 +43,7 @@ export class Blasts {
     const [ux, uz] = [dx / l, dz / l];
     this.fx.add({ look: PUFF_FLASH, x: x + ux * power * 0.25, y, z: z + uz * power * 0.25, start: now, life: 70 + power * 30, from: 0.5 + power * 0.7, to: 0.3 + power * 1.1, colour: blue ? BLUE : WHITE_HOT, then: blue ? DEEP_BLUE : ORANGE, light: 1 });
     if (power < 0.6) return;
+    if (!blue) this.fx.play({ look: FILM_MUZZLE, x, y, z, size: 0.7 + power * 0.95, start: now, life: 260 + power * 90, light: 0.9, along: [ux, uz] });
     this.fx.add({ look: PUFF_GLOW, x, y, z, start: now, life: 130, from: power * 2.6, to: power * 1.2, colour: blue ? DEEP_BLUE : ORANGE, light: 1, cover: 0.5 });
     for (let k = 0; k < this.times(3); k++) {
       const v = some(1, 3) * power;
@@ -65,19 +66,24 @@ export class Blasts {
 
   /** Drops of acid where a shot of it lands. */
   acid(x: number, y: number, z: number, size: number, start: number): void {
+    this.fx.play({ look: FILM_SPLASH, x, y, z, size: size * 2.3, start, life: 1300, light: 0.4 });
     this.fx.add({ look: PUFF_GLOW, x, y: y + 0.2, z, start, life: 260, from: size * 1.2, to: size * 2.2, colour: ACID_DARK, light: 1, cover: 0.6 });
     for (let k = 0; k < this.times(7); k++) this.fx.add({ look: PUFF_CHIP, x, y: y + 0.2, z, vx: any() * 2.6 * size, vy: some(1.5, 4), vz: any() * 2.6 * size, fall: 9, start, life: some(350, 600), from: some(0.14, 0.26), to: 0.08, colour: ACID, spin: any() * 6 });
     for (let k = 0; k < this.times(4); k++) this.fx.add({ look: PUFF_SMOKE, x: x + any() * 0.3, y: y + 0.2, z: z + any() * 0.3, vx: any(), vy: some(0.3, 0.8), vz: any(), drag: 2, start, life: some(500, 900), from: 0.4 * size, to: 1.3 * size, colour: ACID, then: ACID_DARK, cover: 0.55, spin: any() });
   }
 
   /** An explosion `size` tiles or so wide, over ground at `ground`. */
-  explode(x: number, y: number, z: number, size: number, start: number): void {
+  explode(x: number, y: number, z: number, size: number, start: number, kind: 'any' | 'fuel' | 'wreck' = 'any'): void {
     const fx = this.fx;
     const ground = this.heightAt(x, z);
     const s = Math.sqrt(size);
+    const aloft = y - ground > 1.4;
+    const look = kind === 'wreck' ? FILM_WRECK : kind === 'fuel' ? FILM_FUEL : size < 0.75 ? FILM_BURST : aloft || Math.random() < 0.3 ? FILM_SHRAPNEL : FILM_BLAST;
+    // Its foot on the ground, unless it bursts in the air.
+    fx.play({ look, x, y: aloft ? y - size : ground + 0.05, z, size: size * (look === FILM_BURST ? 2.9 : 3.5), start, life: some(780, 980) * s, light: 0.8, rise: size * 0.25 });
     fx.add({ look: PUFF_GLOW, x, y: y + 0.3, z, start, life: 240 + size * 110, from: size * 3.6, to: size * 2, colour: ORANGE, light: 1, cover: 0.75 });
     fx.add({ look: PUFF_FLASH, x, y: y + 0.2, z, start, life: 110, from: size * 1.3, to: size * 2.3, colour: WHITE_HOT, then: YELLOW, light: 1 });
-    for (let k = 0; k < this.times(5 + size * 3); k++) {
+    for (let k = 0; k < this.times(3 + size * 2); k++) {
       const [ax, az] = [any(), any()];
       fx.add({ look: PUFF_FIRE, x: x + ax * size * 0.25, y: y + some(0, 0.3) * size, z: z + az * size * 0.25, vx: ax * 2.4 * s, vy: some(0.6, 2.6) * s, vz: az * 2.4 * s, drag: 3.2, start: start + some(0, 60), life: some(280, 560) * s, from: size * 0.35, to: some(0.8, 1.3) * size, colour: FLAME, then: EMBER, light: 0.45, spin: any() * 2 });
     }
@@ -87,7 +93,7 @@ export class Blasts {
     }
     this.sparks(x, y + 0.2, z, 5 + size * 4, 5.5 * s, start);
     for (let k = 0; k < this.times(3 + size * 3); k++) fx.add({ look: PUFF_CHIP, x, y: y + 0.2, z, vx: any() * 4 * s, vy: some(3, 6.5) * s, vz: any() * 4 * s, fall: 11, start, life: some(500, 950), from: some(0.12, 0.28) * s, to: 0.1, colour: CHIPS, spin: any() * 9 });
-    if (y - ground > 1.4) return;
+    if (aloft) return;
     if (size > 1.2) fx.add({ look: PUFF_RING, x, y: ground + 0.3, z, start, life: 380, from: size, to: size * 3.4, colour: this.dustColour, cover: 0.5 });
     this.fx.mark(MARK_SCORCH, x, z, any(), any(), size * 2, size * 2, start, 45_000, 0.9);
   }
@@ -114,7 +120,7 @@ export class Blasts {
     }
     // One blast after another over the whole of it, then the largest in the middle.
     for (let k = 0; k < big; k++) this.explode(x + any() * w * 0.33, y + some(0.3, 1.2), z + any() * d * 0.33, some(0.7, 1.1), start + k * 90);
-    this.explode(x, y + 0.7, z, big * 0.62, start + big * 80);
+    this.explode(x, y + 0.7, z, big * 0.62, start + big * 80, 'fuel');
     const falls = start + big * 80 + 120;
     for (let k = 0; k < this.times(8 + big * 4); k++) {
       const a = k * 2.4;
@@ -161,6 +167,38 @@ export class Blasts {
     const go = (1 - Math.exp(-drag * t)) / drag;
     const [vx, vy, vz] = [0, 1, 2].map((k) => (to[k]! - from[k]!) / go) as [number, number, number];
     this.fx.add({ look: PUFF_SMOKE, x: from[0], y: from[1], z: from[2], vx, vy, vz, drag, start, life: life * 1.25, from: size * 0.25, to: size, colour, cover: 0.6, spin: any() });
+  }
+
+  /** A burst of poison, `size` tiles or so wide. */
+  toxic(x: number, z: number, size: number, start: number): void {
+    const y = this.heightAt(x, z);
+    this.fx.play({ look: FILM_TOXIC, x, y: y + 0.05, z, size: size * 3, start, life: 1300, light: 0.4 });
+    this.fx.add({ look: PUFF_GLOW, x, y: y + 0.4, z, start, life: 420, from: size * 2, to: size * 3.4, colour: ACID_DARK, light: 1, cover: 0.7 });
+  }
+
+  /** Where electricity strikes: a star of small bolts, `size` tiles wide. */
+  shock(x: number, y: number, z: number, size: number, start: number): void {
+    this.fx.play({ look: FILM_STATIC, x, y: y - size * 0.4, z, size, start, life: 520, light: 1 });
+    this.fx.add({ look: PUFF_GLOW, x, y, z, start, life: 200, from: size * 1.6, to: size * 0.8, colour: DEEP_BLUE, light: 1, cover: 0.7 });
+  }
+
+  /** A ring of electricity running out over the ground to `size` tiles across. */
+  pulse(x: number, y: number, z: number, size: number, start: number, life: number): void {
+    this.fx.play({ look: FILM_PULSE, x, y, z, size, start, life, light: 1, flat: true });
+    this.fx.add({ look: PUFF_GLOW, x, y: y + 0.3, z, start, life: life * 0.5, from: size * 0.7, to: size * 0.4, colour: DEEP_BLUE, light: 1, cover: 0.6 });
+  }
+
+  /** Lightning from the sky, `tall` tiles high. */
+  strike(x: number, z: number, tall: number, start: number): void {
+    const y = this.heightAt(x, z);
+    this.fx.play({ look: FILM_LIGHTNING, x, y, z, size: tall, start, life: 900, light: 1 });
+    this.shock(x, y + 0.6, z, tall * 0.35, start + 60);
+    this.fx.mark(MARK_SCORCH, x, z, any(), any(), tall * 0.25, tall * 0.25, start, 45_000, 0.8);
+  }
+
+  /** Flames over something `size` tiles wide, for as long as `life`: call again before they are over. */
+  flames(x: number, y: number, z: number, size: number, start: number, life: number): void {
+    this.fx.play({ look: FILM_FLAMES, x, y: y - size * 0.1, z, size, start, life, light: 0.6, cover: 0.92 });
   }
 
   /** Blue sparks from something switched off, or being welded. */

@@ -14,8 +14,8 @@ export default defineConfig({
   build: {
     target: 'safari16',
     sourcemap: true,
-    // three.js alone is about 600 kB; it is cached once for offline play.
-    chunkSizeWarningLimit: 1000,
+    // three.js alone is about 600 kB, the models and sounds the rest; it is cached once for offline play.
+    chunkSizeWarningLimit: 1200,
   },
   worker: {
     format: 'es',
@@ -43,7 +43,7 @@ export default defineConfig({
       },
       workbox: {
         // Cache every built file so the whole game works in Airplane Mode.
-        globPatterns: ['**/*.{js,css,html,svg,png,json,webmanifest,glb,ktx2,ogg,mp3,m4a}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,json,webmanifest,glb,ktx2,ogg,mp3,m4a,woff2}'],
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
