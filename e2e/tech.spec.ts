@@ -46,7 +46,8 @@ test('an Engineer occupies a Tech Hospital and leaves it again; another repairs 
   await expect.poll(() => ec(page, 'e.targets()[2]')).toEqual([hospital]);
   await expect(toast).toContainText('Tech Hospital is yours', { timeout: 20_000 });
   await expect.poll(() => ec(page, `e.buildingList().map((b) => b[0])`)).toContain(hospital);
-  expect(await ec<number[]>(page, 'e.mine()')).not.toContain(byHospital);
+  // The message can come a picture before the units are drawn anew.
+  await expect.poll(() => ec<number[]>(page, 'e.mine()')).not.toContain(byHospital);
 
   // Its panel: no Sell, a green circle, and Ability calls the Engineer out.
   await ground(81, 103);

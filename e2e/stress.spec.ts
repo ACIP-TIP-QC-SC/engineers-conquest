@@ -33,7 +33,7 @@ test('tank count, resolution and shadow buttons work', async ({ page }) => {
   await page.locator('[data-shadows="off"]').click();
   await expect(page.locator('[data-shadows="off"]')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Resume' }).click();
-  await expect(page.locator('#hud')).toContainText('500 tanks', { timeout: 5_000 });
+  await expect(page.locator('#hud')).toContainText('500 tanks');
   await expect(page.locator('#hud')).toContainText('draws');
 
   // Settings, including the panel, are remembered for the next launch.
