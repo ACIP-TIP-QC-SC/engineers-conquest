@@ -293,6 +293,11 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
     storeSave(msg.save, msg.reason);
     return;
   }
+  if (msg.type === 'failed') {
+    document.body.dataset.failed = msg.error;
+    toast(`The match stopped at ${playTime(msg.tick)} because of an error in the game: ${msg.error}. Please report this. Continue in the main menu goes back to the last save.`, 60000);
+    return;
+  }
   const now = performance.now();
   prev = next;
   next = msg.units;

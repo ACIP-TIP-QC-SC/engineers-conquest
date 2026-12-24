@@ -17,6 +17,12 @@ Results go in as the owner reports them. Newest version first.
 - [ ] **33-6 Instant capture off:** destroy the enemy HQ. *The match goes on until the last building but walls is gone. They build nothing new.*
 - [ ] **33-7 Build off allies:** Canyon Crossing, Team alliance, with that option on. *You can place buildings beside your ally's base.*
 
+### v0.31.1: units no longer stop moving (about 5 minutes)
+
+- [ ] **31-5 Force fire:** in a match, select a few soldiers together with a harvester, tap Force fire, then a spot of open ground close by. *The soldiers fire, the harvester goes on with its work, and everything else keeps moving.*
+- [ ] **31-6 The match that stopped:** if it is still under Continue, open it. *Units move again when you give an order.*
+- [ ] **31-7 Units far apart:** put units at your base and units near the middle of the map in one group, and send them to one spot. *Both halves set off at once.*
+
 ### v0.31.0: volume sliders, enemy health bars, trees, Bastion Cannon (about 5 minutes)
 
 - [ ] **31-1 Sliders:** Menu, then drag Music, Sound effects and Voices. *The knob follows your finger, also when you tap beside it. The volume changes while you drag, and is still set after you close and open the app.*

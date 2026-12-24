@@ -23,6 +23,8 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 
 ## Rules code
 
+- **An error in the rules stops the match for good:** every update throws again, while the screen, selecting and the crews' answers go on, so it looks as if units ignore orders. `tests/unit/freeze.test.ts` gives random orders of every kind to every unit type of each faction; a new command or unit belongs in it. A unit can lack a weapon (`weapon` is -1), and there are no routes for size class `AIR`.
+- **Groups:** `World.together` splits an order's units into groups of those that stand close; within a group, units ahead wait for the leader point.
 - **Players and sides:** never compare `team` or `owner` with `===` to tell friend from foe, and never write `1 - team`: ask `World.foes`. Anything one side knows (fog bits, `seenBy`, `ghostFor`, `linkSeen`, `viewOf`) is indexed by side, not player.
 - `e2e/fixtures/hq-falling.json` is a match of four saved seconds before the player's HQ falls. Make it again when `SAVE_FORMAT` goes up.
 

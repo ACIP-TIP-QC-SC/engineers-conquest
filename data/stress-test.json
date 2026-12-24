@@ -165,6 +165,7 @@
     "groupSpeed": 176,
     "groupLagDistance": 2048,
     "groupWaitTicks": 45,
+    "groupReach": 12288,
     "soldierRadius": 300,
     "soldierClearance": 220,
     "wideClearance": 760,

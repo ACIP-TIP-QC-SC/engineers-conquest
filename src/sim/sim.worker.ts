@@ -23,6 +23,8 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let paused = false;
 /** Whether the screen still needs the fog map of a game that just started. */
 let freshFog = true;
+/** The rules hit an error: the match stands still, and must not be saved over the last good save. */
+let failed = false;
 /** Orders waiting for the next update; the world logs each with its update number. */
 let pending: Command[] = [];
 
@@ -42,6 +44,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       run++;
       freshFog = true;
       pending = [];
+      failed = false;
       paused = false;
       if (timer !== null) clearInterval(timer);
       timer = setInterval(tick, tickMs(world.setup));
@@ -50,7 +53,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       pending.push(msg.command);
       break;
     case 'save': {
-      if (!world) break;
+      if (!world || failed) break;
       // Orders not applied yet go in first, so nothing the player did is lost.
       for (const cmd of pending) world.applyCommand(cmd);
       pending = [];
@@ -62,6 +65,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       run++;
       freshFog = true;
       pending = [];
+      failed = false;
       let reply: FromWorker;
       try {
         world = World.fromSave(msg.save);
@@ -84,11 +88,19 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
 };
 
 function tick(): void {
-  if (!world || paused) return;
+  if (!world || paused || failed) return;
   const started = performance.now();
-  for (const cmd of pending) world.applyCommand(cmd);
-  pending = [];
-  world.step();
+  try {
+    for (const cmd of pending) world.applyCommand(cmd);
+    pending = [];
+    world.step();
+  } catch (e) {
+    // Say so, or the match would look as if the units ignore every order.
+    failed = true;
+    const reply: FromWorker = { type: 'failed', run, tick: world.tick, error: String(e) };
+    self.postMessage(reply);
+    return;
+  }
   const stepMs = performance.now() - started;
 
   const units = new Int32Array(world.unitCount * UNIT_STRIDE);
