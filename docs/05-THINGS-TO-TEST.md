@@ -3,9 +3,16 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.35.0** (Menu > Stress panel shows the version). Everything below can be done in it.
+**Test in: v0.36.0** (the main menu shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.36.0: plainer menus and panels (about 5 minutes)
+
+- [ ] **36-1 Menus:** open the main menu, Skirmish, Battle lab, Menu and Help. *Everything fits the screen, nothing is cut off at the corners, and all text is easy to read.*
+- [ ] **36-2 Main menu picture:** start a match with each faction and open the main menu. *The picture shows that faction.*
+- [ ] **36-3 In a match:** build something, train units, use the commands and the minimap. *Every button is easy to hit, also those at the bottom edge, and you can see at a glance what is switched on.*
+- [ ] **36-4 Colors:** *is the green-grey of the panels right for you, or should it be lighter, darker or another color?*
 
 ### v0.35.0: faster big battles (about 5 minutes)
 

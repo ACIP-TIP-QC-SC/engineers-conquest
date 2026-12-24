@@ -4,10 +4,11 @@ type Page = import('@playwright/test').Page;
 
 const tick = async (page: Page): Promise<number> => Number(await page.locator('body').getAttribute('data-tick'));
 
-/** The stress test controls live in the Menu. */
+/** The stress test controls live in the Menu, and show with the Stress panel on. */
 async function openMenu(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(page.locator('#menu')).toBeVisible();
+  if (await page.locator('#controls').isHidden()) await page.locator('#hud-btn').click();
 }
 
 async function showPanel(page: Page): Promise<void> {

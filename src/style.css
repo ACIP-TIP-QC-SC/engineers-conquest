@@ -1,4 +1,23 @@
-/* Barlow Condensed, made after road signs and number plates; free under the SIL Open Font License (src/ui/fonts/OFL.txt). */
+/*
+ * The look: a machine cabinet, painted and not polished. Flat panels in one green-grey, joined at the
+ * edges of the screen, with thin lines where a part ends. No bolts, brushed steel, tape, glow or bevels.
+ * The faction's colour (--accent) means one thing: the main button, and a command waiting for its tap.
+ * What is switched on is a light plate with dark letters, like the engraved labels on a cabinet.
+ */
+
+/* Barlow and Barlow Condensed, made after road signs and number plates; free under the SIL Open Font License (src/ui/fonts/OFL.txt). */
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 500;
+  src: url('./ui/fonts/barlow-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 600;
+  src: url('./ui/fonts/barlow-latin-600-normal.woff2') format('woff2');
+}
+
 @font-face {
   font-family: 'Barlow Condensed';
   font-weight: 500;
@@ -25,28 +44,46 @@
    * The strip is half again as deep as the status bar, to clear the blur.
    */
   --top-strip: calc(env(safe-area-inset-top, 0px) * 1.5);
-  --ink: #e9edf0;
-  --dim: #a9b4bc;
+  /* The paint, from the back to what lies on top. */
+  --deep: oklch(0.2 0.015 160);
+  --panel: oklch(0.255 0.019 160);
+  --raised: oklch(0.33 0.022 160);
+  --held: oklch(0.4 0.025 160);
+  --line: oklch(0.36 0.02 160);
+  --well: oklch(0.47 0.026 160);
+  /*
+   * The bars along the bottom let one part in a hundred through. Behind a solid bar as wide as the
+   * battlefield, Chromium skips that part of the 3D picture and leaves the gap at the top instead.
+   */
+  --bar-paint: oklch(0.255 0.019 160 / 0.99);
+  --ink: oklch(0.95 0.008 120);
+  --dim: oklch(0.77 0.016 150);
+  /* A plate for what is switched on. */
+  --plate: oklch(0.91 0.012 120);
+  --dark: oklch(0.2 0.014 160);
+  --good: oklch(0.8 0.17 148);
+  --bad: oklch(0.76 0.13 30);
+  --warn: oklch(0.85 0.1 78);
   /* The colour of the faction you play; main.ts changes it. */
   --accent: #e8a83a;
   --signs: 'Barlow Condensed', -apple-system, system-ui, sans-serif;
-  /* Dark steel, brushed from side to side. */
-  --brushed: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.018) 0 1px, transparent 1px 3px, rgb(0 0 0 / 0.03) 3px 4px, transparent 4px 7px);
-  --panel: var(--brushed), linear-gradient(rgb(52 60 68 / 0.9), rgb(24 29 34 / 0.92));
-  --plate: var(--brushed), linear-gradient(rgb(44 51 58 / 0.97), rgb(20 24 29 / 0.97));
-  /* The squared paper of a drawing office, behind pictures. */
-  --paper: linear-gradient(rgb(140 200 240 / 0.09) 1px, transparent 1px) 0 0 / 11px 11px, linear-gradient(90deg, rgb(140 200 240 / 0.09) 1px, transparent 1px) 0 0 / 11px 11px, radial-gradient(circle at 50% 38%, #35597a, #162738 78%);
-  --hazard: repeating-linear-gradient(-45deg, var(--accent) 0 9px, #14181c 9px 18px);
-  /* The edge of a steel plate: light from above, a dark outline round it. */
-  --edge: inset 0 1px 0 rgb(255 255 255 / 0.2), inset 0 0 0 1px rgb(255 255 255 / 0.05), inset 0 -2px 0 rgb(0 0 0 / 0.35), 0 0 0 1px rgb(8 10 12 / 0.85), 0 3px 8px rgb(0 0 0 / 0.45);
-  /* Four bolts, one in each corner. */
-  --bolt: radial-gradient(circle at 35% 30%, #aab4bc 0 18%, #5a646d 45%, #1a1f24 62%, transparent 66%);
-  --bolts: var(--bolt) 5px 5px / 7px 7px no-repeat, var(--bolt) calc(100% - 5px) 5px / 7px 7px no-repeat, var(--bolt) 5px calc(100% - 5px) / 7px 7px no-repeat, var(--bolt) calc(100% - 5px) calc(100% - 5px) / 7px 7px no-repeat;
+  --text: Barlow, -apple-system, system-ui, sans-serif;
+  --round: 3px;
+  /* The buttons at the left and the commands at the bottom join the edges of the screen. */
+  --rail: calc(env(safe-area-inset-left, 0px) + 78px);
+  --foot: max(6px, env(safe-area-inset-bottom, 0px));
+  --bar: calc(66px + var(--foot));
+  --right: env(safe-area-inset-right, 0px);
   --icon-nut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3.500h8l4.500 8.500-4.500 8.500H8L3.500 12zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7'/%3E%3C/svg%3E");
   --icon-power: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 3 5 14h6l-1 7 8-11h-6z'/%3E%3C/svg%3E");
   --icon-time: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M12 7.500V12l3 2'/%3E%3C/svg%3E");
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314181c' stroke-width='3.500' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.500 10 17.500 19.500 7'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.500' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.500 10 17.500 19.500 7'/%3E%3C/svg%3E");
   --icon-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'/%3E%3C/svg%3E");
+}
+
+/* With the commands put away, what stands on them comes down. */
+:root:has(#commands[hidden]):has(#place-bar[hidden]) {
+  --bar: 0px;
 }
 
 html,
@@ -54,9 +91,9 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #14181c;
+  background: var(--deep);
   color: var(--ink);
-  font: 500 14px/1.3 -apple-system, system-ui, sans-serif;
+  font: 500 15px/1.35 var(--text);
   /* No text selection, callouts or double-tap zoom during play. */
   user-select: none;
   -webkit-user-select: none;
@@ -106,35 +143,30 @@ body::before {
   display: block;
 }
 
-#hud {
-  position: fixed;
-  top: calc(var(--top-strip) + 10px);
-  right: max(16px, env(safe-area-inset-right));
-  padding: 8px 12px;
-  border-radius: 5px;
-  background: var(--panel);
-  box-shadow: var(--edge);
-  font-variant-numeric: tabular-nums;
-  white-space: pre;
-  line-height: 1.45;
-  pointer-events: none;
+[hidden] {
+  display: none !important;
 }
 
-#hud[hidden] {
-  display: none;
+h1,
+h2 {
+  margin: 0;
+  font: 700 28px/1.05 var(--signs);
 }
 
-#hud .big {
-  font-size: 20px;
-  font-weight: 700;
+h1 {
+  font-size: 44px;
+  line-height: 0.95;
+}
+
+.note {
+  margin: 0;
+  color: var(--dim);
 }
 
 .label {
   display: block;
-  margin: 0 0 4px 2px;
-  font: 600 14px/1.2 var(--signs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  margin: 0 0 5px;
+  font: 600 15px/1.2 var(--signs);
   color: var(--dim);
 }
 
@@ -143,198 +175,308 @@ body::before {
   gap: 6px;
 }
 
-.row > .group {
-  flex: 1;
-}
+/* ---- buttons ---- */
 
 button {
   flex: 1;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 8px;
-  border: 1px solid rgb(6 8 10 / 0.9);
-  border-radius: 5px;
-  background: var(--brushed), linear-gradient(#4b555f, #2b333b);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.24), inset 0 -2px 0 rgb(0 0 0 / 0.3);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--raised);
   color: var(--ink);
-  font: 600 17px/1.15 var(--signs);
-  letter-spacing: 0.02em;
+  font: 600 18px/1.1 var(--signs);
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 1px rgb(0 0 0 / 0.6);
   touch-action: manipulation;
 }
 
 button[aria-pressed='true'] {
-  background: var(--brushed), linear-gradient(color-mix(in srgb, var(--accent) 34%, #1a2026), color-mix(in srgb, var(--accent) 20%, #12161a));
-  box-shadow: inset 0 0 0 1px var(--accent), inset 0 -3px 0 var(--accent), 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent);
-  color: #fff;
+  background: var(--plate);
+  color: var(--dark);
 }
 
 button.primary {
-  background: linear-gradient(color-mix(in srgb, var(--accent) 78%, #fff), var(--accent) 45%, color-mix(in srgb, var(--accent) 78%, #000));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -3px 0 rgb(0 0 0 / 0.25);
-  color: #14181c;
-  font-weight: 700;
-  font-size: 19px;
-  text-shadow: none;
+  background: var(--accent);
+  color: var(--dark);
+  font-size: 21px;
 }
 
 button:disabled {
-  opacity: 0.42;
+  opacity: 0.4;
 }
 
 button:active:not(:disabled) {
-  translate: 0 1px;
   filter: brightness(1.25);
+}
+
+@media (hover: hover) {
+  button:hover:not(:disabled, [aria-pressed='true'], .primary) {
+    background-color: var(--held);
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* One of a few: the buttons lie in one tray and the chosen one is the plate. */
+.choice {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--deep);
+}
+
+.choice button {
+  background: none;
+  color: var(--dim);
+}
+
+.choice button[aria-pressed='true'] {
+  background: var(--plate);
+  color: var(--dark);
+}
+
+/* Switches and actions that don't exclude each other. */
+.choice.free {
+  gap: 6px;
+  padding: 0;
+  background: none;
+}
+
+.choice.free button:not([aria-pressed='true']) {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+/* The way on, at the right, and the way back. */
+.go {
+  display: flex;
+  gap: 8px;
+}
+
+.go button {
+  min-height: 54px;
+}
+
+.go .primary {
+  flex: 2;
 }
 
 /* ---- play screen ---- */
 
+#hud {
+  position: fixed;
+  top: calc(var(--top-strip) + 10px);
+  right: calc(var(--right) + 10px);
+  padding: 8px 12px;
+  border-radius: var(--round);
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+/* With the Scrap bar on top, the stress panel sits below it. */
+body[data-mode='match'] #hud {
+  top: calc(var(--top-strip) + 56px);
+}
+
+#hud .big {
+  font-size: 20px;
+  font-weight: 600;
+}
+
 #side {
   position: fixed;
   z-index: 2;
-  top: calc(var(--top-strip) + 10px);
-  bottom: max(10px, env(safe-area-inset-bottom));
-  left: max(10px, env(safe-area-inset-left));
+  top: var(--top-strip);
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--rail);
+  padding: 4px 4px var(--foot) calc(env(safe-area-inset-left, 0px) + 4px);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-  width: 68px;
+  gap: 2px;
+  background: var(--panel);
 }
 
 #side button {
   flex: 0 0 auto;
-  min-height: 64px;
+  min-height: 70px;
   padding: 0 2px;
-  font-size: 14.5px;
-  letter-spacing: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 15px;
   line-height: 1;
-  box-shadow: var(--edge);
   hyphens: manual;
 }
 
-#side button[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 1px var(--accent), inset 4px 0 0 var(--accent), 0 0 0 1px rgb(8 10 12 / 0.85), 0 3px 8px rgb(0 0 0 / 0.45);
+/* What opens something on the battlefield is at the bottom, near the thumb. */
+#groups-btn {
+  margin-top: auto;
 }
 
-/* Building is what you do most: its button wears the colour of your faction. */
-#production-btn:not(:disabled) .icon,
-#production-btn:not(:disabled) {
-  color: color-mix(in srgb, var(--accent) 60%, #fff);
+#side button[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+#production-btn:not(:disabled).icon::before {
+  background: var(--accent);
 }
 
 #view-label {
-  font-size: 13px;
-  color: var(--dim);
+  font-size: 14px;
+  opacity: 0.75;
 }
 
 #groups {
   position: fixed;
-  top: calc(var(--top-strip) + 10px);
-  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
+  top: var(--top-strip);
+  left: var(--rail);
   display: flex;
-  gap: 6px;
-}
-
-#groups[hidden] {
-  display: none;
+  gap: 1px;
+  background: var(--panel);
 }
 
 #groups button {
   --p: 0;
   position: relative;
-  width: 52px;
-  flex: 0 0 52px;
-  min-height: 52px;
-  background: var(--panel);
-  box-shadow: var(--edge);
+  width: 54px;
+  flex: 0 0 54px;
+  min-height: 54px;
+  border-radius: 0;
+  background: none;
+  color: var(--dim);
   font-size: 22px;
-  font-weight: 700;
 }
 
-/* Hold ring: fills while a number is held to save a group. */
+/* Hold bar: fills while a number is held to save a group. */
 #groups button::after {
   content: '';
   position: absolute;
-  inset: -3px;
-  border-radius: 10px;
-  background: conic-gradient(var(--accent) calc(var(--p) * 1turn), transparent 0);
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  padding: 3px;
+  inset: auto 0 0;
+  height: 5px;
+  background: var(--accent);
+  transform: scaleX(var(--p));
+  transform-origin: left;
   pointer-events: none;
 }
 
 #groups button.has-units {
-  color: #fff;
-  box-shadow: var(--edge), inset 0 -4px 0 rgb(255 255 255 / 0.35);
+  background: var(--raised);
+  color: var(--ink);
 }
 
 #groups button.selected {
-  background: linear-gradient(#3f7a4a, #23462b);
-  box-shadow: inset 0 0 0 1px #7dff8a, inset 0 -4px 0 #7dff8a;
+  background: var(--plate);
+  color: var(--dark);
 }
 
 #groups button small {
   position: absolute;
-  right: 4px;
-  bottom: 5px;
+  right: 5px;
+  bottom: 6px;
   font-size: 13px;
-  font-weight: 600;
-  color: var(--dim);
 }
 
 #commands {
   position: fixed;
-  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
+  left: var(--rail);
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  height: var(--bar);
+  padding: 4px calc(var(--right) + 6px) var(--foot) 4px;
   display: flex;
-  gap: 4px;
-}
-
-#commands[hidden] {
-  display: none;
+  gap: 2px;
+  background: var(--bar-paint);
 }
 
 #commands button {
   min-width: 0;
-  min-height: 58px;
-  padding: 0 2px;
-  font-size: 14px;
+  padding: 0 1px;
+  background: none;
+  font-size: 14.5px;
   line-height: 0.98;
-  background: var(--panel);
-  box-shadow: var(--edge);
 }
 
-/* A gap between fighting, moving and choosing. */
+/* A line between fighting, moving and choosing. */
 #commands :is([data-cmd='forceMove'], [data-cmd='sameType'], [data-cmd='home']) {
-  margin-left: 6px;
+  margin-left: 11px;
+  position: relative;
+}
+
+#commands :is([data-cmd='forceMove'], [data-cmd='sameType'], [data-cmd='home'])::after {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--line);
 }
 
 #commands button.lit {
-  background: linear-gradient(color-mix(in srgb, var(--accent) 34%, #1a2026), color-mix(in srgb, var(--accent) 24%, #12161a));
-  box-shadow: inset 0 0 0 1px var(--accent), inset 0 -4px 0 var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
-  color: #fff;
+  background: var(--accent);
+  color: var(--dark);
 }
 
 /* The Ability button fills from the left while it gets ready again. */
-#commands button[data-cmd='ability'] {
-  background: linear-gradient(to right, rgb(255 255 255 / 0.18) var(--wait, 0%), transparent var(--wait, 0%)), var(--panel);
+#commands button[data-cmd='ability']:not(.lit) {
+  background: linear-gradient(to right, var(--held) var(--wait, 0%), transparent var(--wait, 0%));
 }
 
 #commands button.waiting {
-  color: #9aa294;
+  color: var(--dim);
 }
 
 #selection-info {
   position: fixed;
-  left: calc(max(10px, env(safe-area-inset-left)) + 84px);
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px);
-  font: 600 17px/1.2 var(--signs);
-  letter-spacing: 0.02em;
+  left: calc(var(--rail) + 12px);
+  bottom: calc(var(--bar) + 8px);
+  font: 600 18px/1.2 var(--signs);
   text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.8);
   pointer-events: none;
+}
+
+/* With the minimap on, the selection line sits beside it. */
+body[data-mode='match'] #selection-info {
+  left: calc(var(--rail) + 180px);
+}
+
+/* Over the selection line, while a selected carrier has soldiers in it. */
+#unload-btn {
+  position: fixed;
+  left: calc(var(--rail) + 12px);
+  bottom: calc(var(--bar) + 36px);
+  min-height: 48px;
+  padding: 0 18px;
+}
+
+body[data-mode='match'] #unload-btn {
+  left: calc(var(--rail) + 180px);
+}
+
+/* Minimap: in the corner of the two bars. */
+#minimap {
+  /* No z-index: menus, which come later in the page, cover it. */
+  position: fixed;
+  left: var(--rail);
+  bottom: var(--bar);
+  width: 168px;
+  height: 168px;
+  border: solid var(--panel);
+  border-width: 4px 4px 0 0;
+  background: var(--deep);
+  box-sizing: border-box;
+  touch-action: none;
 }
 
 #box {
@@ -379,7 +521,611 @@ button:active:not(:disabled) {
   stroke-linecap: round;
 }
 
-/* ---- overlays ---- */
+#toast {
+  position: fixed;
+  z-index: 5;
+  top: calc(var(--top-strip) + 10px);
+  /* The middle of what the bars at the left and the top right leave free. */
+  left: calc((100vw - 340px + var(--rail)) / 2);
+  box-sizing: border-box;
+  max-width: calc(100vw - 460px);
+  /* Hidden: slid up, see-through and invisible, so no part rests in the top strip. */
+  translate: -50% -60px;
+  opacity: 0;
+  visibility: hidden;
+  padding: 9px 14px;
+  border-radius: var(--round);
+  background: var(--panel);
+  font: 600 18px/1.2 var(--signs);
+  transition:
+    translate 0.2s ease-out,
+    opacity 0.2s ease-out,
+    visibility 0s linear 0.2s;
+  pointer-events: none;
+}
+
+/* Below the group numbers while they are out. */
+body:has(#groups:not([hidden])) #toast {
+  top: calc(var(--top-strip) + 64px);
+}
+
+#toast.show {
+  translate: -50% 0;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    translate 0.2s ease-out,
+    opacity 0.2s ease-out,
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #toast {
+    transition: none;
+  }
+}
+
+/* What is being said, over the command bar. */
+#caption {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  bottom: calc(var(--bar) + 8px);
+  translate: -50% 0;
+  max-width: 46ch;
+  padding: 6px 12px;
+  border-radius: var(--round);
+  background: var(--panel);
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0s linear 0.2s;
+  pointer-events: none;
+}
+
+#caption b {
+  margin-right: 4px;
+  font-weight: 600;
+  color: var(--dim);
+}
+
+#caption.show {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s;
+}
+
+/* ---- base building (match mode) ---- */
+
+#econ {
+  position: fixed;
+  z-index: 2;
+  top: var(--top-strip);
+  right: 0;
+  box-sizing: border-box;
+  /* As wide as the panels that hang under it. */
+  min-width: calc(386px + var(--right));
+  height: 44px;
+  padding: 0 calc(var(--right) + 12px) 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom-left-radius: var(--round);
+  background: var(--panel);
+  font: 600 20px/1 var(--signs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+#power {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* A small line picture before a number. */
+:is(#scrap, #power-text, .cost, .power, .time)::before {
+  content: '';
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.3em;
+  vertical-align: -0.12em;
+  background: var(--sign-colour, currentColor);
+  -webkit-mask: var(--sign) center / contain no-repeat;
+  mask: var(--sign) center / contain no-repeat;
+}
+
+#scrap,
+.cost {
+  --sign: var(--icon-nut);
+}
+
+#scrap {
+  --sign-colour: var(--warn);
+}
+
+#power-text,
+.power {
+  --sign: var(--icon-power);
+}
+
+#power-text {
+  --sign-colour: var(--good);
+}
+
+.time {
+  --sign: var(--icon-time);
+}
+
+#power .meter,
+#bpanel .hp {
+  position: relative;
+  width: 76px;
+  height: 8px;
+  background: var(--deep);
+  overflow: hidden;
+}
+
+#power .meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--good);
+}
+
+#econ.low #power-text {
+  --sign-colour: var(--bad);
+  color: var(--bad);
+}
+
+#econ.low #power .meter i {
+  background: var(--bad);
+}
+
+/* Both panels hang under the Scrap bar. */
+#build,
+#bpanel {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--top-strip) + 44px);
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--panel);
+}
+
+#build {
+  bottom: var(--bar);
+  width: calc(386px + var(--right));
+  padding: 0 calc(var(--right) + 10px) max(10px, var(--foot)) 10px;
+}
+
+#build .tabs {
+  display: flex;
+  margin: 0 calc(-10px - var(--right)) 0 -10px;
+  padding-right: var(--right);
+  background: var(--deep);
+}
+
+#build .tabs button {
+  min-height: 48px;
+  border-radius: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 19px;
+}
+
+#build .tabs button[aria-selected='true'] {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+#cards {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: min-content;
+  align-content: start;
+  gap: 6px;
+  overflow: auto;
+  touch-action: pan-y;
+}
+
+:is(#cards, #bp-units) button {
+  position: relative;
+  min-width: 0;
+  min-height: 120px;
+  padding: 0 0 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  overflow: hidden;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* The picture, on plain paint. */
+.well {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--well);
+  overflow: hidden;
+}
+
+:is(#cards, #bp-units) .well {
+  height: 68px;
+}
+
+:is(#cards, #bp-units) .well .pic {
+  width: 88px;
+  height: 66px;
+}
+
+:is(#cards, #bp-units) strong {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 0 3px;
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  font-size: 15px;
+  color: var(--dim);
+}
+
+.chips .cost {
+  color: var(--ink);
+  --sign-colour: var(--warn);
+}
+
+.chips .power.more {
+  color: var(--good);
+}
+
+/* What it is for and what it still needs: read out, and shown in full under the cards when it is tapped. */
+:is(#cards, #bp-units) :is(.use, .why) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:is(#cards, #bp-units) button.locked {
+  background: oklch(0.29 0.02 160);
+  color: var(--dim);
+}
+
+:is(#cards, #bp-units) button.locked .well {
+  background: oklch(0.36 0.022 160);
+}
+
+:is(#cards, #bp-units) button.locked .pic {
+  filter: grayscale(0.5) brightness(0.85);
+}
+
+:is(#cards, #bp-units) button.locked .cost {
+  color: var(--dim);
+  --sign-colour: currentColor;
+}
+
+:is(#cards, #bp-units) button.locked .well::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 17px;
+  height: 17px;
+  background: var(--ink);
+  -webkit-mask: var(--icon-lock) center / contain no-repeat;
+  mask: var(--icon-lock) center / contain no-repeat;
+}
+
+.tier {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 6px;
+  background: var(--deep);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+/* How many of it wait to be trained. */
+:is(#cards, #bp-units) .count:not(:empty) {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 4px 7px;
+  background: var(--plate);
+  color: var(--dark);
+  font-size: 15px;
+}
+
+#card-info {
+  min-height: 38px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--dim);
+}
+
+#card-info b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+#card-info .needs {
+  color: var(--warn);
+}
+
+/* Takes the place of the commands. */
+#place-bar {
+  position: fixed;
+  z-index: 3;
+  left: var(--rail);
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  height: var(--bar);
+  padding: 5px calc(var(--right) + 8px) var(--foot) 14px;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  background: var(--bar-paint);
+}
+
+#place-bar #place-text {
+  flex: 1;
+  align-self: center;
+  font: 600 19px/1.15 var(--signs);
+}
+
+#place-bar.bad #place-text {
+  color: var(--bad);
+}
+
+#place-bar button {
+  flex: 0 0 150px;
+}
+
+/* Every player's Capstone and the time until it can strike. */
+#capstones {
+  position: fixed;
+  z-index: 2;
+  top: var(--top-strip);
+  left: var(--rail);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: var(--panel);
+  pointer-events: none;
+}
+
+#capstones > * {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 14px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 17px/1.15 var(--signs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Whose it is. */
+#capstones > *::before {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: var(--who);
+}
+
+#capstones > button {
+  min-height: 44px;
+  background: var(--raised);
+  pointer-events: auto;
+}
+
+#capstones > .ready {
+  color: var(--bad);
+}
+
+#capstones > button.ready {
+  background: var(--accent);
+  color: var(--dark);
+}
+
+/* Your HQ fell while your ally fights on. */
+#watch {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--top-strip) + 54px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--round);
+  background: var(--panel);
+}
+
+#watch button {
+  flex: 0 0 100px;
+}
+
+/* The selected building's panel. */
+#bpanel {
+  width: calc(386px + var(--right));
+  max-height: calc(100% - var(--top-strip) - 44px - var(--bar));
+  padding: 10px calc(var(--right) + 10px) 10px 10px;
+  border-bottom-left-radius: var(--round);
+  overflow: auto;
+  touch-action: pan-y;
+}
+
+#bpanel > * {
+  flex-shrink: 0;
+}
+
+#bpanel .head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#bpanel .head strong {
+  flex: 1;
+  font: 700 24px/1.02 var(--signs);
+}
+
+#bpanel .head button {
+  flex: 0 0 auto;
+}
+
+#bp-pic {
+  background: var(--well);
+}
+
+#bp-pic .pic {
+  width: 72px;
+  height: 54px;
+}
+
+#bp-status {
+  font-size: 14px;
+  color: var(--dim);
+}
+
+#bpanel .hp {
+  width: auto;
+}
+
+#bpanel .hp i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--good);
+}
+
+#bp-queue {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+#bp-queue button {
+  position: relative;
+  min-height: 48px;
+  padding: 2px;
+  font-size: 14px;
+  line-height: 1;
+  overflow: hidden;
+}
+
+#bp-queue button:disabled {
+  background: var(--deep);
+  opacity: 1;
+}
+
+:is(#bp-queue, #bp-upgrades) .bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  width: 0;
+  background: var(--good);
+}
+
+/* How many units one tap adds or takes off. */
+.batch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.batch .label {
+  flex: 1;
+  margin: 0;
+}
+
+.batch button {
+  min-width: 60px;
+}
+
+#bp-train .batch {
+  margin: 8px 0;
+}
+
+#bp-units {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+/* Smaller than in the build menu, so that Repair and Sell stay in sight. */
+#bp-units button {
+  min-height: 98px;
+  font-size: 14px;
+}
+
+#bp-units .well {
+  height: 50px;
+}
+
+#bp-units .well .pic {
+  width: 64px;
+  height: 48px;
+}
+
+#bp-upgrades {
+  display: flex;
+  gap: 6px;
+}
+
+#bp-upgrades button {
+  position: relative;
+  min-height: 76px;
+  padding: 0 4px 4px;
+  overflow: hidden;
+  white-space: pre-line;
+  font-size: 15px;
+  line-height: 1.08;
+}
+
+#bpanel .note {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+#bpanel .row button {
+  min-height: 52px;
+}
+
+#bp-sell.armed {
+  background: oklch(0.5 0.16 28);
+}
+
+/* ---- menus over the battlefield ---- */
 
 .overlay {
   position: fixed;
@@ -388,59 +1134,156 @@ button:active:not(:disabled) {
   place-items: center;
   /* Clear of the strip under the clock. */
   padding-top: var(--top-strip);
-  background: radial-gradient(ellipse at center, rgb(10 16 22 / 0.5), rgb(4 6 8 / 0.86));
+  background: rgb(8 12 10 / 0.72);
 }
 
-.overlay[hidden] {
-  display: none;
+/* A menu is not covered by the panels of the match behind it. */
+body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #econ) {
+  visibility: hidden;
 }
 
 .sheet {
-  position: relative;
-  width: min(800px, calc(100vw - 48px));
-  max-height: calc(100vh - 40px - var(--top-strip));
+  width: min(780px, calc(100vw - 2 * var(--rail) - 24px));
+  max-height: calc(100vh - 48px - var(--top-strip));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 26px 20px 20px;
-  border-radius: 8px;
-  background: var(--hazard) 0 0 / 100% 9px no-repeat, var(--bolt) 7px 15px / 8px 8px no-repeat, var(--bolt) calc(100% - 7px) 15px / 8px 8px no-repeat, var(--bolt) 7px calc(100% - 7px) / 8px 8px no-repeat, var(--bolt) calc(100% - 7px) calc(100% - 7px) / 8px 8px no-repeat, var(--brushed), linear-gradient(#333c45, #181d22);
-  box-shadow: var(--edge), 0 18px 60px rgb(0 0 0 / 0.65);
+  gap: 16px;
+  padding: 20px 24px 24px;
+  border-radius: 5px;
+  background: var(--panel);
   overflow: auto;
 }
 
 .sheet.narrow {
-  width: min(460px, calc(100vw - 48px));
+  width: min(480px, calc(100vw - 48px));
 }
 
-.sheet h2 {
-  margin: 0;
-  font: 700 26px/1.1 var(--signs);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.title {
-  margin: 0;
-  font: 700 46px/1 var(--signs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--accent);
-  text-align: center;
-  text-shadow: 0 1px 0 rgb(255 255 255 / 0.25), 0 3px 0 rgb(0 0 0 / 0.55), 0 6px 16px rgb(0 0 0 / 0.5);
-}
-
-.note {
-  margin: 0;
-  color: var(--dim);
-  text-align: center;
-}
-
-#controls {
+.settings {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
+}
+
+.settings + .settings {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* A setting: its name, and what sets it. */
+.setting {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: center;
+  min-height: 46px;
+  font: 600 18px/1.1 var(--signs);
+}
+
+.setting small {
+  display: block;
+  margin-top: 3px;
+  font: 500 13px/1.2 var(--text);
+  color: var(--dim);
+}
+
+.setting:has(.slider) {
+  grid-template-columns: 170px 1fr 52px;
+}
+
+.setting output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A slider as high as a finger. --at: 0 to 1. */
+.slider {
+  --at: 0.6;
+  --knob: 30px;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(var(--dim), var(--dim)) 0 50% / calc(var(--knob) / 2 + var(--at) * (100% - var(--knob))) 6px no-repeat, linear-gradient(var(--deep), var(--deep)) 0 50% / 100% 6px no-repeat;
+  touch-action: none;
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--knob);
+  height: 30px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--plate);
+}
+
+/* Help: topics at the left, their rows at the right. */
+#help .sheet {
+  width: min(960px, calc(100vw - 2 * var(--rail) - 24px));
+  height: min(740px, calc(100vh - 48px - var(--top-strip)));
+  display: grid;
+  grid-template: auto 1fr auto / 176px 1fr;
+  gap: 18px 24px;
+  overflow: hidden;
+}
+
+#help h2 {
+  grid-column: 1 / -1;
+}
+
+#help-topics {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#help-topics button {
+  flex: 0 0 48px;
+  background: none;
+  text-align: left;
+  color: var(--dim);
+}
+
+#help-topics button[aria-selected='true'] {
+  background: var(--plate);
+  color: var(--dark);
+}
+
+.help-text {
+  overflow: auto;
+  touch-action: pan-y;
+}
+
+.help-text table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.help-text th,
+.help-text td {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.help-text tbody tr:first-child > * {
+  padding-top: 0;
+}
+
+.help-text th {
+  width: 190px;
+  padding-right: 20px;
+  font: 600 18px/1.15 var(--signs);
+}
+
+.help-text td {
+  line-height: 1.45;
+}
+
+#help .go {
+  grid-column: 2;
 }
 
 #results .sheet {
@@ -459,36 +1302,26 @@ button:active:not(:disabled) {
   touch-action: pan-y;
 }
 
-/* ---- Battle lab and the end of a match ---- */
+/* ---- the end of a match ---- */
 
-.lab-sides {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+#over h1 {
+  font-size: 60px;
 }
 
-.lab-army {
-  margin-top: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+#over .note {
+  margin-top: -8px;
 }
 
-.lab-row {
-  display: grid;
-  grid-template-columns: 48px 1fr repeat(2, 38px) 32px repeat(2, 38px);
-  align-items: center;
-  gap: 4px;
+body[data-winner='0'] #over-title {
+  color: var(--good);
 }
 
-.lab-row button {
-  min-height: 36px;
-  padding: 0;
+body[data-winner='1'] #over-title {
+  color: var(--bad);
 }
 
-.lab-row strong {
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+#over #over-look {
+  flex: none;
 }
 
 .over-table {
@@ -499,49 +1332,22 @@ button:active:not(:disabled) {
 
 .over-table th,
 .over-table td {
-  padding: 5px 6px;
-  border-bottom: 1px solid rgb(232 236 223 / 0.12);
+  padding: 8px 0 8px 10px;
+  border-bottom: 1px solid var(--line);
   text-align: right;
+  font: 600 18px/1.15 var(--signs);
 }
 
 .over-table tbody th {
+  padding-left: 0;
   text-align: left;
-  font-weight: 500;
+  color: var(--dim);
 }
 
-body[data-winner='0'] #over-title {
-  color: #8fd36a;
-}
-
-body[data-winner='1'] #over-title {
-  color: #e07a5f;
-}
-
-.help-text {
-  overflow: auto;
-  touch-action: pan-y;
-}
-
-.help-text table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.help-text th,
-.help-text td {
-  padding: 6px 8px;
-  border-bottom: 1px solid rgb(232 236 223 / 0.12);
-  text-align: left;
-  vertical-align: top;
-}
-
-.help-text th {
-  width: 45%;
-  font-weight: 600;
-}
-
-.help-text p {
-  line-height: 1.45;
+.over-table th small {
+  display: block;
+  font: 500 13px/1.2 var(--text);
+  color: var(--dim);
 }
 
 #portrait {
@@ -549,8 +1355,8 @@ body[data-winner='1'] #over-title {
   inset: 0;
   display: none;
   place-items: center;
-  background: #1c1f1a;
-  font-size: 22px;
+  background: var(--deep);
+  font: 600 26px/1.2 var(--signs);
   text-align: center;
   padding: 24px;
   z-index: 10;
@@ -562,941 +1368,181 @@ body[data-winner='1'] #over-title {
   }
 }
 
-#toast {
-  position: fixed;
-  z-index: 5;
-  top: calc(var(--top-strip) + 12px);
-  left: 50%;
-  /* Hidden: slid up, see-through and invisible, so no part rests in the top strip. */
-  translate: -50% -60px;
-  opacity: 0;
-  visibility: hidden;
-  padding: 8px 14px;
-  border-radius: 5px;
-  border-left: 5px solid var(--accent);
-  font: 600 18px/1.2 var(--signs);
-  letter-spacing: 0.02em;
+/* ---- full screens: main menu, skirmish setup, Battle lab ---- */
+
+/* They cover the buttons at the side too. */
+.screen {
+  z-index: 3;
+  top: var(--top-strip);
+  padding: 0;
+  display: grid;
+  place-items: stretch;
   background: var(--panel);
-  box-shadow: var(--edge);
-  transition:
-    translate 0.25s ease-out,
-    opacity 0.25s ease-out,
-    visibility 0s linear 0.25s;
-  pointer-events: none;
 }
 
-#toast.show {
-  translate: -50% 0;
-  opacity: 1;
-  visibility: visible;
-  transition:
-    translate 0.25s ease-out,
-    opacity 0.25s ease-out,
-    visibility 0s;
+/* A picture from the game, of the faction you play; main.ts sets it. */
+#main-menu {
+  background: var(--deep) var(--art, none) right center / cover no-repeat;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #toast {
-    transition: none;
-  }
-}
-
-/* What is being said, over the command bar. */
-#caption {
-  position: fixed;
-  z-index: 2;
-  left: 50%;
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px);
-  translate: -50% 0;
-  max-width: 46ch;
-  padding: 6px 12px;
-  border-radius: 8px;
+.mm-panel {
+  box-sizing: border-box;
+  width: calc(384px + env(safe-area-inset-left, 0px));
+  padding: 44px 0 calc(var(--foot) + 14px) env(safe-area-inset-left, 0px);
+  display: flex;
+  flex-direction: column;
   background: var(--panel);
-  box-shadow: var(--edge);
-  font-size: 15px;
-  text-align: center;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.2s,
-    visibility 0s linear 0.2s;
-  pointer-events: none;
 }
 
-#caption b {
-  margin-right: 4px;
-  opacity: 0.7;
+#main-menu h1 {
+  padding: 0 32px;
+  font-size: 76px;
+  line-height: 0.86;
 }
 
-#caption.show {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 0.2s;
+.mm-list {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.mm-list button {
+  flex: none;
+  min-height: 64px;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  font-size: 26px;
+  text-align: left;
+}
+
+.mm-list button.primary {
+  min-height: 76px;
+  border: 0;
+  background: var(--accent);
+  font-size: 32px;
+}
+
+/* One main button: with a match behind the menu it is Resume, and the save is an ordinary line. */
+#mm-resume:not([hidden]) + #mm-continue {
+  min-height: 64px;
+  background: none;
+  color: var(--ink);
+  font-size: 26px;
+}
+
+.mm-list small {
+  font: 500 14px/1.2 var(--text);
+  text-align: right;
+  opacity: 0.75;
+}
+
+.mm-list :focus-visible {
+  outline-offset: -4px;
+}
+
+#mm-version {
+  margin: 0;
+  padding: 18px 32px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--dim);
+}
+
+:is(#setup, #lab) {
+  grid-template-columns: 1fr 352px;
+}
+
+:is(.su-main, .lab-main) {
+  min-width: 0;
+  min-height: 0;
+  padding: 22px 26px calc(var(--foot) + 14px) calc(env(safe-area-inset-left, 0px) + 26px);
+  display: flex;
+  flex-direction: column;
+}
+
+/* What the match is played on, and the way on. */
+.screen-side {
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 22px calc(var(--right) + 22px) calc(var(--foot) + 14px) 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--deep);
+}
+
+.screen-side .go {
+  margin-top: auto;
+}
+
+.screen-side .pick {
+  background: var(--raised);
+}
+
+.screen-side .choice {
+  background: var(--panel);
 }
 
 .pairs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 14px;
-}
-
-/* A slider as high as a finger, with the part that is on in the accent colour. --at: 0 to 1. */
-.slider {
-  --at: 0.6;
-  --knob: 30px;
-  display: block;
-  width: 100%;
-  height: 44px;
-  margin: 0;
-  -webkit-appearance: none;
-  appearance: none;
-  background: linear-gradient(var(--accent), var(--accent)) 0 50% / calc(var(--knob) / 2 + var(--at) * (100% - var(--knob))) 10px no-repeat, linear-gradient(#11161a, #232b32) 0 50% / 100% 10px no-repeat;
-  touch-action: none;
-}
-
-.slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: var(--knob);
-  height: 34px;
-  border: 1px solid rgb(6 8 10 / 0.9);
-  border-radius: 5px;
-  background: linear-gradient(#8b97a2, #4b555f);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 2px 5px rgb(0 0 0 / 0.5);
-}
-
-.label output {
-  float: right;
-  margin-right: 2px;
-  color: var(--ink);
-}
-
-/* ---- base building (match mode) ---- */
-
-#econ {
-  position: fixed;
-  z-index: 2;
-  top: calc(var(--top-strip) + 10px);
-  right: max(10px, env(safe-area-inset-right));
-  display: flex;
-  align-items: stretch;
-  border-radius: 5px;
-  background: var(--panel);
-  box-shadow: var(--edge);
-  font: 700 20px/1 var(--signs);
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-#econ[hidden],
-#build[hidden],
-#bpanel[hidden],
-#bp-train[hidden],
-#minimap[hidden],
-#place-bar[hidden],
-#watch[hidden],
-#capstones[hidden] {
-  display: none;
-}
-
-#scrap {
-  padding: 9px 14px;
-  color: #ffd98a;
-}
-
-#power {
-  display: flex;
+  grid-template-columns: 1.3fr 1fr;
   gap: 10px;
-  align-items: center;
-  padding: 9px 14px;
-  border-left: 1px solid rgb(0 0 0 / 0.6);
-  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.08);
-  color: #a8f0b0;
-}
-
-/* A small line picture before a number. */
-:is(#scrap, #power-text, .cost, .power, .time)::before {
-  content: '';
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  margin-right: 0.3em;
-  vertical-align: -0.12em;
-  background: currentColor;
-  -webkit-mask: var(--sign) center / contain no-repeat;
-  mask: var(--sign) center / contain no-repeat;
-}
-
-#scrap,
-.cost {
-  --sign: var(--icon-nut);
-}
-
-#power-text,
-.power {
-  --sign: var(--icon-power);
-}
-
-.time {
-  --sign: var(--icon-time);
-}
-
-#power .meter {
-  position: relative;
-  width: 84px;
-  height: 12px;
-  border-radius: 2px;
-  background: #0b0e11;
-  box-shadow: inset 0 1px 2px #000, 0 1px 0 rgb(255 255 255 / 0.12);
-  overflow: hidden;
-}
-
-#power .meter i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  background: linear-gradient(rgb(255 255 255 / 0.35), transparent 60%), #58d06a;
-}
-
-/* Marks across it, like a gauge. */
-#power .meter::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(90deg, transparent 0 6px, #0b0e11 6px 8px);
-}
-
-#econ.low #power-text {
-  color: #ff8a78;
-}
-
-#econ.low #power .meter i {
-  background: linear-gradient(rgb(255 255 255 / 0.35), transparent 60%), #ff5a4a;
-}
-
-/* With the Scrap bar on top, the stress panel sits below it. */
-body[data-mode='match'] #hud {
-  top: calc(var(--top-strip) + 56px);
-}
-
-#build {
-  position: fixed;
-  z-index: 3;
-  top: calc(var(--top-strip) + 56px);
-  right: max(10px, env(safe-area-inset-right));
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px);
-  box-sizing: border-box;
-  width: 386px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 19px 10px 10px;
-  border-radius: 6px;
-  background: var(--hazard) 0 0 / 100% 8px no-repeat, var(--plate);
-  box-shadow: var(--edge);
-}
-
-#build .tabs {
-  display: flex;
-  gap: 4px;
-}
-
-#build .tabs button[aria-selected='true'] {
-  background: linear-gradient(color-mix(in srgb, var(--accent) 34%, #1a2026), color-mix(in srgb, var(--accent) 20%, #12161a));
-  box-shadow: inset 0 0 0 1px var(--accent), inset 0 -4px 0 var(--accent);
-  color: #fff;
-}
-
-#cards {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: min-content;
-  align-content: start;
-  gap: 6px;
-  overflow: auto;
-  touch-action: pan-y;
-}
-
-:is(#cards, #bp-units) button {
-  position: relative;
-  min-width: 0;
-  min-height: 118px;
-  padding: 3px 3px 5px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 3px;
-  text-align: center;
-  font-size: 15px;
-  line-height: 1;
-  letter-spacing: 0;
-}
-
-/* The picture, on squared paper. */
-.well {
-  position: relative;
-  display: grid;
-  place-items: center;
-  border-radius: 3px;
-  background: var(--paper);
-  box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.7), inset 0 0 0 1px rgb(150 205 240 / 0.18);
-  overflow: hidden;
-}
-
-:is(#cards, #bp-units) .well {
-  height: 66px;
-}
-
-:is(#cards, #bp-units) .well .pic {
-  width: 84px;
-  height: 63px;
-}
-
-:is(#cards, #bp-units) strong {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  font-weight: 600;
-}
-
-.chips {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.chips .cost {
-  color: #ffd98a;
-}
-
-.chips .power {
-  color: #ffab8a;
-}
-
-.chips .power.more {
-  color: #8ff09a;
-}
-
-.chips .time {
-  color: var(--dim);
-}
-
-/* What it is for and what it still needs: read out, and shown in full under the cards when it is tapped. */
-:is(#cards, #bp-units) :is(.use, .why) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-:is(#cards, #bp-units) button.locked {
-  background: linear-gradient(#2b3238, #1d2227);
-  color: #aeb8c0;
-}
-
-:is(#cards, #bp-units) button.locked .pic {
-  filter: grayscale(0.5) brightness(0.78);
-}
-
-:is(#cards, #bp-units) button.locked .chips {
-  opacity: 0.65;
-}
-
-:is(#cards, #bp-units) button.locked .well::after {
-  content: '';
-  position: absolute;
-  right: 4px;
-  top: 4px;
-  width: 17px;
-  height: 17px;
-  background: #ffcf8a;
-  -webkit-mask: var(--icon-lock) center / contain no-repeat;
-  mask: var(--icon-lock) center / contain no-repeat;
-}
-
-/* Tier 2 and 3 carry a plate that says so. */
-.tier {
-  position: absolute;
-  left: 0;
-  top: 0;
-  padding: 2px 6px 2px 5px;
-  border-bottom-right-radius: 5px;
-  background: rgb(10 14 18 / 0.82);
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-/* How many of it wait to be trained. */
-:is(#cards, #bp-units) .count:not(:empty) {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  padding: 3px 7px;
-  border-top-left-radius: 5px;
-  background: #2f7a3d;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-#card-info {
-  min-height: 38px;
-  padding: 7px 9px;
-  border-left: 4px solid var(--accent);
-  border-radius: 3px;
-  background: rgb(8 11 14 / 0.55);
-  font-size: 13px;
-  line-height: 1.3;
-  color: var(--dim);
-}
-
-#card-info b {
-  color: var(--ink);
-}
-
-#card-info .needs {
-  color: #ffcf8a;
-}
-
-#place-bar {
-  position: fixed;
-  z-index: 3;
-  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 6px;
-  border-radius: 6px;
-  background: var(--hazard) 0 0 / 8px 100% no-repeat, var(--plate);
-  box-shadow: var(--edge);
-}
-
-#place-bar #place-text {
-  flex: 1;
-  padding: 0 8px 0 18px;
-  font: 600 18px/1.15 var(--signs);
-}
-
-#place-bar button {
-  flex: 0 0 150px;
-  min-height: 56px;
-}
-
-/* Every player's Capstone and the time until it can strike. */
-#capstones {
-  position: fixed;
-  z-index: 2;
-  top: calc(var(--top-strip) + 10px);
-  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  pointer-events: none;
-}
-
-#capstones > * {
-  padding: 6px 12px;
-  border: 0;
-  border-left: 6px solid var(--who);
-  border-radius: 5px;
-  background: var(--panel);
-  box-shadow: var(--edge);
-  color: var(--ink);
-  font: 600 17px/1.15 var(--signs);
-  font-variant-numeric: tabular-nums;
-}
-
-#capstones > button {
-  min-height: 44px;
-  pointer-events: auto;
-}
-
-#capstones > .ready {
-  font-weight: 700;
-  color: #ffb3a8;
-}
-
-#capstones > button.ready {
-  color: #9dffa6;
-}
-
-/* Your HQ fell while your ally fights on. */
-#watch {
-  position: fixed;
-  z-index: 3;
-  top: calc(max(10px, env(safe-area-inset-top)) + 4px);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 6px 6px 6px 14px;
-  border-radius: 6px;
-  background: var(--panel);
-  box-shadow: var(--edge);
-}
-
-#watch button {
-  flex: 0 0 100px;
-}
-
-.over-table th small {
-  display: block;
-  font-weight: 400;
-  color: #b9c0ae;
-}
-
-#place-bar.bad #place-text {
-  color: #ffb3a8;
-}
-
-#build .tabs button {
-  flex: 1;
-}
-
-/* The selected building's panel. */
-#bpanel {
-  position: fixed;
-  z-index: 3;
-  top: calc(var(--top-strip) + 56px);
-  right: max(10px, env(safe-area-inset-right));
-  box-sizing: border-box;
-  width: 372px;
-  touch-action: pan-y;
-  max-height: calc(100% - var(--top-strip) - 140px);
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 19px 10px 10px;
-  border-radius: 6px;
-  background: var(--hazard) 0 0 / 100% 8px no-repeat, var(--plate);
-  box-shadow: var(--edge);
-}
-
-#bpanel .head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-#bpanel .head strong {
-  flex: 1;
-  font: 700 22px/1.05 var(--signs);
-}
-
-#bpanel .head button {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 12px;
-}
-
-#bp-status {
-  font-size: 13px;
-  opacity: 0.85;
-}
-
-#bpanel > * {
-  flex-shrink: 0;
-}
-
-#bpanel .hp {
-  height: 10px;
-  border-radius: 2px;
-  background: #0b0e11;
-  box-shadow: inset 0 1px 2px #000, 0 1px 0 rgb(255 255 255 / 0.12);
-  overflow: hidden;
-}
-
-#bpanel .hp i {
-  display: block;
-  height: 100%;
-  width: 100%;
-  background: linear-gradient(rgb(255 255 255 / 0.35), transparent 60%), #58d06a;
-}
-
-#bpanel .label {
-  font-size: 13px;
-  letter-spacing: 0.03em;
-  text-transform: none;
-}
-
-#bp-queue {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  margin-top: 4px;
-}
-
-#bp-queue button {
-  position: relative;
-  min-height: 48px;
-  padding: 2px;
-  font-size: 13px;
-  line-height: 1;
-  overflow: hidden;
-}
-
-#bp-queue button:disabled {
-  opacity: 0.35;
-}
-
-#bp-queue button .bar {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 4px;
-  background: var(--accent);
-}
-
-/* How many units one tap adds or takes off. */
-.batch {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0;
-}
-
-.batch[hidden] {
-  display: none;
-}
-
-.batch .label {
-  flex: 1;
-  margin: 0 0 0 2px;
-}
-
-.batch button {
-  min-width: 56px;
-  min-height: 44px;
-  font-size: 19px;
-}
-
-
-#bp-units {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  margin-top: 6px;
-}
-
-/* Smaller than in the build menu, so that Repair and Sell stay in sight. */
-#bp-units button {
-  min-height: 96px;
-  font-size: 13.5px;
-}
-
-#bp-units .well {
-  height: 48px;
-}
-
-#bp-units .well .pic {
-  width: 64px;
-  height: 48px;
-}
-
-#bp-upgrades {
-  display: flex;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-#bp-upgrades button {
-  position: relative;
-  overflow: hidden;
-  white-space: pre-line;
-}
-
-#bp-upgrades .bar {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 4px;
-  width: 0;
-  background: #6fdc7a;
-}
-
-#bp-upgrades button {
-  flex: 1;
-  min-height: 72px;
-  font-size: 14px;
-  line-height: 1.05;
-}
-
-#bpanel .note {
-  margin: 6px 0 0;
-  font-size: 12px;
-  opacity: 0.75;
-}
-
-#bpanel .row {
-  display: flex;
-  gap: 6px;
-}
-
-#bpanel .row button {
-  flex: 1;
-  min-height: 52px;
-}
-
-#bp-sell.armed {
-  background: linear-gradient(#b8463a, #7c261d);
-  box-shadow: inset 0 0 0 1px #ff8a78;
-}
-
-/* Minimap: bottom-left, above the command bar. */
-#minimap {
-  /* No z-index: menus, which come later in the page, cover it. */
-  position: fixed;
-  left: calc(max(10px, env(safe-area-inset-left)) + 78px);
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 66px);
-  width: 160px;
-  height: 160px;
-  border: 4px solid #3b444d;
-  border-radius: 5px;
-  background: #0e1a24;
-  box-shadow: inset 0 0 0 1px #000, 0 0 0 1px rgb(8 10 12 / 0.85), 0 3px 8px rgb(0 0 0 / 0.45);
-  box-sizing: border-box;
-  touch-action: none;
-}
-
-/* With the minimap on, the selection line sits beside it. */
-body[data-mode='match'] #selection-info {
-  left: calc(max(10px, env(safe-area-inset-left)) + 250px);
-}
-
-/* Over the selection line, while a selected carrier has soldiers in it. */
-#unload-btn {
-  position: fixed;
-  left: calc(max(10px, env(safe-area-inset-left)) + 84px);
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 88px);
-  min-height: 48px;
-  padding: 0 14px;
-  background: var(--panel);
-  box-shadow: var(--edge);
-}
-
-#unload-btn[hidden] {
-  display: none;
-}
-
-body[data-mode='match'] #unload-btn {
-  left: calc(max(10px, env(safe-area-inset-left)) + 250px);
-}
-
-/* ---- pictures ---- */
-
-.icon::before {
-  content: '';
-  display: block;
-  width: 23px;
-  height: 23px;
-  margin: 0 auto 3px;
-  background: currentColor;
-  -webkit-mask: var(--icon) center / contain no-repeat;
-  mask: var(--icon) center / contain no-repeat;
-}
-
-.pic {
-  display: block;
-  object-fit: contain;
-  pointer-events: none;
-  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.45));
-}
-
-/* Until it is taken there is nothing to show. */
-.pic:not([src]) {
-  visibility: hidden;
-}
-
-#bp-pic {
-  border-radius: 3px;
-  background: var(--paper);
-  box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.7);
-}
-
-#bp-pic .pic {
-  width: 72px;
-  height: 54px;
-}
-
-.lab-row .pic {
-  width: 48px;
-  height: 36px;
-}
-
-button:has(> .ground) {
-  padding: 5px 5px 6px;
-}
-
-.ground {
-  display: block;
-  height: 62px;
-  max-width: 100%;
-  margin: 0 auto 4px;
-  border-radius: 4px;
-}
-
-#lab .ground {
-  height: 34px;
-}
-
-/* Nine units a side and nine maps: just enough room for all of it without scrolling. */
-#lab .sheet {
-  gap: 7px;
-  padding-bottom: 14px;
-}
-
-#lab .note {
-  position: absolute;
-  top: 32px;
-  right: 24px;
-  margin: 0;
-}
-
-#lab .lab-army {
-  gap: 2px;
-}
-
-/* A menu is not covered by the panels of the match behind it. */
-body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #econ) {
-  visibility: hidden;
-}
-
-/* A faction's button wears its emblem in its colour. */
-.faction.icon::before {
-  width: 28px;
-  height: 28px;
-  background: var(--who);
-}
-
-.faction {
-  padding: 5px 4px 7px;
-}
-
-.faction[aria-pressed='true'] {
-  --accent: var(--who);
-}
-
-#mm-skirmish {
-  min-height: 56px;
-  font-size: 22px;
 }
 
 /* ---- skirmish setup ---- */
 
-/* It covers the buttons at the side. */
-#setup {
-  z-index: 3;
-}
-
-#setup .sheet {
-  width: min(1150px, calc(100vw - 24px));
-  height: min(770px, calc(100vh - 16px - var(--top-strip)));
-  max-height: none;
-  display: grid;
-  grid-template-columns: 1fr 318px;
-  gap: 14px;
-  padding: 22px 16px 14px;
-  overflow: hidden;
-}
-
-.su-left,
-.su-right {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  gap: 10px;
-}
-
-.su-right {
-  gap: 9px;
-}
-
-.su-right .title {
-  font-size: 34px;
-}
-
-.su-plate {
-  border-radius: 6px;
-  background: rgb(8 11 14 / 0.42);
-  box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.65), 0 1px 0 rgb(255 255 255 / 0.08);
-}
-
 .su-players {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 8px 10px 9px;
-}
-
-.su-rules {
-  display: grid;
-  grid-template-columns: 1fr 200px;
-  gap: 16px;
-  padding: 9px 12px 10px 10px;
-}
-
-#su-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  position: relative;
+  margin-top: 18px;
 }
 
 .player {
-  --colour: transparent;
+  height: 50px;
   display: grid;
-  grid-template-columns: 172px minmax(150px, 1fr) 76px 76px 142px;
+  grid-template-columns: 158px minmax(150px, 1fr) 82px 76px 136px;
   gap: 6px;
   align-items: center;
-  padding-left: 9px;
-  border-radius: 5px;
-  background: linear-gradient(var(--colour), var(--colour)) 0 0 / 4px 100% no-repeat;
-}
-
-.player[hidden] {
-  display: none;
-}
-
-#su-room {
-  margin: auto 0 4px;
-  padding: 0 12px;
-  color: var(--dim);
 }
 
 .su-head {
-  margin-bottom: 5px;
-  background: none;
-  font: 600 14px/1.2 var(--signs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  height: 26px;
+  align-items: start;
+  font: 600 15px/1.2 var(--signs);
   color: var(--dim);
 }
 
-.su-head span {
-  padding-left: 3px;
+.su-head span:not(:first-child) {
+  padding-left: 10px;
+}
+
+/* A line for each of the eight places there can be, taken or not. */
+#su-rows {
+  height: 400px;
+  border-top: 1px solid var(--line);
+  background: repeating-linear-gradient(transparent 0 49px, var(--line) 49px 50px);
+}
+
+/* On the first empty line. */
+#su-room {
+  position: absolute;
+  top: calc(27px + var(--taken) * 50px);
+  margin: 0;
+  line-height: 50px;
+  color: var(--dim);
 }
 
 .player.closed .pick:disabled {
-  opacity: 0.22;
+  opacity: 0.25;
 }
 
 .player .you {
-  padding-left: 12px;
-  font: 700 21px/44px var(--signs);
-  letter-spacing: 0.02em;
+  font: 700 21px/1 var(--signs);
 }
 
 /* A button with a small arrow, that opens a list. */
@@ -1507,17 +1553,27 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 0 10px;
-  background: var(--brushed), linear-gradient(#262d34, #1a2026);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 255 255 / 0.12);
+  padding: 0 12px 0 10px;
   text-align: left;
+}
+
+/* In the table the lines hold the row together: no boxes, and the arrow follows the words. */
+.player .pick {
+  justify-content: flex-start;
+  gap: 11px;
+  background: none;
+}
+
+.player .pick[data-pick='Player'] {
+  margin-left: -10px;
+  width: calc(100% + 10px);
 }
 
 .pick::after {
   content: '';
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   margin-top: -4px;
   border: solid var(--dim);
   border-width: 0 2px 2px 0;
@@ -1525,17 +1581,17 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
 }
 
 .pick[aria-expanded='true'] {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--held);
 }
 
 .pick .shown {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  font-size: 18px;
+  font-size: 19px;
 }
 
 .words {
@@ -1546,23 +1602,21 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
 }
 
 .words small {
-  font: 500 13px/1.2 -apple-system, system-ui, sans-serif;
-  letter-spacing: 0;
+  margin-top: 1px;
+  font: 500 13px/1.25 var(--text);
   color: var(--dim);
-  text-shadow: none;
 }
 
 .player.ally .pick[data-pick='Player'] .words {
-  color: #a8f0b0;
+  color: var(--good);
 }
 
 .swatch {
   flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  background: linear-gradient(rgb(255 255 255 / 0.3), transparent 60%), var(--colour);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.18);
+  width: 24px;
+  height: 24px;
+  border-radius: var(--round);
+  background: var(--colour);
 }
 
 .emblem {
@@ -1570,17 +1624,17 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
 }
 
 .emblem.icon::before {
-  width: 24px;
-  height: 24px;
+  width: 25px;
+  height: 25px;
   margin: 0;
 }
 
 .greek {
   flex: none;
-  width: 20px;
+  width: 16px;
   text-align: center;
-  font: 600 21px/1 Georgia, 'Times New Roman', serif;
-  color: color-mix(in srgb, var(--accent) 55%, #fff);
+  font: 500 19px/1 system-ui, sans-serif;
+  color: var(--dim);
 }
 
 .pick-list {
@@ -1588,35 +1642,38 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
   z-index: 20;
   box-sizing: border-box;
   max-width: min(420px, calc(100vw - 16px));
-  padding: 5px;
-  border-radius: 7px;
-  background: var(--brushed), linear-gradient(#39434c, #1d2329);
-  box-shadow: var(--edge), 0 14px 40px rgb(0 0 0 / 0.7);
+  padding: 4px;
+  border-radius: 5px;
+  background: var(--raised);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
   overflow-y: auto;
   touch-action: pan-y;
 }
 
 .pick-list button {
   width: 100%;
-  min-height: 44px;
+  min-height: 46px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 14px 4px 10px;
-  border: 0;
+  gap: 12px;
+  padding: 4px 16px 4px 10px;
   background: none;
-  box-shadow: none;
-  font-size: 18px;
+  font-size: 19px;
   touch-action: pan-y;
 }
 
-.pick-list button + button {
-  box-shadow: 0 -1px 0 rgb(255 255 255 / 0.07);
+.pick-list [aria-selected='true'] {
+  background: var(--plate) !important;
+  color: var(--dark);
 }
 
-.pick-list [aria-selected='true'] {
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--accent) 30%, #1a2026);
+.pick-list [aria-selected='true'] :is(small, .greek) {
+  color: inherit;
+}
+
+/* An emblem's own colour doesn't show on the light plate. */
+.pick-list [aria-selected='true'] .emblem.icon::before {
+  background: var(--dark);
 }
 
 .thumb {
@@ -1626,45 +1683,48 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
   object-fit: contain;
 }
 
+.su-rules {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr 210px;
+  gap: 32px;
+}
+
 #su-switches {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px 10px;
+  gap: 2px 18px;
 }
 
 .switch {
-  min-height: 50px;
+  min-height: 52px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 3px 6px;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  font-size: 18px;
+  gap: 12px;
+  padding: 0;
+  background: none !important;
+  font-size: 19px;
 }
 
 /* A box to tick. */
 .switch i {
   flex: none;
+  box-sizing: border-box;
   width: 26px;
   height: 26px;
-  border-radius: 4px;
-  background: #0d1114;
-  box-shadow: inset 0 1px 3px #000, 0 0 0 1.5px #66727d;
+  border: 2px solid var(--dim);
+  border-radius: var(--round);
 }
 
 .switch[aria-checked='true'] i {
-  background: var(--tick) center / 20px no-repeat, var(--accent);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, #000);
+  border-color: var(--plate);
+  background: var(--tick) center / 20px no-repeat, var(--plate);
 }
 
 .su-sliders {
   display: flex;
   flex-direction: column;
   justify-content: space-evenly;
-  padding-left: 14px;
-  border-left: 1px solid rgb(255 255 255 / 0.1);
 }
 
 .su-sliders .label {
@@ -1675,9 +1735,8 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
 }
 
 .su-sliders .label b {
-  font-size: 18px;
-  letter-spacing: 0.02em;
-  text-transform: none;
+  font-size: 19px;
+  font-weight: 600;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
@@ -1691,13 +1750,11 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
 
 .stops i {
   position: absolute;
-  top: 18px;
+  top: 19px;
   left: calc(var(--knob) / 2);
   right: calc(var(--knob) / 2);
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(to right, var(--accent) calc(var(--at) * 100%), #0d1114 0);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.12);
+  height: 6px;
+  background: linear-gradient(to right, var(--dim) calc(var(--at) * 100%), var(--deep) 0);
 }
 
 /* A line at each stop. */
@@ -1715,27 +1772,15 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
   left: calc(var(--at) * (100% - var(--knob)));
   width: var(--knob);
   height: var(--knob);
-  border-radius: 5px;
-  background: linear-gradient(#e2e8ec, #97a3ad);
-  box-shadow: inset 0 1px 0 #fff, 0 2px 5px rgb(0 0 0 / 0.6);
+  border-radius: var(--round);
+  background: var(--plate);
 }
 
-/* The map fills what room there is, in its own shape. */
-.su-frame {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  place-items: center;
-  padding: 6px;
-  border-radius: 6px;
-  background: var(--paper);
-  box-shadow: inset 0 1px 5px rgb(0 0 0 / 0.8), 0 1px 0 rgb(255 255 255 / 0.1);
-  container-type: size;
-}
-
+/* The map in its own shape, as large as the column and the height allow. */
 #su-preview {
   position: relative;
-  width: min(100cqw, 100cqh * var(--shape));
+  width: min(100%, var(--shape) * min(420px, 100vh - var(--top-strip) - 390px));
+  margin: 0 auto;
   aspect-ratio: var(--shape);
 }
 
@@ -1743,28 +1788,24 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 3px;
 }
 
 /* A finger's room round each number. */
 .spot {
   position: absolute;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
-  margin: -20px 0 0 -20px;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  margin: -21px 0 0 -21px;
   padding: 0;
   border: 7px solid transparent;
   border-radius: 50%;
   background: var(--colour) padding-box;
-  box-shadow: none;
   color: #0c1013;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1;
-  text-shadow: none;
-  filter: drop-shadow(0 0 2px #000);
 }
 
 .spot.mine {
@@ -1774,26 +1815,149 @@ body:has(.overlay:not([hidden])) :is(#build, #bpanel, #capstones, #caption, #eco
 
 #su-trouble {
   margin: 0;
-  text-align: center;
-  color: #ffb3a8;
+  color: var(--bad);
 }
 
 #su-trouble:empty {
   display: none;
 }
 
-#mm-start {
-  flex: none;
-  min-height: 56px;
-  font-size: 24px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+/* ---- Battle lab ---- */
+
+.lab-sides {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px;
 }
 
-#su-back {
+.lab-sides h2 {
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 22px;
+}
+
+.lab-sides h2 span {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.faction {
+  min-height: 62px;
+  padding: 5px 4px;
+}
+
+/* A faction's button wears its emblem in its colour. */
+.faction.icon::before {
+  width: 28px;
+  height: 28px;
+  background: var(--who);
+}
+
+.faction[aria-pressed='true'].icon::before {
+  background: var(--dark);
+}
+
+.faction[aria-pressed='true'] {
+  background: var(--who);
+}
+
+.lab-army {
+  margin-top: 8px;
+}
+
+.lab-row {
+  height: 54px;
+  display: grid;
+  grid-template-columns: 56px 1fr repeat(2, 38px) 34px repeat(2, 38px);
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  font: 600 17px/1 var(--signs);
+}
+
+.lab-row .pic {
+  width: 52px;
+  height: 39px;
+}
+
+.lab-row button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  font-size: 17px;
+}
+
+.lab-row strong {
+  text-align: center;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Who comes along stands out from who doesn't. */
+.lab-row.none :is(strong, span) {
+  color: var(--dim);
+}
+
+.lab-row.none .pic {
+  opacity: 0.6;
+}
+
+#lab-maps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+#lab-maps button {
+  min-height: 96px;
+  padding: 6px 2px;
+  background: var(--panel);
+  font-size: 15px;
+  line-height: 1;
+}
+
+#lab-maps button[aria-pressed='true'] {
+  background: var(--plate);
+}
+
+.ground {
+  display: block;
+  height: 52px;
+  max-width: 90%;
+  margin: 0 auto 6px;
+}
+
+#lab-speed {
   flex: none;
 }
 
-button.wide {
-  width: 100%;
+
+/* ---- pictures ---- */
+
+.icon::before {
+  content: '';
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0 auto 4px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.pic {
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* Until it is taken there is nothing to show. */
+.pic:not([src]) {
+  visibility: hidden;
 }

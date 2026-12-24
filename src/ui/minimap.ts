@@ -31,6 +31,9 @@ export interface MinimapState {
   view: readonly number[];
 }
 
+/** What the minimap shows where there is no map: --deep of style.css. */
+const DARK = '#0c1410';
+
 export class Minimap {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -96,15 +99,9 @@ export class Minimap {
     const top = ((this.long - this.height) / 2) * k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (state.dark) {
-      ctx.fillStyle = '#0e1a24';
+      ctx.fillStyle = DARK;
       ctx.fillRect(0, 0, px, px);
-      // Squared paper, like the wells behind the pictures.
-      ctx.fillStyle = '#1b2f40';
-      for (let line = 1; line < 10; line++) {
-        ctx.fillRect(Math.round((line * px) / 10), 0, 1, px);
-        ctx.fillRect(0, Math.round((line * px) / 10), px, 1);
-      }
-      ctx.fillStyle = '#a9c4d6';
+      ctx.fillStyle = '#b0b8b3';
       ctx.font = `600 ${Math.round(px / 10)}px 'Barlow Condensed', system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -113,7 +110,7 @@ export class Minimap {
       return;
     }
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#0e1a24';
+    ctx.fillStyle = DARK;
     ctx.fillRect(0, 0, px, px);
     ctx.setTransform(k, 0, 0, k, left, top);
     ctx.drawImage(this.ground, 0, 0);

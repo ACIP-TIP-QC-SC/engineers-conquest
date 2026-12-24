@@ -18,14 +18,14 @@ const LEVEL_NOTES = [
 
 type Switch = 'short' | 'crates' | 'capstones' | 'allyBuild' | 'bridges' | 'instant';
 const SWITCHES: readonly { key: Switch; name: string; note: string }[] = [
-  { key: 'short', name: 'Short game', note: 'Building, training, research and income are twice as fast' },
-  { key: 'crates', name: 'Crates appear', note: 'They fall from the sky. What is inside is a surprise' },
-  { key: 'capstones', name: 'Superweapons (Capstones)', note: 'One great weapon for each player' },
-  { key: 'allyBuild', name: 'Build off allies', note: 'You and your allies can build in each other’s bases' },
-  { key: 'bridges', name: 'Destroyable bridges', note: 'Force fire breaks a bridge, but it takes a lot of shooting' },
+  { key: 'short', name: 'Short game', note: 'Build, train and earn twice as fast' },
+  { key: 'crates', name: 'Crates appear', note: 'Surprises fall from the sky' },
+  { key: 'capstones', name: 'Superweapons', note: 'One Capstone for each player' },
+  { key: 'allyBuild', name: 'Build off allies', note: 'Build in each other’s bases' },
+  { key: 'bridges', name: 'Destroyable bridges', note: 'Force fire breaks them, slowly' },
   { key: 'instant', name: 'Instant capture', note: '' },
 ];
-const INSTANT_NOTES = ['A player is out once every building but walls is gone', 'A player whose HQ falls is out at once'];
+const INSTANT_NOTES = ['Out when all buildings are gone', 'Out as soon as the HQ falls'];
 
 const TYPES: readonly { value: GameType; label: string; note: string }[] = [
   { value: 'battle', label: 'Battle', note: 'You pick the teams' },
@@ -203,8 +203,8 @@ export function setupScreen(root: HTMLElement, s: Skirmish, uiColour: (faction: 
         if (d !== who) d.button.disabled = closed;
       }
     });
-    root.dataset.players = String(n);
-    $('#su-room').textContent = MAPS.some((m) => m.hq.length > n) ? `${mapOf(s).name} has room for ${n} players. For more, pick a larger map.` : '';
+    root.style.setProperty('--taken', String(n));
+    $('#su-room').textContent = MAPS.some((m) => m.hq.length > n) ? `${mapOf(s).name} holds ${n} players` : '';
     for (const { b, key, small } of switches) {
       b.setAttribute('aria-checked', String(s[key]));
       if (key === 'instant') small.textContent = INSTANT_NOTES[s.instant ? 1 : 0]!;

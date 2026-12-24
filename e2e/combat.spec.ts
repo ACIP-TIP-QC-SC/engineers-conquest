@@ -82,7 +82,7 @@ test('a base match: the enemy base starts hidden in the fog of war, your own is 
   expect(await page.evaluate('window.__ec.isLab()')).toBe(false);
   await expect(page.locator('#main-menu-title')).toBeHidden();
   await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#main-menu .note').first()).toContainText('destroy the enemy HQ');
+  await expect(page.locator('#main-menu-title')).toBeVisible();
   await expect(page.locator('#mm-lab')).toBeVisible();
 });
 

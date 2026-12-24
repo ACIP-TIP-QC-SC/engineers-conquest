@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="description" content="An original offline real-time strategy game for iPad." />
-    <meta name="theme-color" content="#14181c" />
+    <meta name="theme-color" content="#18211c" />
     <!-- Home Screen install on iPadOS -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -81,7 +81,7 @@
       <div id="bp-status"></div>
       <div class="hp"><i></i></div>
       <div id="bp-train" hidden>
-        <span class="label">Queue, trained from left to right (tap to take off)</span>
+        <span class="label">Queue: tap to take one off</span>
         <div id="bp-queue"></div>
         <div class="batch">
           <span class="label">Each tap</span>
@@ -93,7 +93,7 @@
         <p class="note">Tap the ground to set where new units go.</p>
       </div>
       <div id="bp-research" hidden>
-        <span class="label">Research, one at a time, for all your vehicles and mechs</span>
+        <span class="label">Research for all your vehicles and mechs, one at a time</span>
         <div id="bp-upgrades"></div>
       </div>
       <div class="row">
@@ -132,156 +132,161 @@
       <button type="button" data-cmd="lastAlert">Last alert</button>
     </section>
 
-    <div id="main-menu" class="overlay" hidden>
-      <div class="sheet narrow menu" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
-        <h1 id="main-menu-title" class="title">Engineer's Conquest</h1>
-        <p class="note">Build a base and destroy the enemy HQ. Your match saves itself every minute and when you leave the app.</p>
-        <button type="button" id="mm-continue" class="primary" hidden>Continue</button>
-        <div class="row">
+    <div id="main-menu" class="overlay screen" hidden>
+      <div class="mm-panel" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+        <h1 id="main-menu-title">Engineer's<br />Conquest</h1>
+        <div class="mm-list">
           <button type="button" id="mm-resume" class="primary">Resume</button>
-          <button type="button" id="mm-save">Save now</button>
+          <button type="button" id="mm-continue" class="primary" hidden><span id="mm-continue-name">Continue</span><small id="mm-saved"></small></button>
+          <button type="button" id="mm-save">Save now<small>Also saves itself every minute</small></button>
+          <button type="button" id="mm-skirmish">Skirmish</button>
+          <button type="button" id="mm-lab">Battle lab<small>Two armies, no bases</small></button>
+          <button type="button" id="mm-new">Controls test<small>Tanks to practice with</small></button>
         </div>
-        <button type="button" id="mm-skirmish">Skirmish</button>
-        <div class="row">
-          <button type="button" id="mm-lab">Battle lab</button>
-          <button type="button" id="mm-new">Controls test</button>
-        </div>
+        <p id="mm-version"></p>
       </div>
     </div>
 
-    <div id="setup" class="overlay" hidden>
-      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        <div class="su-left">
-          <section class="su-plate su-players" aria-label="Players">
-            <div class="player su-head" aria-hidden="true"><span>Players</span><span>Side</span><span>Color</span><span>Start</span><span>Team</span></div>
-            <div id="su-rows"></div>
-            <p id="su-room"></p>
-          </section>
-          <section class="su-plate su-rules" aria-label="Match options">
-            <div id="su-switches"></div>
-            <div class="su-sliders">
-              <div class="group"><span class="label">Game speed <b id="su-speed-now"></b></span><div id="su-speed"></div></div>
-              <div class="group"><span class="label">Credits <b id="su-credits-now"></b></span><div id="su-credits"></div></div>
-            </div>
-          </section>
+    <div id="setup" class="overlay screen" hidden>
+      <div class="su-main" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+        <h1 id="setup-title">Skirmish</h1>
+        <section class="su-players" aria-label="Players">
+          <div class="player su-head" aria-hidden="true"><span>Players</span><span>Side</span><span>Color</span><span>Start</span><span>Team</span></div>
+          <div id="su-rows"></div>
+          <p id="su-room"></p>
+        </section>
+        <section class="su-rules" aria-label="Match options">
+          <div id="su-switches"></div>
+          <div class="su-sliders">
+            <div class="group"><span class="label">Game speed <b id="su-speed-now"></b></span><div id="su-speed"></div></div>
+            <div class="group"><span class="label">Credits <b id="su-credits-now"></b></span><div id="su-credits"></div></div>
+          </div>
+        </section>
+      </div>
+      <div class="screen-side">
+        <div class="group"><span class="label">Map</span><div id="su-map"></div></div>
+        <div id="su-preview"><canvas id="su-picture" aria-hidden="true"></canvas><div id="su-starts"></div></div>
+        <div class="pairs">
+          <div class="group"><span class="label">Sort maps by</span><div id="su-sort"></div></div>
+          <div class="group"><span class="label">Game type</span><div id="su-type"></div></div>
         </div>
-        <div class="su-right">
-          <h1 id="setup-title" class="title">Skirmish</h1>
-          <div class="su-frame">
-            <div id="su-preview"><canvas id="su-picture" aria-hidden="true"></canvas><div id="su-starts"></div></div>
-          </div>
-          <div class="group"><span class="label">Map</span><div id="su-map"></div></div>
-          <div class="pairs">
-            <div class="group"><span class="label">Sort maps by</span><div id="su-sort"></div></div>
-            <div class="group"><span class="label">Game type</span><div id="su-type"></div></div>
-          </div>
-          <p id="su-trouble" role="status"></p>
-          <button type="button" id="mm-start" class="primary">Start game</button>
+        <p id="su-trouble" role="status"></p>
+        <div class="go">
           <button type="button" id="su-back">Back</button>
+          <button type="button" id="mm-start" class="primary">Start game</button>
         </div>
       </div>
     </div>
 
-    <div id="lab" class="overlay" hidden>
-      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lab-title">
-        <h2 id="lab-title">Battle lab</h2>
-        <p class="note">Two armies, no bases. Pick each side's units and see who wins.</p>
+    <div id="lab" class="overlay screen" hidden>
+      <div class="lab-main" role="dialog" aria-modal="true" aria-labelledby="lab-title">
+        <h1 id="lab-title">Battle lab</h1>
         <div class="lab-sides">
-          <div class="group">
-            <span class="label">Your army <span id="lab-total-0"></span></span>
+          <section aria-label="Your army">
+            <h2>Your army <span id="lab-total-0"></span></h2>
             <div class="row" id="lab-faction-0"></div>
             <div id="lab-army-0" class="lab-army"></div>
-          </div>
-          <div class="group">
-            <span class="label">Enemy army <span id="lab-total-1"></span></span>
+          </section>
+          <section aria-label="Enemy army">
+            <h2>Enemy army <span id="lab-total-1"></span></h2>
             <div class="row" id="lab-faction-1"></div>
             <div id="lab-army-1" class="lab-army"></div>
+          </section>
+        </div>
+      </div>
+      <div class="screen-side">
+        <div class="group">
+          <span class="label">Ground</span>
+          <div id="lab-maps"></div>
+        </div>
+        <div class="group">
+          <span class="label">Enemy</span>
+          <div class="choice">
+            <button type="button" data-lab-attack="1">Attacks</button>
+            <button type="button" data-lab-attack="0">Holds</button>
           </div>
         </div>
         <div class="group">
-          <span class="label">Ground</span>
-          <div class="row" id="lab-maps"></div>
-        </div>
-        <div class="row">
-          <div class="group">
-            <span class="label">Enemy</span>
-            <div class="row">
-              <button type="button" data-lab-attack="1">Attacks</button>
-              <button type="button" data-lab-attack="0">Holds</button>
-            </div>
-          </div>
-          <div class="group">
-            <span class="label">Fog of war</span>
-            <div class="row">
-              <button type="button" data-lab-fog="0">Off</button>
-              <button type="button" data-lab-fog="1">On</button>
-            </div>
+          <span class="label">Fog of war</span>
+          <div class="choice">
+            <button type="button" data-lab-fog="0">Off</button>
+            <button type="button" data-lab-fog="1">On</button>
           </div>
         </div>
-        <div class="row">
-          <button type="button" id="lab-start" class="primary">Start battle</button>
-          <button type="button" id="lab-speed">Speed test: 1,000 units</button>
+        <button type="button" id="lab-speed">Speed test: 1,000 units</button>
+        <div class="go">
           <button type="button" id="lab-back">Back</button>
+          <button type="button" id="lab-start" class="primary">Start battle</button>
         </div>
       </div>
     </div>
 
     <div id="over" class="overlay" hidden>
       <div class="sheet narrow" role="dialog" aria-modal="true" aria-labelledby="over-title">
-        <h1 id="over-title" class="title">Victory</h1>
+        <h1 id="over-title">Victory</h1>
         <p id="over-time" class="note"></p>
         <p id="over-speed" class="note" hidden></p>
         <table class="over-table">
           <thead><tr id="over-players"></tr></thead>
           <tbody id="over-stats"></tbody>
         </table>
-        <button type="button" id="over-again" class="primary">Play again</button>
-        <button type="button" id="over-menu">Main menu</button>
         <button type="button" id="over-look">Look at the battlefield</button>
+        <div class="go">
+          <button type="button" id="over-menu">Main menu</button>
+          <button type="button" id="over-again" class="primary">Play again</button>
+        </div>
       </div>
     </div>
 
     <div id="menu" class="overlay" hidden>
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="menu-title">
         <h2 id="menu-title">Paused</h2>
-        <div class="row">
-          <button type="button" id="resume-btn" class="primary">Resume</button>
-          <button type="button" id="restart-btn">Restart</button>
-        </div>
-        <div class="group">
-          <span class="label">Settings</span>
-          <div class="row">
-            <button type="button" id="fps-btn" aria-pressed="false">30 fps battery saver</button>
-            <button type="button" id="hud-btn" aria-pressed="false">Stress panel</button>
-          </div>
-        </div>
-        <section id="sound-settings" aria-label="Sound">
-          <div class="pairs">
-            <div class="group">
-              <span class="label">Music <output></output></span>
-              <input type="range" class="slider" data-volume="music" min="0" max="100" step="5" aria-label="Music">
-            </div>
-            <div class="group">
-              <span class="label">Sound effects <output></output></span>
-              <input type="range" class="slider" data-volume="effects" min="0" max="100" step="5" aria-label="Sound effects">
-            </div>
-            <div class="group">
-              <span class="label">Voices <output></output></span>
-              <input type="range" class="slider" data-volume="voices" min="0" max="100" step="5" aria-label="Voices">
-            </div>
-            <div class="group">
-              <span class="label">Captions</span>
-              <div class="row">
-                <button type="button" data-captions="on">On</button>
-                <button type="button" data-captions="off">Off</button>
-              </div>
+        <section id="sound-settings" class="settings" aria-label="Sound">
+          <label class="setting"><span>Music</span><input type="range" class="slider" data-volume="music" min="0" max="100" step="5" aria-label="Music"><output></output></label>
+          <label class="setting"><span>Sound effects</span><input type="range" class="slider" data-volume="effects" min="0" max="100" step="5" aria-label="Sound effects"><output></output></label>
+          <label class="setting"><span>Voices</span><input type="range" class="slider" data-volume="voices" min="0" max="100" step="5" aria-label="Voices"><output></output></label>
+          <div class="setting">
+            <span>Captions</span>
+            <div class="choice">
+              <button type="button" data-captions="on">On</button>
+              <button type="button" data-captions="off">Off</button>
             </div>
           </div>
         </section>
-        <section id="controls" aria-label="Stress test controls">
-          <div class="group">
-            <span class="label">Tanks (restarts the battle)</span>
-            <div class="row">
+        <section class="settings" aria-label="Picture">
+          <div class="setting">
+            <span>Detail</span>
+            <div class="choice">
+              <button type="button" data-detail="on">Full</button>
+              <button type="button" data-detail="off">Simple</button>
+            </div>
+          </div>
+          <div class="setting">
+            <span>Shadows</span>
+            <div class="choice">
+              <button type="button" data-shadows="on">On</button>
+              <button type="button" data-shadows="off">Off</button>
+            </div>
+          </div>
+          <div class="setting">
+            <span>Resolution</span>
+            <div class="choice">
+              <button type="button" data-scale="2">2</button>
+              <button type="button" data-scale="1.5">1.5</button>
+            </div>
+          </div>
+          <div class="setting">
+            <span>Performance</span>
+            <div class="choice free">
+              <button type="button" id="fps-btn" aria-pressed="false">30 fps battery saver</button>
+              <button type="button" id="hud-btn" aria-pressed="false" aria-controls="controls">Stress panel</button>
+            </div>
+          </div>
+        </section>
+        <section id="controls" class="settings" aria-label="Stress test controls" hidden>
+          <div class="setting">
+            <span>Tanks<small>Restarts the battle</small></span>
+            <div class="choice">
               <button type="button" data-units="100">100</button>
               <button type="button" data-units="200">200</button>
               <button type="button" data-units="300">300</button>
@@ -289,121 +294,128 @@
               <button type="button" data-units="500">500</button>
             </div>
           </div>
-          <div class="row">
-            <div class="group">
-              <span class="label">Resolution</span>
-              <div class="row">
-                <button type="button" data-scale="1.5">1.5</button>
-                <button type="button" data-scale="2">2</button>
-              </div>
-            </div>
-            <div class="group">
-              <span class="label">Shadows</span>
-              <div class="row">
-                <button type="button" data-shadows="on">On</button>
-                <button type="button" data-shadows="off">Off</button>
-              </div>
-            </div>
-            <div class="group">
-              <span class="label">Detail</span>
-              <div class="row">
-                <button type="button" data-detail="on">Full</button>
-                <button type="button" data-detail="off">Simple</button>
-              </div>
-            </div>
-          </div>
-          <div class="group">
-            <span class="label">Stress test (computer plays both sides)</span>
-            <button type="button" id="run-btn" class="wide">Start test</button>
-            <div class="row">
-              <button type="button" id="repeat-btn" class="half">Repeat check</button>
-              <button type="button" id="last-btn" class="half">Last results</button>
+          <div class="setting">
+            <span>Stress test<small>The computer plays both sides</small></span>
+            <div class="choice free">
+              <button type="button" id="run-btn">Start test</button>
+              <button type="button" id="repeat-btn">Repeat check</button>
+              <button type="button" id="last-btn">Last results</button>
             </div>
           </div>
         </section>
+        <div class="go">
+          <button type="button" id="restart-btn">Restart</button>
+          <button type="button" id="resume-btn" class="primary">Resume</button>
+        </div>
       </div>
     </div>
 
     <div id="help" class="overlay" hidden>
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
-        <h2 id="help-title">Controls</h2>
+        <h2 id="help-title">Help</h2>
+        <div id="help-topics" role="tablist" aria-label="Topics">
+          <button type="button" role="tab" data-topic="touch" aria-selected="true">Touch controls</button>
+          <button type="button" role="tab" data-topic="base" aria-selected="false">Your base</button>
+          <button type="button" role="tab" data-topic="combat" aria-selected="false">Combat and terrain</button>
+          <button type="button" role="tab" data-topic="civil" aria-selected="false">Civil</button>
+          <button type="button" role="tab" data-topic="mechanical" aria-selected="false">Mechanical</button>
+          <button type="button" role="tab" data-topic="electrical" aria-selected="false">Electrical</button>
+          <button type="button" role="tab" data-topic="chemical" aria-selected="false">Chemical</button>
+          <button type="button" role="tab" data-topic="match" aria-selected="false">Match rules</button>
+        </div>
         <div class="help-text">
           <table>
-            <tr><th>Build</th><td>Tap Build, tap a building, drag it into place (green fits, red doesn't), then tap Place. It starts going up at once, and several can go up at the same time</td></tr>
-            <tr><th>Walls</th><td>Build, Defenses, pick a wall, then drag one finger along the line you want and tap Place. Units leave enemy walls alone; to break one, select units, tap Force fire, then tap the wall</td></tr>
-            <tr><th>Train units</th><td>Build, Units, then tap a unit card; or tap a barracks or factory and use its panel</td></tr>
-            <tr><th>Rally point</th><td>Tap a barracks or factory, then tap the ground</td></tr>
-            <tr><th>Repair or sell</th><td>Tap your building, then Repair or Sell (tap Sell twice). A repair goes on until the building is whole, waiting when Scrap runs out. While it goes on, or while a building goes up, the same panel has Pause, Continue and Cancel</td></tr>
-            <tr><th>Repair vehicles</th><td>Build a Motor Pool (Civil), Repair Gantry (Mechanical), Rewind Shop (Electrical) or Decon Bay (Chemical). Select damaged vehicles and tap it, or park them in its green circle. It costs Scrap and needs power</td></tr>
-            <tr><th>Engineers</th><td>Every faction trains them at its barracks. They have no weapon. Select one and tap a damaged building of yours or your ally's: it repairs it for free. Standing still, it also mends the damaged building nearest to it. Civil Engineers mend half as fast again</td></tr>
-            <tr><th>Tech buildings</th><td>They stand on the map, grey while nobody holds them. Only an Engineer can occupy one: select it and tap the building. One goes in, and the building shows your colour. A Tech Oil Derrick makes Scrap grow back faster in the fields your harvesters work, a Tech Hospital heals your soldiers near it, and a Tech Outpost repairs your vehicles near it. Attack one the enemy holds until its Engineer is driven out, then send in your own. To get your Engineer back, tap the building, then Unload; that sets the building free</td></tr>
-            <tr><th>Ability</th><td>Select units, then tap Ability. Hardhats dig in (a third less damage, but they can't move until you tap it again or send them off). Demolition Crews blow up the nearest enemy building. Striders, Bulwarks and Hammerfall Walkers go into Overdrive: faster and quicker to fire for 8 seconds, but it wears down a fifth of their health bit by bit. Stim Runners take Stim: half as fast again for 6 seconds. Fume Carriers leave a trail of gas behind them for 8 seconds</td></tr>
-            <tr><th>Soldiers in a Pillbox</th><td>Select soldiers and tap your Pillbox (Civil, room for 12). It turns blue while they are on their way, and they fire from inside. To let them out, tap it, then Ability</td></tr>
-            <tr><th>Ranks</th><td>A unit that destroys enough becomes a Veteran (one chevron), then Elite (two): more health and damage, and Elites heal slowly</td></tr>
-            <tr><th>Crushing</th><td>Compactors kill enemy soldiers they drive over. Use Force move to run them down</td></tr>
-            <tr><th>Field Maintenance</th><td>Mechanical vehicles, mechs and turrets slowly mend themselves for free after 10 seconds without firing or taking damage, and stop when they do either</td></tr>
-            <tr><th>Chain lightning</th><td>Electrical weapons that hit an enemy jump to one or two more enemies close by, for half the damage. Spread your units out against them. Coilgunners fire a single long-range shot instead</td></tr>
-            <tr><th>Grid Surplus</th><td>Electrical defenses that use power fire 5% faster for every 50 spare power, up to 25%. The bonus shows next to Power. It goes when the plants do</td></tr>
-            <tr><th>Fence Pylons</th><td>Build, Defenses, Fence Pylon, then drag a line. Finished pylons in a straight line up to 5 tiles apart link up with a live fence while Electrical has power. Enemy soldiers can't pass; enemy vehicles can, but get shocked. Your own units walk through. Break a pylon to open the fence</td></tr>
-            <tr><th>Gas and masks</th><td>Chemical sprays leave clouds of green gas for 5 seconds. Soldiers standing in one lose 10 health a second; more clouds in one spot do no more. Vehicles and buildings are safe, and so are all Chemical soldiers, who wear masks. Move your soldiers out of it</td></tr>
-            <tr><th>Sprays and Pillboxes</th><td>A Sprayer hits everyone in front of it, and does triple damage to a soldier inside a Pillbox, one at a time</td></tr>
-            <tr><th>Corrode</th><td>The acid of Acid Grenadiers and Corroders turns what it hits yellow: that unit or building takes a quarter more damage from everything for 10 seconds. A powered Decon Bay (Chemical) washes it off your units near it</td></tr>
-            <tr><th>Fume Carrier</th><td>Carries 5 soldiers of any kind. Select soldiers and tap the carrier; it gets a blue ring while they are on their way, and a green pip for each one inside. To let them out, select it and tap Unload. If it is destroyed they get out with half their health</td></tr>
-            <tr><th>Scrubber Tower</th><td>Chemical's minimap tower. With enough power it also clears enemy gas within 6 tiles</td></tr>
-            <tr><th>Tier 2</th><td>A Tier 2 lab unlocks stronger units and defenses. Cards show which building is still missing</td></tr>
-            <tr><th>Artillery</th><td>Rockfall Launchers, Hammerfall Walkers and Canister Mortar Trucks fire farther than any Tier 1 defense. Keep them behind your other units. They fire over mountains and city blocks too. Their shells are slow, so units on the move often get away. A Hammerfall Walker has to stand still for a moment before it fires; a Canister Mortar's shells leave gas for 8 seconds</td></tr>
-            <tr><th>EMP Van</th><td>Drive it close to enemy vehicles or defenses, then tap Pulse: enemy vehicles, mechs and defenses within 4 tiles go dark and do nothing for 6 seconds. Soldiers fight on. Ready again after 30 seconds</td></tr>
-            <tr><th>Capacitor Bank</th><td>Keeps your defenses firing for 30 seconds when power is short. Tap it, then Surge: all your defenses fire half as fast again for 20 seconds. Ready again after 3 minutes</td></tr>
-            <tr><th>Concrete Pumper</th><td>Sprays enemies with concrete: they turn gray and move at half speed for 5 seconds. Parked near a damaged building or wall with no enemy about, it patches it for free</td></tr>
-            <tr><th>Thick Wall</th><td>Twice as strong as a Concrete Wall. Draw it over a Concrete Wall to thicken it at once</td></tr>
-            <tr><th>Wrecks and the Recovery Rig</th><td>Destroyed vehicles leave a wreck for a minute. A Recovery Rig near one takes it apart for a quarter of the vehicle's price; an idle rig goes to wrecks by itself. It also mends your vehicles near it</td></tr>
-            <tr><th>Research</th><td>Tap your Machine Shop, then an upgrade: more health, more speed or faster fire for all your vehicles and mechs. Tap again to stop and get the Scrap back</td></tr>
-            <tr><th>Tunnel Boring Machine</th><td>Civil, Tier 3, from the Heavy Equipment Depot. Holds 8 soldiers or 2 vehicles. Tap Burrow, then any spot you have explored: it comes up there 15 seconds later and everyone gets out. Nobody can hit it under the ground</td></tr>
-            <tr><th>Colossus Walker</th><td>Mechanical, Tier 3, from the Fabrication Bay. Cannons for the ground and flak for aircraft, both at once. It steps on soldiers and light vehicles</td></tr>
-            <tr><th>Railgun Carriage</th><td>Electrical, Tier 3, from the Motor Works. Very long range, and its beam goes through every enemy in a line. Mountains and city blocks stop it</td></tr>
-            <tr><th>Apex Mutant</th><td>Chemical, Tier 3, from the Muster Hall. Tap Leap, then a spot up to 6 tiles away: vehicles where it lands stop for 2 seconds. It also leaps at what it attacks</td></tr>
-            <tr><th>Catalyst Vats</th><td>Heal your soldiers near them while you have power</td></tr>
-            <tr><th>Capstones</th><td>Each faction's great weapon, 5,000 Scrap after the Tier 3 lab, one for each player. It charges for 6 minutes, and everybody sees the countdown at the top left. When yours is ready, tap it, move the square, then tap Strike. It hits 4 seconds later and hurts your own units too. An HQ loses at most half of its health to one strike. The Skirmish screen can switch Capstones off</td></tr>
-            <tr><th>Their strikes</th><td>Civil: Seismic Strike breaks buildings and leaves rubble that slows. Mechanical: Wrecking Slug flattens almost any building. Electrical: Blackout Pulse switches off vehicles, aircraft, defenses and power plants for 20 seconds. Chemical: Corrosion Plume, a cloud of acid for 30 seconds</td></tr>
-            <tr><th>Aircraft</th><td>They need a Tier 2 lab and fly over walls, water, cliffs and mountains. Only some weapons can hit them: the anti-air defenses (Flak Nest, Flak Turret, Spark Gap AA, Flare Stack), Striders, Masked Troopers and Static Drones. Repair buildings mend them</td></tr>
-            <tr><th>Gyrocopter</th><td>Mechanical, from the Fabrication Bay. Rockets against vehicles and buildings; it can't hit other aircraft</td></tr>
-            <tr><th>Static Drone</th><td>Electrical, from the Motor Works. Fast, and best against aircraft and soldiers</td></tr>
-            <tr><th>Crop Duster</th><td>Chemical, from the Tanker Depot. Flies over its target and back, spraying it and leaving a line of gas</td></tr>
-            <tr><th>Sky Crane</th><td>Civil, from the Helipad. Select one vehicle or up to 5 soldiers, then tap the crane; to set them down, select it and tap Unload. Tap Pillbox to drop a finished Pillbox right below it for 400 Scrap. Fly it back to a Helipad for the next one</td></tr>
-            <tr><th>Catalyzed Bruiser</th><td>A huge soldier who hits hard up close. Heals by itself, and no vehicle can run it over</td></tr>
-            <tr><th>Fog of war</th><td>Dark ground is out of your sight: enemy units there are hidden, and enemy buildings show as you last saw them. A powered minimap tower sees far</td></tr>
-            <tr><th>High ground</th><td>Units and defenses on a plateau reach one tile farther when they fire at low ground. Cliffs can't be climbed: the ramps are the only way up. Nothing can be built on a ramp or a cliff</td></tr>
-            <tr><th>Water and bridges</th><td>Units cross water only by the bridges. Shots pass over water. Nothing can be built on a bridge. With Destroyable bridges on, Force fire on a bridge breaks it after a lot of shooting, and a Capstone hurts it too. Whoever stands on it goes down with it, and the water stays closed for the rest of the match</td></tr>
-            <tr><th>Mountains and city blocks</th><td>They stop shots, yours and the enemy's, except those of artillery and aircraft. Units told to attack move until they have a clear line. Shots pass over cliffs, water, buildings and walls</td></tr>
-            <tr><th>Rough ground</th><td>The brown stony patches stop harvesters, except Mechanical's Scrap Crawler. Everything else crosses them</td></tr>
-            <tr><th>Minimap</th><td>Tap or drag on it to look there. Needs a finished minimap tower and enough power</td></tr>
-            <tr><th>Send a harvester to another field</th><td>Select it and tap the field</td></tr>
-            <tr><th>Select a unit</th><td>Tap it</td></tr>
-            <tr><th>Select a group</th><td>Drag one finger to draw a box</td></tr>
-            <tr><th>Select all of one type on screen</th><td>Double-tap a tank</td></tr>
-            <tr><th>Move</th><td>Tap the ground</td></tr>
-            <tr><th>Attack</th><td>Tap an enemy unit or building. What your selected units are attacking is marked in red. Your units have your faction's trim; a darker body means the enemy when both sides play the same faction</td></tr>
-            <tr><th>Attack everything on the way</th><td>Attack move, then tap the ground or an enemy building</td></tr>
-            <tr><th>Defenses</th><td>Fire on their own at enemies in range. Low power slows them; with no power they stop (the Pillbox needs none). A Bastion Cannon reaches farthest of all, but not into the red circle close round it: keep something else there</td></tr>
-            <tr><th>Health bars</th><td>Enemies you can see always show theirs. Your own units show it while selected, your buildings once damaged</td></tr>
-            <tr><th>Win</th><td>Destroy the enemy's HQ. Lose yours and the match is lost, whatever else still stands. With Instant capture switched off, a player fights on without an HQ until every building but walls is gone, but can't put up new ones</td></tr>
-            <tr><th>Skirmish setup</th><td>Main menu, Skirmish. Each line is a player: pick who plays (a computer level, or Closed), the side, the color, the start and the team. Players of the same team are allies; with team None a player is alone. Tap a number on the map to start there. A color or start that somebody has already is swapped with yours</td></tr>
-            <tr><th>Short game</th><td>Building, training, research, income and Capstones are twice as fast. Game speed is something else: it makes the whole match run slower or faster, units and shots too</td></tr>
-            <tr><th>Crates</th><td>With Crates appear on, crates come down on parachutes. The first ground unit to reach one opens it: Scrap, more firepower, armor or speed for the units near it, a promotion, repairs for all you have, a look at your enemies' bases and armies for 30 seconds, or a new unit. A blue cross above a unit means that a crate made it better for good</td></tr>
-            <tr><th>Build off allies</th><td>When it is on, you can place buildings next to your allies' buildings, and they next to yours</td></tr>
-            <tr><th>Computer levels</th><td>Easy, Moderate, Hard and Expert, chosen for each computer on the Skirmish screen. The computer starts with the same HQ and Scrap as you, pays the same prices and sees only what its side sees. Higher levels build, expand, scout and attack better. When something of its base is destroyed, it builds it again</td></tr>
-            <tr><th>More players</th><td>Roofs, turrets and dots on the minimap take each player's color. You see what your allies see. A player who is out loses everything; your allies fight on without you, and you win if they win. From minute 25 the computers attack with everything they have</td></tr>
-            <tr><th>Deselect, or cancel a waiting command</th><td>Hold one finger still until the ring fills, then lift it (slide away to call it off)</td></tr>
-            <tr><th>Take one tank out of the selection</th><td>Hold one finger, then tap the tank with a second</td></tr>
-            <tr><th>Move the map</th><td>Drag two or three fingers</td></tr>
-            <tr><th>Zoom</th><td>Pinch or spread two fingers, or tap View</td></tr>
-            <tr><th>Save a group</th><td>Groups, then hold a number until its ring fills</td></tr>
-            <tr><th>Select a group / jump to it</th><td>Tap its number / tap it twice</td></tr>
-            <tr><th>Mouse</th><td>Left button selects and orders, right button cancels, wheel zooms</td></tr>
+            <tbody data-about="touch">
+              <tr><th>Select a unit</th><td>Tap it</td></tr>
+              <tr><th>Select a group</th><td>Drag one finger to draw a box</td></tr>
+              <tr><th>Select all of one type on screen</th><td>Double-tap a tank</td></tr>
+              <tr><th>Take one tank out of the selection</th><td>Hold one finger, then tap the tank with a second</td></tr>
+              <tr><th>Deselect, or cancel a waiting command</th><td>Hold one finger still until the ring fills, then lift it (slide away to call it off)</td></tr>
+              <tr><th>Move</th><td>Tap the ground</td></tr>
+              <tr><th>Attack</th><td>Tap an enemy unit or building. What your selected units are attacking is marked in red. Your units have your faction's trim; a darker body means the enemy when both sides play the same faction</td></tr>
+              <tr><th>Attack everything on the way</th><td>Attack move, then tap the ground or an enemy building</td></tr>
+              <tr><th>Command bar</th><td>Select tanks first. Force fire, Force move, Attack move and Move &amp; guard apply to your next tap; tap a lit button to switch it off. Queue moves: each tap adds a stop; tap the first stop again to patrol (units on patrol stop to deal with enemies they meet, then carry on), or tap Queue moves to send. Same type and All on screen: tap twice for the whole map</td></tr>
+              <tr><th>Save a group</th><td>Groups, then hold a number until its ring fills</td></tr>
+              <tr><th>Select a group / jump to it</th><td>Tap its number / tap it twice</td></tr>
+              <tr><th>Move the map</th><td>Drag two or three fingers</td></tr>
+              <tr><th>Zoom</th><td>Pinch or spread two fingers, or tap View</td></tr>
+              <tr><th>Minimap</th><td>Tap or drag on it to look there. Needs a finished minimap tower and enough power</td></tr>
+              <tr><th>Send a harvester to another field</th><td>Select it and tap the field</td></tr>
+              <tr><th>Mouse</th><td>Left button selects and orders, right button cancels, wheel zooms</td></tr>
+            </tbody>
+            <tbody data-about="base" hidden>
+              <tr><th>Build</th><td>Tap Build, tap a building, drag it into place (green fits, red doesn't), then tap Place. It starts going up at once, and several can go up at the same time</td></tr>
+              <tr><th>Walls</th><td>Build, Defenses, pick a wall, then drag one finger along the line you want and tap Place. Units leave enemy walls alone; to break one, select units, tap Force fire, then tap the wall</td></tr>
+              <tr><th>Train units</th><td>Build, Units, then tap a unit card; or tap a barracks or factory and use its panel</td></tr>
+              <tr><th>Rally point</th><td>Tap a barracks or factory, then tap the ground</td></tr>
+              <tr><th>Repair or sell</th><td>Tap your building, then Repair or Sell (tap Sell twice). A repair goes on until the building is whole, waiting when Scrap runs out. While it goes on, or while a building goes up, the same panel has Pause, Continue and Cancel</td></tr>
+              <tr><th>Repair vehicles</th><td>Build a Motor Pool (Civil), Repair Gantry (Mechanical), Rewind Shop (Electrical) or Decon Bay (Chemical). Select damaged vehicles and tap it, or park them in its green circle. It costs Scrap and needs power</td></tr>
+              <tr><th>Engineers</th><td>Every faction trains them at its barracks. They have no weapon. Select one and tap a damaged building of yours or your ally's: it repairs it for free. Standing still, it also mends the damaged building nearest to it. Civil Engineers mend half as fast again</td></tr>
+              <tr><th>Tech buildings</th><td>They stand on the map, grey while nobody holds them. Only an Engineer can occupy one: select it and tap the building. One goes in, and the building shows your colour. A Tech Oil Derrick makes Scrap grow back faster in the fields your harvesters work, a Tech Hospital heals your soldiers near it, and a Tech Outpost repairs your vehicles near it. Attack one the enemy holds until its Engineer is driven out, then send in your own. To get your Engineer back, tap the building, then Unload; that sets the building free</td></tr>
+              <tr><th>Defenses</th><td>Fire on their own at enemies in range. Low power slows them; with no power they stop (the Pillbox needs none). A Bastion Cannon reaches farthest of all, but not into the red circle close round it: keep something else there</td></tr>
+              <tr><th>Tier 2</th><td>A Tier 2 lab unlocks stronger units and defenses. Cards show which building is still missing</td></tr>
+              <tr><th>Research</th><td>Tap your Machine Shop, then an upgrade: more health, more speed or faster fire for all your vehicles and mechs. Tap again to stop and get the Scrap back</td></tr>
+              <tr><th>Capstones</th><td>Each faction's great weapon, 5,000 Scrap after the Tier 3 lab, one for each player. It charges for 6 minutes, and everybody sees the countdown at the top left. When yours is ready, tap it, move the square, then tap Strike. It hits 4 seconds later and hurts your own units too. An HQ loses at most half of its health to one strike. The Skirmish screen can switch Capstones off</td></tr>
+              <tr><th>Their strikes</th><td>Civil: Seismic Strike breaks buildings and leaves rubble that slows. Mechanical: Wrecking Slug flattens almost any building. Electrical: Blackout Pulse switches off vehicles, aircraft, defenses and power plants for 20 seconds. Chemical: Corrosion Plume, a cloud of acid for 30 seconds</td></tr>
+            </tbody>
+            <tbody data-about="combat" hidden>
+              <tr><th>Health bars</th><td>Enemies you can see always show theirs. Your own units show it while selected, your buildings once damaged</td></tr>
+              <tr><th>Ability</th><td>Select units, then tap Ability. Hardhats dig in (a third less damage, but they can't move until you tap it again or send them off). Demolition Crews blow up the nearest enemy building. Striders, Bulwarks and Hammerfall Walkers go into Overdrive: faster and quicker to fire for 8 seconds, but it wears down a fifth of their health bit by bit. Stim Runners take Stim: half as fast again for 6 seconds. Fume Carriers leave a trail of gas behind them for 8 seconds</td></tr>
+              <tr><th>Ranks</th><td>A unit that destroys enough becomes a Veteran (one chevron), then Elite (two): more health and damage, and Elites heal slowly</td></tr>
+              <tr><th>Soldiers in a Pillbox</th><td>Select soldiers and tap your Pillbox (Civil, room for 12). It turns blue while they are on their way, and they fire from inside. To let them out, tap it, then Ability</td></tr>
+              <tr><th>Crushing</th><td>Compactors kill enemy soldiers they drive over. Use Force move to run them down</td></tr>
+              <tr><th>Artillery</th><td>Rockfall Launchers, Hammerfall Walkers and Canister Mortar Trucks fire farther than any Tier 1 defense. Keep them behind your other units. They fire over mountains and city blocks too. Their shells are slow, so units on the move often get away. A Hammerfall Walker has to stand still for a moment before it fires; a Canister Mortar's shells leave gas for 8 seconds</td></tr>
+              <tr><th>Aircraft</th><td>They need a Tier 2 lab and fly over walls, water, cliffs and mountains. Only some weapons can hit them: the anti-air defenses (Flak Nest, Flak Turret, Spark Gap AA, Flare Stack), Striders, Masked Troopers and Static Drones. Repair buildings mend them</td></tr>
+              <tr><th>Wrecks and the Recovery Rig</th><td>Destroyed vehicles leave a wreck for a minute. A Recovery Rig near one takes it apart for a quarter of the vehicle's price; an idle rig goes to wrecks by itself. It also mends your vehicles near it</td></tr>
+              <tr><th>Fog of war</th><td>Dark ground is out of your sight: enemy units there are hidden, and enemy buildings show as you last saw them. A powered minimap tower sees far</td></tr>
+              <tr><th>High ground</th><td>Units and defenses on a plateau reach one tile farther when they fire at low ground. Cliffs can't be climbed: the ramps are the only way up. Nothing can be built on a ramp or a cliff</td></tr>
+              <tr><th>Water and bridges</th><td>Units cross water only by the bridges. Shots pass over water. Nothing can be built on a bridge. With Destroyable bridges on, Force fire on a bridge breaks it after a lot of shooting, and a Capstone hurts it too. Whoever stands on it goes down with it, and the water stays closed for the rest of the match</td></tr>
+              <tr><th>Mountains and city blocks</th><td>They stop shots, yours and the enemy's, except those of artillery and aircraft. Units told to attack move until they have a clear line. Shots pass over cliffs, water, buildings and walls</td></tr>
+              <tr><th>Rough ground</th><td>The brown stony patches stop harvesters, except Mechanical's Scrap Crawler. Everything else crosses them</td></tr>
+            </tbody>
+            <tbody data-about="civil" hidden>
+              <tr><th>Thick Wall</th><td>Twice as strong as a Concrete Wall. Draw it over a Concrete Wall to thicken it at once</td></tr>
+              <tr><th>Concrete Pumper</th><td>Sprays enemies with concrete: they turn gray and move at half speed for 5 seconds. Parked near a damaged building or wall with no enemy about, it patches it for free</td></tr>
+              <tr><th>Sky Crane</th><td>Civil, from the Helipad. Select one vehicle or up to 5 soldiers, then tap the crane; to set them down, select it and tap Unload. Tap Pillbox to drop a finished Pillbox right below it for 400 Scrap. Fly it back to a Helipad for the next one</td></tr>
+              <tr><th>Tunnel Boring Machine</th><td>Civil, Tier 3, from the Heavy Equipment Depot. Holds 8 soldiers or 2 vehicles. Tap Burrow, then any spot you have explored: it comes up there 15 seconds later and everyone gets out. Nobody can hit it under the ground</td></tr>
+            </tbody>
+            <tbody data-about="mechanical" hidden>
+              <tr><th>Field Maintenance</th><td>Mechanical vehicles, mechs and turrets slowly mend themselves for free after 10 seconds without firing or taking damage, and stop when they do either</td></tr>
+              <tr><th>Gyrocopter</th><td>Mechanical, from the Fabrication Bay. Rockets against vehicles and buildings; it can't hit other aircraft</td></tr>
+              <tr><th>Colossus Walker</th><td>Mechanical, Tier 3, from the Fabrication Bay. Cannons for the ground and flak for aircraft, both at once. It steps on soldiers and light vehicles</td></tr>
+            </tbody>
+            <tbody data-about="electrical" hidden>
+              <tr><th>Chain lightning</th><td>Electrical weapons that hit an enemy jump to one or two more enemies close by, for half the damage. Spread your units out against them. Coilgunners fire a single long-range shot instead</td></tr>
+              <tr><th>Grid Surplus</th><td>Electrical defenses that use power fire 5% faster for every 50 spare power, up to 25%. The bonus shows next to Power. It goes when the plants do</td></tr>
+              <tr><th>Fence Pylons</th><td>Build, Defenses, Fence Pylon, then drag a line. Finished pylons in a straight line up to 5 tiles apart link up with a live fence while Electrical has power. Enemy soldiers can't pass; enemy vehicles can, but get shocked. Your own units walk through. Break a pylon to open the fence</td></tr>
+              <tr><th>EMP Van</th><td>Drive it close to enemy vehicles or defenses, then tap Pulse: enemy vehicles, mechs and defenses within 4 tiles go dark and do nothing for 6 seconds. Soldiers fight on. Ready again after 30 seconds</td></tr>
+              <tr><th>Capacitor Bank</th><td>Keeps your defenses firing for 30 seconds when power is short. Tap it, then Surge: all your defenses fire half as fast again for 20 seconds. Ready again after 3 minutes</td></tr>
+              <tr><th>Static Drone</th><td>Electrical, from the Motor Works. Fast, and best against aircraft and soldiers</td></tr>
+              <tr><th>Railgun Carriage</th><td>Electrical, Tier 3, from the Motor Works. Very long range, and its beam goes through every enemy in a line. Mountains and city blocks stop it</td></tr>
+            </tbody>
+            <tbody data-about="chemical" hidden>
+              <tr><th>Gas and masks</th><td>Chemical sprays leave clouds of green gas for 5 seconds. Soldiers standing in one lose 10 health a second; more clouds in one spot do no more. Vehicles and buildings are safe, and so are all Chemical soldiers, who wear masks. Move your soldiers out of it</td></tr>
+              <tr><th>Sprays and Pillboxes</th><td>A Sprayer hits everyone in front of it, and does triple damage to a soldier inside a Pillbox, one at a time</td></tr>
+              <tr><th>Corrode</th><td>The acid of Acid Grenadiers and Corroders turns what it hits yellow: that unit or building takes a quarter more damage from everything for 10 seconds. A powered Decon Bay (Chemical) washes it off your units near it</td></tr>
+              <tr><th>Fume Carrier</th><td>Carries 5 soldiers of any kind. Select soldiers and tap the carrier; it gets a blue ring while they are on their way, and a green pip for each one inside. To let them out, select it and tap Unload. If it is destroyed they get out with half their health</td></tr>
+              <tr><th>Scrubber Tower</th><td>Chemical's minimap tower. With enough power it also clears enemy gas within 6 tiles</td></tr>
+              <tr><th>Catalyst Vats</th><td>Heal your soldiers near them while you have power</td></tr>
+              <tr><th>Crop Duster</th><td>Chemical, from the Tanker Depot. Flies over its target and back, spraying it and leaving a line of gas</td></tr>
+              <tr><th>Catalyzed Bruiser</th><td>A huge soldier who hits hard up close. Heals by itself, and no vehicle can run it over</td></tr>
+              <tr><th>Apex Mutant</th><td>Chemical, Tier 3, from the Muster Hall. Tap Leap, then a spot up to 6 tiles away: vehicles where it lands stop for 2 seconds. It also leaps at what it attacks</td></tr>
+            </tbody>
+            <tbody data-about="match" hidden>
+              <tr><th>Win</th><td>Destroy the enemy's HQ. Lose yours and the match is lost, whatever else still stands. With Instant capture switched off, a player fights on without an HQ until every building but walls is gone, but can't put up new ones</td></tr>
+              <tr><th>Skirmish setup</th><td>Main menu, Skirmish. Each line is a player: pick who plays (a computer level, or Closed), the side, the color, the start and the team. Players of the same team are allies; with team None a player is alone. Tap a number on the map to start there. A color or start that somebody has already is swapped with yours</td></tr>
+              <tr><th>Computer levels</th><td>Easy, Moderate, Hard and Expert, chosen for each computer on the Skirmish screen. The computer starts with the same HQ and Scrap as you, pays the same prices and sees only what its side sees. Higher levels build, expand, scout and attack better. When something of its base is destroyed, it builds it again</td></tr>
+              <tr><th>More players</th><td>Roofs, turrets and dots on the minimap take each player's color. You see what your allies see. A player who is out loses everything; your allies fight on without you, and you win if they win. From minute 25 the computers attack with everything they have</td></tr>
+              <tr><th>Short game</th><td>Building, training, research, income and Capstones are twice as fast. Game speed is something else: it makes the whole match run slower or faster, units and shots too</td></tr>
+              <tr><th>Crates</th><td>With Crates appear on, crates come down on parachutes. The first ground unit to reach one opens it: Scrap, more firepower, armor or speed for the units near it, a promotion, repairs for all you have, a look at your enemies' bases and armies for 30 seconds, or a new unit. A blue cross above a unit means that a crate made it better for good</td></tr>
+              <tr><th>Build off allies</th><td>When it is on, you can place buildings next to your allies' buildings, and they next to yours</td></tr>
+            </tbody>
           </table>
-          <p>Commands: select tanks first. Force fire, Force move, Attack move and Move &amp; guard apply to your next tap; tap a lit button to switch it off. Queue moves: each tap adds a stop; tap the first stop again to patrol (units on patrol stop to deal with enemies they meet, then carry on), or tap Queue moves to send. Same type and All on screen: tap twice for the whole map.</p>
         </div>
-        <button type="button" id="help-close" class="primary">Close</button>
+        <div class="go"><button type="button" id="help-close" class="primary">Close</button></div>
       </div>
     </div>
 
@@ -411,9 +423,9 @@
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="results-title">
         <h2 id="results-title">Results</h2>
         <pre id="results-text"></pre>
-        <div class="row">
-          <button type="button" id="copy-btn" class="primary">Copy results</button>
+        <div class="go">
           <button type="button" id="close-btn">Close</button>
+          <button type="button" id="copy-btn" class="primary">Copy results</button>
         </div>
       </div>
     </div>

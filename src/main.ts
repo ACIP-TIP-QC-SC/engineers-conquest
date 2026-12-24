@@ -7,6 +7,7 @@ import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/contro
 import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, FACTION_MECHANICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, placesFor, sidesOn, type MapDef } from './sim/catalog';
 import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, ORDER_MEND, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
+import { menuPicture } from './ui/menu-pictures';
 import { playerLooks, shortName, type PlayerLook } from './ui/players';
 import { closeDropdown } from './ui/dropdown';
 import { setupScreen } from './ui/setup-screen';
@@ -531,6 +532,7 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   hideGestureMarks();
   matchFaction = load ? load.factions[0]! : (factions?.[0] ?? settings.faction);
   document.documentElement.style.setProperty('--accent', uiColour(matchFaction));
+  mainMenuEl.style.setProperty('--art', `url("${menuPicture(matchFaction)}")`);
   matchFactions = load ? [...load.factions] : (factions ?? [matchFaction, 1 - matchFaction]);
   setup = load?.setup ?? newSetup ?? newMatchSetup(mode === 'match' ? 2 : 0);
   looks = playerLooks(setup.sides ?? [0, 1], setup.colours);
@@ -669,11 +671,19 @@ function playTime(tick: number, of: MatchSetup = setup): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** Whether there is a match under way that can be saved. */
+function canSave(): boolean {
+  return mode === 'match' && !isLab() && !overShown && saveAllowed;
+}
+
+/** The lines of the main menu that depend on the match behind it and on the saved one. */
 function refreshContinue(): void {
   const s = readSave();
-  const btn = $<HTMLButtonElement>('#mm-continue');
-  btn.hidden = !s;
-  if (s) btn.textContent = `Continue: ${FACTIONS[s.save.factions[0]!]?.name ?? 'match'}, ${playTime(s.save.tick, s.save.setup)} played`;
+  $('#mm-save').hidden = !canSave();
+  $('#mm-continue').hidden = !s;
+  // In a match, its own save is a way back and not a way on.
+  $('#mm-continue-name').textContent = canSave() ? 'Load save' : 'Continue';
+  if (s) $('#mm-saved').textContent = `${shortName(s.save.factions[0]!)}, ${playTime(s.save.tick, s.save.setup)} played`;
 }
 
 function continueMatch(): void {
@@ -1107,7 +1117,6 @@ function refreshButtons(): void {
   const busy = run.running;
   for (const b of [...unitButtons, ...scaleButtons, ...shadowButtons, ...detailButtons, repeatBtn, lastBtn]) b.disabled = busy;
   runBtn.textContent = busy ? 'Stop test' : runLabel;
-  runBtn.classList.toggle('primary', !busy);
   document.body.dataset.runStatus = run.record?.status ?? 'idle';
 }
 
@@ -1591,7 +1600,7 @@ const cardInfo = $('#card-info');
 function explain(name = '', use = '', needs = ''): void {
   cardInfo.replaceChildren();
   if (!name) {
-    cardInfo.textContent = buildTab === 'units' ? 'Tap a unit to train it.' : 'Tap a picture to build it. Locked ones say what they need.';
+    cardInfo.textContent = buildTab === 'units' ? '' : 'Tap a locked one to see what it needs.';
     return;
   }
   cardInfo.append(Object.assign(document.createElement('b'), { textContent: name }), use ? `: ${use}. ` : ' ');
@@ -2451,6 +2460,7 @@ function closeOverlays(): void {
 }
 
 function openOverlay(el: HTMLElement): void {
+  if (el === mainMenuEl) refreshContinue();
   menuEl.hidden = el !== menuEl;
   mainMenuEl.hidden = el !== mainMenuEl;
   setupEl.hidden = el !== setupEl;
@@ -2461,9 +2471,15 @@ function openOverlay(el: HTMLElement): void {
   setPaused(true);
 }
 
+/** The measurements on the battlefield, and the test's buttons in the menu. */
+function showStress(on: boolean): void {
+  hudEl.hidden = !on;
+  $('#controls').hidden = !on;
+}
+
 function setHud(on: boolean): void {
   settings.hud = on;
-  hudEl.hidden = !on;
+  showStress(on);
   saveSettings();
   refreshPlayUi();
 }
@@ -2472,6 +2488,14 @@ $('#main-menu-btn').addEventListener('click', () => (mainMenuEl.hidden ? openOve
 $('#menu-btn').addEventListener('click', () => (menuEl.hidden ? openOverlay(menuEl) : closeOverlays()));
 $('#help-btn').addEventListener('click', () => (helpEl.hidden ? openOverlay(helpEl) : closeOverlays()));
 $('#help-close').addEventListener('click', closeOverlays);
+const topicButtons = [...helpEl.querySelectorAll<HTMLButtonElement>('[data-topic]')];
+for (const b of topicButtons) {
+  b.addEventListener('click', () => {
+    for (const o of topicButtons) o.setAttribute('aria-selected', String(o === b));
+    for (const rows of helpEl.querySelectorAll<HTMLElement>('[data-about]')) rows.hidden = rows.dataset.about !== b.dataset.topic;
+    helpEl.querySelector('.help-text')!.scrollTop = 0;
+  });
+}
 $('#resume-btn').addEventListener('click', closeOverlays);
 $('#mm-resume').addEventListener('click', closeOverlays);
 for (const b of document.querySelectorAll<HTMLButtonElement>('#mm-continue, #mm-start, #mm-new, #mm-lab')) {
@@ -2485,19 +2509,8 @@ $('#restart-btn').addEventListener('click', () => {
   closeOverlays();
 });
 $('#mm-continue').addEventListener('click', continueMatch);
-$('#mm-save').addEventListener('click', () => {
-  if (mode !== 'match' || isLab() || overShown || !saveAllowed) {
-    toast(
-      mode !== 'match' || isLab()
-        ? 'Only a base-building match is saved'
-        : overShown
-          ? 'This match is over'
-          : 'Choose Continue or a new match first',
-    );
-    return;
-  }
-  requestSave('menu');
-});
+$('#mm-save').addEventListener('click', () => requestSave('menu'));
+$('#mm-version').textContent = `Version ${__APP_VERSION__}`;
 $('#mm-new').addEventListener('click', () => {
   if (run.running) run.end('stopped');
   startWorld('play');
@@ -2512,7 +2525,7 @@ $('#mm-start').addEventListener('click', () => {
   closeOverlays();
 });
 
-/** A faction's colour for the interface: its own, light enough to read on dark steel. */
+/** A faction's colour for the interface: its own, light enough to read on the dark panels. */
 function uiColour(f: number): string {
   return `color-mix(in oklab, ${FACTIONS[f]!.colour} ${f === FACTION_MECHANICAL ? 72 : 100}%, #fff)`;
 }
@@ -2658,6 +2671,7 @@ function refreshLab(): void {
         const count = document.createElement('strong');
         count.textContent = String(lab.counts[side]![t.id] ?? 0);
         row.dataset.unit = t.id;
+        row.classList.toggle('none', !lab.counts[side]![t.id]);
         const step = (d: number): HTMLButtonElement => {
           const b = document.createElement('button');
           b.type = 'button';
@@ -2741,7 +2755,7 @@ $('#fps-btn').addEventListener('click', () => {
   refreshPlayUi();
 });
 $('#hud-btn').addEventListener('click', () => setHud(!settings.hud));
-hudEl.hidden = !settings.hud;
+showStress(settings.hud);
 
 // Hook for the browser tests: where units are drawn and what they are doing.
 // Positions here are page (client) points, as pointer events use.

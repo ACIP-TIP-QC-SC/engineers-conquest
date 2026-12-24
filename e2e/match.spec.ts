@@ -380,7 +380,7 @@ test('a saved match comes back with Continue after the app is closed, and passes
   await page.reload();
   await expect(page.locator('#main-menu')).toBeVisible();
   await expect(page.locator('#mm-resume')).toBeHidden();
-  await expect(page.locator('#mm-continue')).toContainText('Continue: Civil Engineering');
+  await expect(page.locator('#mm-continue')).toContainText('ContinueCivil, ');
   // Leaving the app now must not replace the save with the new match behind the menu.
   await page.evaluate('window.__ec.save()');
   await page.waitForTimeout(300);

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.36.0: plainer menus and panels
+
+- **The look:** flat painted panels in one green-grey instead of brushed steel, bolts, hazard tape, squared paper and
+  shiny buttons. The faction's color now means one thing: the main button, or a command waiting for its tap. What is
+  switched on is a light plate with dark letters.
+- **Main menu:** fills the screen, with a picture from the game of the faction you play, and one line for each choice.
+  Save now shows only when there is a match to save.
+- **Skirmish setup and Battle lab** fill the screen too. Players stand in a table with a line for each of the eight
+  places, the map has more room, and the options say what they do in one short line each.
+- **On the battlefield** the buttons, commands, minimap, Scrap and panels join the edges of the screen instead of floating
+  as separate tiles.
+- **Paused:** settings in rows. The stress test's buttons show only while the Stress panel is on.
+- **Help** is sorted into eight topics.
+- Text uses Barlow, the wider sister of the letters on the buttons.
+- No rules changed, and saved matches still load.
+
 ## 0.35.0: faster big battles
 
 - **Drawing** a crowded battle takes the graphics chip about a quarter of the model work it took before. Shadows and far

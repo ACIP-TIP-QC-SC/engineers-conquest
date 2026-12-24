@@ -81,6 +81,9 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - **Scenery** stands only where nobody can drive, and is drawn in squares of 40 tiles, so what is out of view costs nothing. `buildLandscape` takes up to a second on the build computer; keep it there.
 - To look at models, bundle a small page with `npx rolldown` that draws them in rows, and take a picture with Playwright.
 
+- **The look of menus and panels** (since v0.36.0, top of `src/style.css`): flat paint, no gradients, bevels, glow, textures or bolts. `--accent` only for the main button (one a screen) and a command waiting for its tap; `--plate` for what is switched on; panels join the screen's edges. Say a thing once, in few words. The pictures in `src/ui/pictures/` are taken from the game with the recording tools.
+- A bar as wide as the battlefield must let a little through (`--bar-paint`): behind a solid one, Chromium leaves a gap at the top of the 3D picture.
+
 ## Known gaps
 
 - Civil loses battles of equal Scrap in the open against Electrical, and Chemical beats Electrical by too much there (see "Balance to watch" in the hand-off).
