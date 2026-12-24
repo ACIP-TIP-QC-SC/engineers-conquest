@@ -7,6 +7,10 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.33.0 | 2026-12-24 18:56 | The skirmish setup screen: a row for each player with side, color, starting spot and team, maps in a list, and match options (short game, crates, Superweapons, build off allies, destroyable bridges, instant capture, game speed, credits). Also put v0.31.0, v0.31.1 and v0.32.0 live |
+| 0.32.0 | 2026-12-24 18:56 (with 0.33.0) | Engineers for all four factions, who repair buildings (Civil's are faster), and three tech buildings on the maps that only an Engineer can occupy: the Tech Oil Derrick makes your salvage fields refill faster, the Tech Hospital heals soldiers nearby, the Tech Outpost repairs vehicles nearby |
+| 0.31.1 | 2026-12-24 18:56 (with 0.33.0) | A fix for matches in which units answered but no longer moved, after Force fire with an unarmed unit or an aircraft; armies spread over the map set off at once |
+| 0.31.0 | 2026-12-24 18:56 (with 0.33.0) | Volume sliders, health bars over all enemy units and buildings, about 1,300 more trees on Timber Valley, and a Bastion Cannon with 20% more range that can't fire at what is close to it |
 | 0.30.0 | 2026-12-24 11:16 | A new look and sound: infantry that look like engineers of their field, new mechs and vehicles, richer buildings and ground, moving pictures for explosions, acid, fire and lightning, a new interface, and new sound effects |
 | 0.29.1 | 2026-12-23 13:13 | Roads that meet end to end carry on instead of fading out, as on the bridges of Timber Valley and Canyon Crossing |
 | 0.29.0 | 2026-12-23 12:38 | Pictures of units and buildings on the cards, map pictures, icons on the buttons, steel panels. This completes Phase 6 (art and sound). Also put v0.26.0, v0.27.0 and v0.28.0 live |
