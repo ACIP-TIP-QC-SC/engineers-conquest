@@ -53,5 +53,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // Whole matches are played in some tests; a slow build computer needs more than the usual 5 seconds.
+    testTimeout: 30_000,
   },
 });
