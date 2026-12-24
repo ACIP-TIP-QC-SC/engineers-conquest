@@ -197,7 +197,7 @@ export function placeTeams(s: Skirmish): void {
   const from = around[home]!.turn;
   let order = around.sort((a, b) => ((a.turn - from + 4 * Math.PI) % (2 * Math.PI)) - ((b.turn - from + 4 * Math.PI) % (2 * Math.PI))).map((a) => a.k);
   // Some maps say which start goes with the first.
-  if (home === 0 && map.ally !== undefined) order = [0, map.ally, ...order.filter((k) => k !== 0 && k !== map.ally)];
+  if (home === 0 && map.ally) order = [0, map.ally, ...order.filter((k) => k !== 0 && k !== map.ally)];
   const key = (r: Row): number => (r === rows[0] ? -2 : r.who === CLOSED ? 99 : r.team === rows[0]!.team && r.team !== NO_TEAM ? -1 : r.team === NO_TEAM ? 50 : r.team);
   [...rows].sort((a, b) => key(a) - key(b)).forEach((r, k) => (r.start = order[k]!));
 }

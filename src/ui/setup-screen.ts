@@ -204,7 +204,7 @@ export function setupScreen(root: HTMLElement, s: Skirmish, uiColour: (faction: 
       }
     });
     root.dataset.players = String(n);
-    $('#su-room').textContent = n < s.rows.length ? `${mapOf(s).name} has room for ${n} players. For more, pick another map.` : '';
+    $('#su-room').textContent = MAPS.some((m) => m.hq.length > n) ? `${mapOf(s).name} has room for ${n} players. For more, pick a larger map.` : '';
     for (const { b, key, small } of switches) {
       b.setAttribute('aria-checked', String(s[key]));
       if (key === 'instant') small.textContent = INSTANT_NOTES[s.instant ? 1 : 0]!;

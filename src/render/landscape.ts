@@ -710,6 +710,8 @@ export function buildLandscape(map: MapDef, heights: Heights, casters: THREE.Obj
     };
     change(ground, high.geometry(false));
     if (water) change(water, waterSheet(now));
+    const strips = roads && roadStrips(now, high);
+    if (strips) change(roads, strips);
     bridges[k]!.visible = false;
     const [x, y, w, h] = allRects(map.shapes, map.shapes.bridges)[k]!;
     repaint(now, pictures, x - 5, y - 5, w + 10, h + 10);
@@ -772,6 +774,16 @@ const ROAD_JOINS = 2.5;
 
 /** A strip of asphalt along each road, lying on the ground. It stops where the ground can't be driven on. */
 function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
+  const g = roadStrips(map, heights);
+  if (!g) return null;
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: roadPicture(), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  mesh.receiveShadow = true;
+  // Before everything else that is see-through.
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
+function roadStrips(map: MapDef, heights: Heights): THREE.BufferGeometry | null {
   const roads = roadsOf(map);
   if (roads.length === 0) return null;
   const { width, height, kind } = map.ground;
@@ -828,11 +840,7 @@ function buildRoads(map: MapDef, heights: Heights): THREE.Mesh | null {
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 4));
   g.setIndex(index);
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: roadPicture(), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-  mesh.receiveShadow = true;
-  // Before everything else that is see-through.
-  mesh.renderOrder = -1;
-  return mesh;
+  return g;
 }
 
 /** Marks on the streets of a city: crossings from corner to corner of its blocks and a dashed line between them. */

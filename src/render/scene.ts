@@ -475,7 +475,7 @@ export class BattleScene {
   private readonly wrecks: ModelMesh;
   private readonly crates: ModelMesh;
   private readonly chutes: ModelMesh;
-  /** Crates the player knows of: where (tiles), and when each lands (screen time). */
+  /** Crates the player knows of: where (tiles), and when each lands (screen time; 0 for one that has). */
   private crateList: { x: number; z: number; lands: number }[] = [];
   /** Those seen in the air, by their spot. */
   private readonly falling = new Set<number>();
@@ -1555,7 +1555,7 @@ export class BattleScene {
   /** The crates the player knows of (CRATE_SHOWN values each), or null for none. */
   setCrates(buf: Int32Array | null, now: number): void {
     this.crateList = [];
-    for (let o = 0; buf && o < buf.length; o += CRATE_SHOWN) this.crateList.push({ x: buf[o]! / SUB, z: buf[o + 1]! / SUB, lands: now + buf[o + 2]! * this.updateMs });
+    for (let o = 0; buf && o < buf.length; o += CRATE_SHOWN) this.crateList.push({ x: buf[o]! / SUB, z: buf[o + 1]! / SUB, lands: buf[o + 2] ? now + buf[o + 2]! * this.updateMs : 0 });
   }
 
   /** Crates drawn. */
@@ -2021,7 +2021,7 @@ export class BattleScene {
       const x = this.drawX[i]!;
       const z = this.drawZ[i]!;
       const g = this.drawY[i]!;
-      const owner = (this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & 3;
+      const owner = (this.drawFlags[i]! >> FLAG_OWNER_SHIFT) & FLAG_OWNER_MASK;
       const foe = this.foes[owner] === true;
       if (foe ? !this.frustum.containsPoint(this.pos.set(x, g + 1, z)) : !this.selected[i] && !this.underRepair(i, next)) continue;
       const type = UNITS[next[i * UNIT_STRIDE + U_FLAGS]! >> FLAG_TYPE_SHIFT];
