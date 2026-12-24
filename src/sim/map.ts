@@ -1,6 +1,9 @@
 import * as F from './fixed';
 import { ROUGH, type Ground } from './terrain';
 
+/** Ground of at least this many tiles is a piece of the map of its own, once a bridge fell. */
+const PIECE = 200;
+
 /** Neighbour offsets, in a fixed order so ties always break the same way. */
 export const DIR_X = [1, -1, 0, 0, 1, -1, 1, -1] as const;
 export const DIR_Y = [0, 0, 1, -1, 1, 1, -1, -1] as const;
@@ -43,6 +46,8 @@ export class TileMap {
   readonly region: readonly [Int32Array, Int32Array, Int32Array, Int32Array];
   /** Per size class: the largest connected area. */
   readonly mainRegion: [number, number, number, number] = [-1, -1, -1, 0];
+  /** True once a bridge fell: every large piece of ground then counts as reachable, not only the largest. */
+  split = false;
 
   /** Per size class: the closed tiles its steps were worked out from (with a frame), its steps before those into dead ends were dropped, and whether that was ever done. */
   private readonly shut: readonly Uint8Array[];
@@ -103,6 +108,12 @@ export class TileMap {
     this.relabel();
     const small = this.region[SMALL];
     const main = this.mainRegion[SMALL];
+    if (this.split) {
+      const sizes = new Map<number, number>();
+      for (const r of small) if (r >= 0) sizes.set(r, (sizes.get(r) ?? 0) + 1);
+      for (let c = 0; c < small.length; c++) this.reachable[c] = small[c]! >= 0 && sizes.get(small[c]!)! >= PIECE ? 1 : 0;
+      return;
+    }
     for (let c = 0; c < small.length; c++) this.reachable[c] = main >= 0 && small[c] === main ? 1 : 0;
   }
 
@@ -329,6 +340,31 @@ export class TileMap {
       if (best >= 0) return best;
     }
     return -1;
+  }
+
+  /**
+   * The connected area for size class `cls` that is at home round a rectangle of tiles: the
+   * largest one, or once a bridge fell, the one with the most tiles near it.
+   */
+  areaRound(cls: number, tx: number, ty: number, w: number, h: number): number {
+    if (!this.split || cls === AIR) return this.mainRegion[cls]!;
+    const region = this.region[cls]!;
+    const near = new Map<number, number>();
+    for (let y = Math.max(0, ty - 5); y < Math.min(this.height, ty + h + 5); y++) {
+      for (let x = Math.max(0, tx - 5); x < Math.min(this.width, tx + w + 5); x++) {
+        const r = region[y * this.width + x]!;
+        if (r >= 0) near.set(r, (near.get(r) ?? 0) + 1);
+      }
+    }
+    let best = this.mainRegion[cls]!;
+    let most = 0;
+    for (const [r, n] of near) {
+      if (n > most || (n === most && r < best)) {
+        best = r;
+        most = n;
+      }
+    }
+    return best;
   }
 
   isBlocked(tx: number, ty: number): boolean {

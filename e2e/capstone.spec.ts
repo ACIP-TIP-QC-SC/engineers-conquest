@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { openSetup } from './setup';
 import { lightDrawing } from './light-drawing';
 
 test.use({ storageState: lightDrawing });
@@ -49,16 +50,16 @@ test('a ready Capstone is aimed by touch and strikes', async ({ page }) => {
 
 test('Capstones can be left out of a match', async ({ page }) => {
   await page.goto('./');
-  const start = async (capstones: string): Promise<void> => {
-    await page.locator('#main-menu-btn').click();
-    await page.locator(`[data-capstones="${capstones}"]`).click();
-    await expect(page.locator(`[data-capstones="${capstones}"]`)).toHaveAttribute('aria-pressed', 'true');
+  const start = async (on: boolean): Promise<void> => {
+    await openSetup(page);
+    await page.locator('[data-option="capstones"]').click();
+    await expect(page.locator('[data-option="capstones"]')).toHaveAttribute('aria-checked', String(on));
     await page.locator('#mm-start').click();
     await page.locator('#production-btn').click();
   };
-  await start('0');
+  await start(false);
   await expect(page.locator('#cards [data-building]').first()).toBeVisible();
   await expect(page.locator('#cards [data-building="pileDriverArray"]')).toHaveCount(0);
-  await start('1');
+  await start(true);
   await expect(page.locator('#cards [data-building="pileDriverArray"]')).toBeAttached();
 });

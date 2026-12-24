@@ -3,7 +3,7 @@ import { BUILDINGS, FACTIONS, MAPS, MAP_CANYON, MAP_CRATER, MAP_DELTA, MAP_JUNCT
 import { FlowFieldBuilder } from '../../src/sim/flowfield';
 import { DIR_X, DIR_Y, HAUL, SMALL, TileMap, WIDE } from '../../src/sim/map';
 import { B_DONE, canPlace, PLACE_BLOCKED, PLACE_BRIDGE, PLACE_OK, PLACE_SLOPE } from '../../src/sim/placement';
-import { BRIDGE, CLIFF, GROUND, RAMP, WATER, allRects, buildGround, inShape, type TerrainDef } from '../../src/sim/terrain';
+import { BRIDGE, CLIFF, FOREST, GROUND, RAMP, WATER, allRects, buildGround, inShape, type TerrainDef } from '../../src/sim/terrain';
 
 const mapOf = (m: MapDef): TileMap => new TileMap(m.ground, m.hq[0][1] * m.width + m.hq[0][0]);
 const cellOf = (m: MapDef, x: number, y: number): number => y * m.width + x;
@@ -122,6 +122,32 @@ describe.each(matchMaps.map((m) => [m.name, m] as const))('the map %s', (_name, 
     }
   });
 
+  it('has tech buildings on open, level ground with room round them, away from the bases, that soldiers of every player can reach', () => {
+    expect(m.tech.length).toBeGreaterThanOrEqual(6);
+    const home = map.region[SMALL][middle(m, 0)];
+    for (const t of m.tech) {
+      const { id, w, h } = BUILDINGS[t.type]!;
+      const level = g.level[cellOf(m, t.x, t.y)];
+      for (let y = t.y - 2; y < t.y + h + 2; y++) {
+        for (let x = t.x - 2; x < t.x + w + 2; x++) {
+          const c = cellOf(m, x, y);
+          expect([id, x, y, g.noBuild[c], g.level[c], map.region[SMALL][c]]).toEqual([id, x, y, 0, level, home]);
+          for (const f of m.fields) expect([id, x, y, (x - f.x) ** 2 + (y - f.y) ** 2 > f.radius ** 2]).toEqual([id, x, y, true]);
+        }
+      }
+      for (const [hx, hy] of m.hq) expect([id, Math.hypot(t.x - hx, t.y - hy) >= 20]).toEqual([id, true]);
+      for (const [x, y, w2, h2] of allRects(m.shapes, m.shapes.bridges)) {
+        const gap = Math.max(x - (t.x + w), t.x - (x + w2), y - (t.y + h), t.y - (y + h2));
+        expect([id, gap >= 6]).toEqual([id, true]);
+      }
+    }
+    // As many for each start: every one has another across the map (or is its own).
+    for (const t of m.tech) {
+      const { w, h } = BUILDINGS[t.type]!;
+      expect(m.tech.some((o) => o.type === t.type && Math.abs(o.x - (m.width - w - t.x)) <= 1 && Math.abs(o.y - (m.shapes.across ? t.y : m.height - h - t.y)) <= 1)).toBe(true);
+    }
+  });
+
   it('gives both sides ways of the same length', () => {
     const there = wayLength(map, middle(m, 0), middle(m, 1), WIDE);
     const back = wayLength(map, middle(m, 1), middle(m, 0), WIDE);
@@ -206,6 +232,38 @@ describe.each([
     expect(playerCapOf(players) * players).toBeLessThanOrEqual(1000);
     expect(unitCapOf(m)).toBeGreaterThan(playerCapOf(players) * players);
     expect(labCapOf(m)).toBe(500);
+  });
+});
+
+describe('the trees of Timber Valley', () => {
+  const m = MAPS.find((k) => k.name === 'Timber Valley')!;
+  const g = m.ground;
+  const trees = [...g.kind.keys()].filter((c) => g.kind[c] === FOREST);
+
+  it('stand all over the map, stop units and buildings, and let shots through', () => {
+    expect(trees.length).toBeGreaterThan(1000);
+    for (const c of trees) expect([g.rock[c], g.noBuild[c]! > 0, g.stops[c]]).toEqual([1, true, 0]);
+    // Every square of 40 tiles has some.
+    const squares = new Set(trees.map((c) => `${Math.trunc((c % m.width) / 40)},${Math.trunc(c / m.width / 40)}`));
+    expect(squares.size).toBe(24);
+  });
+
+  it('leave room between them for a tank, and none close to an HQ', () => {
+    const map = mapOf(m);
+    let shut = 0;
+    let open = 0;
+    for (let c = 0; c < g.kind.length; c++) {
+      if (g.rock[c]) continue;
+      // Nobody is shut in, and tanks miss out only on nooks of a tile or so.
+      expect(map.region[SMALL][c]).toBe(map.mainRegion[SMALL]);
+      open++;
+      if (map.region[WIDE][c] !== map.mainRegion[WIDE]) shut++;
+    }
+    expect(shut / open).toBeLessThan(0.01);
+    for (let p = 0; p < m.hq.length; p++) {
+      const h = middle(m, p);
+      for (const c of trees) expect(Math.hypot((c % m.width) - (h % m.width), Math.trunc(c / m.width) - Math.trunc(h / m.width))).toBeGreaterThan(15);
+    }
   });
 });
 

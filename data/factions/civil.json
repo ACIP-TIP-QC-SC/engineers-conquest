@@ -173,6 +173,22 @@
       "ability": "burrow",
       "carries": 8,
       "lifts": 2
+    },
+    {
+      "id": "civilEngineer",
+      "later": 9,
+      "engineer": 1,
+      "sight": 8,
+      "name": "Engineer",
+      "role": "tank",
+      "look": "infantry",
+      "armor": "infantry",
+      "cost": 400,
+      "hp": 100,
+      "speed": 130,
+      "radius": 240,
+      "turn": 512,
+      "patch": 36
     }
   ],
   "buildings": [
@@ -255,7 +271,8 @@
       ],
       "trains": [
         "hardhat",
-        "demolitionCrew"
+        "demolitionCrew",
+        "civilEngineer"
       ]
     },
     {
@@ -426,11 +443,12 @@
       "hp": 1690,
       "tier": 2,
       "requires": ["materialsTestingLab"],
-      "sight": 15,
+      "sight": 17,
       "weapon": {
         "type": "explosive",
         "damage": 170,
-        "range": 13312,
+        "range": 15974,
+        "minRange": 3072,
         "reload": 52,
         "speed": 2048,
         "splash": 768

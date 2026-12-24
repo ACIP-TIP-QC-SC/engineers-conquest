@@ -8,8 +8,9 @@ import type { FlowField, SavedRoute } from './flowfield';
 import { AIR, HAUL, SMALL, TileMap, WIDE } from './map';
 import { Rng } from './rng';
 import { PLACE_NO_GROUND, PLACE_UNEXPLORED } from './placement';
-import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_REFUSED, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
+import { Base, EV_ARC, EV_BUILDING_LOST, EV_BUILT, EV_OCCUPIED, EV_REFUSED, EV_RESEARCHED, EV_SALVAGED, EV_SOLD, EV_UNIT_READY, isVehicle, type BaseSave } from './base';
 import { pack, unpack, type Packed } from './save';
+import { CRATES, EV_CRATE, EV_CRATE_OPENED, PERK_ARMOR, PERK_FIRE, PERK_SPEED } from './crates';
 import { UPGRADE_ARMOR, UPGRADE_FIRE, UPGRADE_SPEED, ARMOR_AIR, ARMOR_INFANTRY, ARMOR_LIGHT, ARMOR_STRUCTURE, COMBAT, DMG_BALLISTIC, FACTIONS, MAPS, MAX_PLAYERS, RANK_ELITE, UNITS, WEAPONS, fullHp, type MapDef, type Weapon } from './catalog';
 import { FOG_CLEAR, FOG_SEEN, FOG_UNSEEN, reveal } from './fog';
 import { ROUGH, flatGround } from './terrain';
@@ -21,7 +22,7 @@ import {
   CMD_FORCE_FIRE,
   CMD_GARRISON,
   CMD_GET_OUT,
-  CMD_RESEARCH,
+  CMD_MEND,
   CMD_GUARD,
   CMD_MOVE,
   CMD_PAUSE,
@@ -37,6 +38,7 @@ import {
   ORDER_ATTACK,
   ORDER_ATTACK_MOVE,
   ORDER_ENTER,
+  ORDER_MEND,
   ORDER_FORCE_FIRE,
   ORDER_FORCE_MOVE,
   ORDER_GUARD,
@@ -94,6 +96,8 @@ export const STATE_PLATED = 256;
 export const STATE_SLOWED = 512;
 /** Under the ground, on its way to where the snapshot says it is. */
 export const STATE_BURIED = 1024;
+/** Better for good, thanks to a crate. */
+export const STATE_PERK = 2048;
 /** How many soldiers a carrier holds sits in four state bits from here up (STATE_LOAD), and how many vehicles in the bits above them. */
 export const STATE_LOAD_SHIFT = 12;
 export const STATE_LOAD = 15;
@@ -166,8 +170,26 @@ export interface MatchSetup {
   sides?: number[];
   /** Who plays each player: 0 for a person, or the computer's level from 1 (Easy) to 4 (Expert). Left out in matches from before 0.22.0, with the simple opponent they had. */
   levels?: number[];
+  /** Which start of the map (index in its `hq`) each player has. Left out: player p is on start p. */
+  starts?: number[];
+  /** Each player's colour, a number in the screen's PALETTE; the rules don't look at it. */
+  colours?: number[];
   /** 0 for a match without Capstones. Left out: with them. */
   capstones?: number;
+  /** The Scrap each player starts with. Left out: ECONOMY.startScrap. */
+  credits?: number;
+  /** How fast the clock runs, in percent. The rules don't look at it: the worker does. Left out: 100. */
+  speed?: number;
+  /** 1 for a short game: building, training, research, income and Capstones go twice as fast. */
+  short?: number;
+  /** 1 for supply crates (crates.ts). */
+  crates?: number;
+  /** 1 when bridges can be destroyed (bridges.ts). */
+  bridges?: number;
+  /** 1 when players may build next to their allies' buildings too. */
+  allyBuild?: number;
+  /** 0 when a player without an HQ fights on until all their buildings but walls are gone; they can't put up new ones. Left out: losing the HQ loses. */
+  instant?: number;
   /** 1 for fog of war, 0 for none. Left out: on in a base match, off in the Battle lab. */
   fog?: number;
 }
@@ -366,6 +388,8 @@ export class World {
   private readonly reload2: Int32Array;
   /** The update until which each unit is slowed. */
   readonly slowed: Int32Array;
+  /** What crates gave each unit for good: PERK_ bits (crates.ts). */
+  readonly perk: Uint8Array;
   /** WRECK_STRIDE values per wreck; one with no Scrap in it is gone. */
   readonly wrecks = new Int32Array(MAX_WRECKS * WRECK_STRIDE);
   private wreckNext = 0;
@@ -500,7 +524,9 @@ export class World {
     this.factions = [...factions];
     this.rng = new Rng(seed);
     this.count = unitCount;
-    const ground = config.map.ground ?? flatGround(config.map.tiles, config.map.rocks);
+    let ground = config.map.ground ?? flatGround(config.map.tiles, config.map.rocks);
+    // Bridges that may fall change the ground, so this match gets its own.
+    if (mode === 'match' && setup.bridges) ground = { ...ground, kind: ground.kind.slice(), rock: ground.rock.slice() };
     const cells = ground.width * ground.height;
     this.cells = cells;
     const start = config.map.spawns[0][1] * ground.width + config.map.spawns[0][0];
@@ -534,6 +560,7 @@ export class World {
     this.corroded = new Int32Array(n);
     this.off = new Int32Array(n);
     this.slowed = new Int32Array(n);
+    this.perk = new Uint8Array(n);
     this.pass = new Int16Array(n);
     this.landX = new Int32Array(n);
     this.landY = new Int32Array(n);
@@ -900,7 +927,7 @@ export class World {
 
   /** Whether two players are enemies: on different sides. */
   foes(a: number, b: number): boolean {
-    return this.sideOf[a] !== this.sideOf[b];
+    return a >= 0 && b >= 0 && this.sideOf[a] !== this.sideOf[b];
   }
 
   /** Whether unit j is a living enemy that `team` can see and weapon w can hurt. */
@@ -1320,12 +1347,20 @@ export class World {
     return this.buildingReaches(id, w, t);
   }
 
+  /** Nearest enemy unit that weapon w on building `id` reaches, passing over those too near for it, or -1. */
+  nearestFor(id: number, w: Weapon, extra: number): number {
+    const [cx, cy] = this.base!.middle(id);
+    const range = w.range + extra + (this.highAt(cx, cy) ? COMBAT.highGroundRange : 0);
+    return this.nearestEnemyAt(this.base!.buildings[id]!.owner, cx, cy, range, w, (t) => this.buildingReaches(id, w, t));
+  }
+
   /** Whether weapon w in or on building `id` reaches unit t: range counts from its walls, and rock stops the shot. */
   buildingReaches(id: number, w: Weapon, t: number): boolean {
     const [x, y] = [this.x[t]!, this.y[t]!];
     const [px, py] = this.base!.nearestPoint(id, x, y);
     const [cx, cy] = this.base!.middle(id);
-    return F.distance(px, py, x, y) <= this.reachAt(w.range, this.highAt(cx, cy), x, y) && this.clearTo(w, cx, cy, t);
+    const d = F.distance(px, py, x, y);
+    return d >= w.minRange && d <= this.reachAt(w.range, this.highAt(cx, cy), x, y) && this.clearTo(w, cx, cy, t);
   }
 
   // ---- battle systems: fog, ranks, mending, crushing, abilities ----------------
@@ -1412,6 +1447,7 @@ export class World {
       else if (ability === 'stim') pace = COMBAT.stim.speedPercent;
     }
     if (this.upgraded(i, UPGRADE_SPEED)) pace = Math.trunc((pace * (100 + COMBAT.upgrades[UPGRADE_SPEED]!.percent)) / 100);
+    if (this.perk[i]! & PERK_SPEED) pace = Math.trunc((pace * CRATES.speedPercent) / 100);
     if (this.slowed[i]! > this.tick) pace = Math.trunc((pace * COMBAT.slowPercent) / 100);
     return pace;
   }
@@ -1551,11 +1587,16 @@ export class World {
     this.worth[source]! += value;
     const cost = UNITS[this.utype[source]!]!.cost;
     while (this.rank[source]! < RANK_ELITE && this.worth[source]! * 100 >= cost * COMBAT.veterancy.atPercentOfCost[this.rank[source]! + 1]!) {
-      const before = this.maxHp(source);
-      this.rank[source]!++;
-      this.hp[source]! += this.maxHp(source) - before;
-      this.emit(EV_PROMOTED, source, this.utype[source]!, by, this.rank[source]!, 0, 0);
+      this.promote(source);
     }
+  }
+
+  /** Unit i goes up a rank. */
+  promote(i: number): void {
+    const before = this.maxHp(i);
+    this.rank[i]!++;
+    this.hp[i]! += this.maxHp(i) - before;
+    this.emit(EV_PROMOTED, i, this.utype[i]!, this.team[i]!, this.rank[i]!, 0, 0);
   }
 
   /** Whether vehicle i, on the move, drives over soldier (or light vehicle) j instead of pushing it aside. */
@@ -1837,6 +1878,7 @@ export class World {
     this.shellFromX[s] = sx;
     this.shellFromY[s] = sy;
     this.shellBoost[s] = source >= 0 ? COMBAT.veterancy.damagePercent[this.rank[source]!]! : 100;
+    if (source >= 0 && this.perk[source]! & PERK_FIRE) this.shellBoost[s] = Math.trunc((this.shellBoost[s]! * CRATES.firepowerPercent) / 100);
     this.emit(EV_FIRED, source, sx, sy, ex, ey, flight);
   }
 
@@ -2021,6 +2063,7 @@ export class World {
     if (p <= 0) return;
     let dmg = Math.trunc((w.damage * p * percent) / 10000);
     if (w.type === DMG_BALLISTIC) dmg = Math.trunc((dmg * type.ballisticTaken) / 100);
+    if (this.perk[j]! & PERK_ARMOR) dmg = Math.trunc((dmg * CRATES.armorPercent) / 100);
     if (this.dug[j]) dmg = Math.trunc((dmg * 100) / COMBAT.digIn.armorPercent);
     this.wound(j, Math.max(1, dmg), by, source);
     if (w.corrode && this.alive[j]) this.corroded[j] = this.tick + COMBAT.corrode.ticks;
@@ -2048,6 +2091,7 @@ export class World {
   private leaveWreck(j: number): void {
     // Nor from an aircraft shot down over rock, water or a building.
     if (!isVehicle(this.utype[j]!) || this.inside[j]! >= 0 || (this.flies(j) && this.map.blocked[this.map.cellAt(this.x[j]!, this.y[j]!)])) return;
+    if (this.setup.bridges && this.map.rock[this.map.cellAt(this.x[j]!, this.y[j]!)]) return; // it went down with a bridge
     const scrap = Math.trunc((UNITS[this.utype[j]!]!.cost * COMBAT.wrecks.scrapPercent) / 100);
     this.wrecks.set([this.x[j]!, this.y[j]!, this.utype[j]!, this.tick + COMBAT.wrecks.ticks, scrap], this.wreckNext * WRECK_STRIDE);
     this.wreckNext = (this.wreckNext + 1) % MAX_WRECKS;
@@ -2358,7 +2402,7 @@ export class World {
     }
     // Dug-in soldiers get up for any order that could move them.
     if (cmd.kind !== CMD_STOP && cmd.kind !== CMD_GUARD && cmd.kind !== CMD_ABILITY && cmd.kind !== CMD_GARRISON && cmd.kind !== CMD_PAUSE) for (const u of units) this.dug[u] = 0;
-    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_RESEARCH)) {
+    if ((cmd.kind >= CMD_BUILD && cmd.kind <= CMD_REPAIR) || (cmd.kind >= CMD_GARRISON && cmd.kind <= CMD_MEND)) {
       units.sort((a, b) => a - b);
       this.base?.command(cmd, units);
       return;
@@ -2462,6 +2506,8 @@ export class World {
         const fy = this.clampY(cmd.y ?? 0);
         const at = this.base ? this.whatStandsAt(fx, fy) : -1;
         for (const u of units) {
+          // Units without a weapon carry on with what they were doing.
+          if (this.base && UNITS[this.utype[u]!]!.weapon < 0) continue;
           this.resetOrder(u);
           this.order[u] = ORDER_FORCE_FIRE;
           this.fireX[u] = fx;
@@ -2512,6 +2558,7 @@ export class World {
       this.corroded[i] = 0;
       this.off[i] = 0;
       this.slowed[i] = 0;
+      this.perk[i] = 0;
       this.target2[i] = -1;
       this.reload2[i] = 0;
       this.alive[i] = 1;
@@ -2641,7 +2688,7 @@ export class World {
   private stepOut(i: number): void {
     const cls = this.classOf(i);
     if (this.map.region[cls]![this.map.cellAt(this.x[i]!, this.y[i]!)]! >= 0) return;
-    let c = this.map.nearestIn(cls, this.map.mainRegion[cls]!, this.x[i]!, this.y[i]!, 4);
+    let c = this.map.split ? -1 : this.map.nearestIn(cls, this.map.mainRegion[cls]!, this.x[i]!, this.y[i]!, 4);
     if (c < 0) c = this.map.nearestIn(cls, -1, this.x[i]!, this.y[i]!);
     if (c < 0) return;
     const [x, y] = this.centreOf(c);
@@ -2749,6 +2796,22 @@ export class World {
     for (const c of this.parked[k]!) map[c] = 1;
   }
 
+  /** A bridge fell: from now on ground cut off from the rest is somewhere to be, too. */
+  splitMap(): void {
+    this.map.split = true;
+    for (const v of this.views) v.split = true;
+  }
+
+  /** The wrecks on these tiles are gone. */
+  clearWrecks(cells: ReadonlySet<number>): void {
+    for (let k = 0; k < this.wrecks.length; k += WRECK_STRIDE) if (this.wrecks[k + 4] && cells.has(this.map.cellAt(this.wrecks[k]!, this.wrecks[k + 1]!))) this.wrecks[k + 4] = 0;
+  }
+
+  /** Whether unit i was told to fire at a spot on one of these tiles. */
+  firesInto(i: number, cells: ReadonlySet<number>): boolean {
+    return this.orderTarget[i]! < 0 && cells.has(this.map.cellAt(this.fireX[i]!, this.fireY[i]!));
+  }
+
   /** Sub-tiles per update for unit i. */
   private speedOf(i: number): number {
     const t = this.utype[i]!;
@@ -2819,8 +2882,43 @@ export class World {
       const cls = key >= cells || key < 0 ? this.classOf(list[0]!) : WIDE;
       const area = key >= cells ? key % cells : key;
       if (area < 0) continue;
-      this.startPart(list.sort((a, b) => a - b), want, mode, loop, thenGuard, cls, area);
+      for (const near of this.together(list.sort((a, b) => a - b), want)) this.startPart(near, want, mode, loop, thenGuard, cls, area, list.length);
     }
+  }
+
+  /**
+   * Units spread over the map don't wait for each other: those that stand close
+   * together make up a group each, starting with the ones nearest to the first
+   * stop. How close is close grows with the army, so one formation stays whole.
+   */
+  private together(units: number[], want: readonly number[]): number[][] {
+    const { groupReach, formationSpacing } = this.config.orders;
+    const reach = groupReach + ((this.columns(units.length) * formationSpacing * 3) >> 1);
+    const groups: number[][] = [];
+    let rest = units;
+    while (rest.length > 0) {
+      let first = rest[0]!;
+      let bestD = -1;
+      for (const u of rest) {
+        const d = F.distance(this.x[u]!, this.y[u]!, want[0]!, want[1]!);
+        if (bestD < 0 || d < bestD) {
+          first = u;
+          bestD = d;
+        }
+      }
+      const [x, y] = [this.x[first]!, this.y[first]!];
+      const close = (u: number): boolean => F.distance(this.x[u]!, this.y[u]!, x, y) <= reach;
+      groups.push(rest.filter(close));
+      rest = rest.filter((u) => !close(u));
+    }
+    return groups;
+  }
+
+  /** How many units stand side by side in a formation of n. */
+  private columns(n: number): number {
+    let cols = 1;
+    while (cols * cols < n) cols++;
+    return cols;
   }
 
   /** Ordered stops moved to the nearest ground in an area, a unit's width from rock. */
@@ -2845,14 +2943,15 @@ export class World {
     thenGuard: number,
     cls: number,
     area: number,
+    /** How many units got the order, this group and the others with it. */
+    total: number,
   ): void {
     const n = units.length;
     const gap = this.config.orders.formationSpacing;
     // Stops keep a unit's width from rock, the same as the leader point, so it can reach them.
     const map = this.viewOf(this.team[units[0]!]!);
     const stops = this.stopsFor(map, want, cls, area);
-    let cols = 1;
-    while (cols * cols < n) cols++;
+    const cols = this.columns(n);
     // Rows from the front (top of the map) back, then left to right in each row.
     const byRow = [...units].sort((a, b) => this.y[a]! - this.y[b]! || a - b);
     const rows = Math.ceil(n / cols);
@@ -2891,7 +2990,8 @@ export class World {
     };
     // A crowd can't all reach their exact places: the bigger the formation, the
     // farther from its place a blocked unit may stop and still count as arrived.
-    const slack = this.config.orders.stuckRadius + ((cols * gap) >> 1);
+    // Groups with the same order share the spot, so all of them count.
+    const slack = this.config.orders.stuckRadius + ((this.columns(total) * gap) >> 1);
     const order = mode === MOVE_ATTACK ? ORDER_ATTACK_MOVE : mode === MOVE_FORCE ? ORDER_FORCE_MOVE : ORDER_MOVE;
     for (const u of units) {
       this.order[u] = order;
@@ -3363,6 +3463,8 @@ export class World {
     switch (o) {
       case ORDER_ENTER:
         return this.base ? this.base.steerEnter(i) : 0;
+      case ORDER_MEND:
+        return this.base ? this.base.steerMend(i) : 0;
       case ORDER_MOVE:
       case ORDER_ATTACK_MOVE:
       case ORDER_FORCE_MOVE: {
@@ -3404,6 +3506,11 @@ export class World {
       case ORDER_HARVEST:
         return this.base ? this.base.steerHarvester(i) : 0;
       case ORDER_FORCE_FIRE: {
+        if (this.base && UNITS[this.utype[i]!]!.weapon < 0) {
+          // Matches saved before 0.31.1 can hold this order for a unit without a weapon.
+          this.resetOrder(i);
+          return 0;
+        }
         const [fx, fy] = this.fireSpot(i);
         if (UNITS[this.utype[i]!]!.passes) return this.flyOver(i, fx, fy);
         if (F.distance(x, y, fx, fy) <= this.nearFor(i, near, fx, fy) && this.canReach(i, fx, fy)) return 0;
@@ -3518,6 +3625,8 @@ export class World {
     const y = this.y[i]!;
     const cls = this.classOf(i);
     const team = this.team[i]!;
+    // Aircraft need no route, and there is none for them.
+    if (cls === AIR) goalCell = -1;
     const map = this.viewOf(team);
     const jammed = this.jam[i]! >= 2;
     let tx = px;
@@ -3689,7 +3798,7 @@ export class World {
         (this.alive[i] ? FLAG_ALIVE : 0) | (this.team[i] ? FLAG_TEAM : 0) | (this.team[i]! << FLAG_OWNER_SHIFT) | (this.utype[i]! << FLAG_TYPE_SHIFT);
       out[o + U_HP] = this.hp[i]!;
       out[o + U_ORDER] = this.order[i]!;
-      const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE || this.order[i] === ORDER_ENTER;
+      const attacks = this.order[i] === ORDER_ATTACK || this.order[i] === ORDER_FORCE_FIRE || this.order[i] === ORDER_ENTER || this.order[i] === ORDER_MEND;
       out[o + U_AIMS_AT] = this.alive[i] && attacks ? this.orderTarget[i]! : -1;
       out[o + U_STATE] =
         this.rank[i]! |
@@ -3702,6 +3811,7 @@ export class World {
         (this.upgraded(i, UPGRADE_ARMOR) ? STATE_PLATED : 0) |
         (this.slowed[i]! > this.tick ? STATE_SLOWED : 0) |
         (this.inside[i] === BURIED ? STATE_BURIED : 0) |
+        (this.perk[i] ? STATE_PERK : 0) |
         (viewer < 0 || this.team[i] === viewer ? (aboard.get(i) ?? 0) << STATE_LOAD_SHIFT : 0);
       out[o + U_COOL] = this.cool[i]!;
     }
@@ -3731,6 +3841,10 @@ export class World {
         case EV_BURROW:
           ok = all[e + 5] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
           break;
+        case EV_CRATE_OPENED:
+          ok = all[e + 4] === viewer || this.sees(viewer, all[e + 2]!, all[e + 3]!);
+          break;
+        case EV_CRATE:
         case EV_PULSE:
         case EV_PATCH:
         case EV_SALVAGED:
@@ -3741,6 +3855,9 @@ export class World {
           break;
         case EV_BUILDING_LOST:
           ok = all[e + 3] === viewer || this.base!.inSight(a, this.sideOf[viewer]!);
+          break;
+        case EV_OCCUPIED:
+          ok = all[e + 3] === viewer || all[e + 4] === viewer || this.base!.inSight(a, this.sideOf[viewer]!);
           break;
         case EV_BUILT:
         case EV_UNIT_READY:
@@ -3869,6 +3986,7 @@ export class World {
         if (this.corroded[i]! > this.tick) mix(this.corroded[i]!);
         if (this.off[i]! > this.tick) mix(this.off[i]!);
         if (this.slowed[i]! > this.tick) mix(this.slowed[i]!);
+        if (this.perk[i]) mix(this.perk[i]!);
         if (this.leaping(i)) {
           mix(this.landX[i]!);
           mix(this.landY[i]!);

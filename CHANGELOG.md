@@ -11,6 +11,54 @@
   updates of the rules take less than half as long, on the older maps too. Results are the same to the last unit.
 - Saved matches still load.
 
+## 0.33.0: the skirmish setup screen and match options
+
+- **Skirmish setup** replaces the list of choices in the main menu. One row for each player: who plays there and how
+  well (or Closed), Side, Color (8), Start and Team (Alpha, Beta, Omega, Epsilon, Gamma, or none). The map is chosen
+  in a list that can be sorted by name or by players, and its picture shows who starts where.
+- **Game types:** Battle (teams by hand), Free for all, and Team alliance (two even teams).
+- **Options:** Short game, Crates appear, Superweapons, Build off allies, Destroyable bridges, Instant capture, Game
+  speed (Slow, Medium, Fast) and Credits (2,500 to 20,000).
+- **Crates** fall on parachutes. The first ground unit to reach one opens it: Scrap, a gift for the units near it,
+  repairs, a look at the enemies, or a new unit.
+- **Destroyable bridges** fall after a lot of Force fire or Capstone strikes, with everything on them.
+- **Instant capture off:** a player fights on without an HQ until the last building but walls is gone, and can start
+  no new ones.
+- Units and buildings wear the color chosen for each player in every match, also in a match of two.
+- Your choices from the old menu carry over, and saved matches still load.
+
+## 0.32.0: Engineers and tech buildings
+
+- **Engineers**, a new unit for every faction, trained at its barracks for 400 Scrap: unarmed, each dressed and equipped
+  as an engineer of their field. They repair buildings for free, 24 HP a second; Civil Engineers 36.
+- **Tech buildings** stand on every map and belong to nobody at first. Only an Engineer can occupy one, one Engineer in
+  each: the **Tech Oil Derrick** makes Scrap grow back faster in the fields your harvesters work, the **Tech Hospital**
+  heals your soldiers near it, and the **Tech Outpost** repairs your vehicles near it, as a repair building does.
+- A tech building can't be destroyed: shot down to nothing, its Engineer is driven out and it is free again.
+- The computer players train Engineers, occupy tech buildings and repair their bases with them.
+- Three new voice lines, for a tech building taken and lost. Saved matches still load; tech buildings come with a new match.
+
+## 0.31.1: units no longer stop moving
+
+- **Force fire could stop the whole match.** With a unit without a weapon among those selected (a harvester, Sky
+  Crane, Tunnel Boring Machine, EMP Van, Recovery Rig or Fume Carrier), or with a Gyrocopter or Static Drone sent to a
+  spot far away, the rules hit an error in every update from then on. Units still answered, but nothing moved. Units
+  without a weapon now carry on with what they were doing, and aircraft fly there.
+- A saved match that stopped this way goes on again with Continue.
+- **An army spread over the map** no longer waits for its farthest units: those at the front could stand still for more
+  than a minute after an order. Units far apart now set off at once, as groups of their own.
+- Should the rules ever hit an error again, the game says so and keeps the last good save.
+
+## 0.31.0: volume sliders, enemy health bars, more trees, and a longer Bastion Cannon
+
+- **Volumes:** Music, Sound effects and Voices are sliders from Off to 100%. Your old setting carries over.
+- **Enemy units and buildings** always show their health bar while you can see them. Enemy walls show it once damaged.
+- **Bastion Cannon:** 20% more range (15.6 tiles instead of 13), and it sees far enough for it. It can't fire at
+  anything within 3 tiles of its walls. Placing or tapping it shows both circles: orange for its reach, red for too close.
+- **Timber Valley:** about 1,300 more trees, alone and in small groves. Units go round them, nothing can be built on
+  them, and shots pass over them. The main ways for armies stay open.
+- Saved matches still load.
+
 ## 0.30.0: a new look and sound
 
 - **Infantry** rebuilt: every soldier is an engineer of their field, with the clothes, tools and gear of the trade.

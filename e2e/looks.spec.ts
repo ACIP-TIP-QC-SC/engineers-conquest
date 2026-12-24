@@ -28,7 +28,6 @@ test('cards, panels and the Battle lab show pictures taken from the models, and 
   await page.locator('[data-tab="units"]').click();
   await expect(waiting('#cards')).toHaveCount(0, { timeout: 20_000 });
   await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#mm-maps canvas.ground')).toHaveCount(5);
   await expect(page.locator('#build')).toBeHidden();
   await page.locator('#mm-lab').click();
   await expect(waiting('#lab')).toHaveCount(0, { timeout: 30_000 });

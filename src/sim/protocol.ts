@@ -71,6 +71,10 @@ export interface SnapshotMessage {
   wrecks?: Int32Array;
   /** Match mode, while any Capstone strike is under way: STRIKE_STRIDE values a strike (strikes.ts). */
   strikes?: Int32Array;
+  /** Match with crates: CRATE_SHOWN values for each crate the player knows of (crates.ts). */
+  crates?: Int32Array;
+  /** Match whose bridges can be destroyed: the health left of each, 0 for one that fell (bridges.ts). */
+  bridges?: Int32Array;
 }
 
 export interface SavedMessage {
@@ -92,7 +96,15 @@ export interface LoadedMessage {
   error?: string;
 }
 
-export type FromWorker = SnapshotMessage | SavedMessage | LoadedMessage;
+/** The rules hit an error in the middle of a match, which can't go on. */
+export interface FailedMessage {
+  type: 'failed';
+  run: number;
+  tick: number;
+  error: string;
+}
+
+export type FromWorker = SnapshotMessage | SavedMessage | LoadedMessage | FailedMessage;
 
 /** Asks the repeat-check worker to play the same seed twice. */
 export interface VerifyRequest {
@@ -110,3 +122,8 @@ export interface VerifyResult {
 /** Rules update rate. The screen draws at 60 fps and smooths between updates. */
 export const TICKS_PER_SECOND = 15;
 export const TICK_MS = 1000 / TICKS_PER_SECOND;
+
+/** How long an update lasts in a match with this setup: its speed option makes the clock go slower or faster. */
+export function tickMs(setup?: Pick<MatchSetup, 'speed'>): number {
+  return (TICK_MS * 100) / (setup?.speed ?? 100);
+}

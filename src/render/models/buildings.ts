@@ -1437,7 +1437,165 @@ const CHEMICAL: Record<string, BuildingModel> = {
   },
 };
 
-export const BUILDING_MODELS: Record<string, BuildingModel> = { ...CIVIL, ...MECHANICAL, ...ELECTRICAL, ...CHEMICAL };
+const FIRST_AID = 0x1f9d57;
+const PLASTER_WHITE = 0xe9e8e1;
+
+/** A cross as on a first-aid box, lying flat (or upright, facing the player) with its middle at (x, y, z). */
+function cross(k: Kit, x: number, y: number, z: number, size: number, look: Look, upright = false): void {
+  const thick = 0.03;
+  for (const [a, b] of [[size, size * 0.34], [size * 0.34, size]] as const) {
+    if (upright) k.box(a, b, thick, x, y, z, look);
+    else k.box(a, thick, b, x, y, z, look);
+  }
+}
+
+/**
+ * The tech buildings that stand on the map and belong to no faction. 'body' is a neutral stone
+ * colour and 'trim' the colour of whoever holds them, grey while nobody does; then their lights
+ * are off and nothing moves.
+ */
+const TECH: Record<string, BuildingModel> = {
+  oilDerrick: {
+    smoke: [[0.72, 1.3, -0.62, 0.22, 0.55]],
+    base: (k) => {
+      slab(k, 2, 2);
+      // The derrick over the well, with its crown wheel, a platform and a ladder.
+      const [mx, mz] = [-0.38, -0.36];
+      mast(k, mx, mz, 1.0, 2.9, 0.12, { paint: 0xa6532e, skin: 'plain', scale: 2 });
+      k.box(1.2, 0.06, 1.2, mx, 0.62, mz, { paint: STEEL, skin: 'grate', scale: 2 });
+      k.both((s) => {
+        k.box(1.2, 0.09, 0.05, mx, 0.6, mz + s * 0.6, trim);
+        k.box(0.05, 0.09, 1.2, mx + s * 0.6, 0.6, mz, trim);
+        k.rod([mx - 0.58, 0.88, mz + s * 0.58], [mx + 0.58, 0.88, mz + s * 0.58], 0.014, fine(steelPlain));
+        k.rod([mx + s * 0.58, 0.88, mz - 0.58], [mx + s * 0.58, 0.88, mz + 0.58], 0.014, fine(steelPlain));
+        k.both((t) => k.rod([mx + s * 0.58, 0.62, mz + t * 0.58], [mx + s * 0.58, 0.9, mz + t * 0.58], 0.014, fine(steelPlain)));
+        k.rod([mx + s * 0.055, 0.65, mz + 0.42], [mx + s * 0.055, 2.7, mz + 0.18], 0.013, fine(steelPlain));
+        k.tube(0.07, 0.07, 0.05, mx, 3.08, mz + s * 0.07, { paint: DARK, skin: 'hub', scale: 'fit', turn: [PI / 2, 0, 0] }, 12);
+      });
+      for (let q = 0; q < 14; q++) k.box(0.11, 0.014, 0.014, mx, 0.75 + q * 0.14, mz + 0.41 - q * 0.0164, tiny(steelPlain));
+      k.box(0.5, 0.05, 0.5, mx, 2.98, mz, dark);
+      k.box(0.44, 0.16, 0.44, mx, 2.86, mz, { paint: 'trim', skin: 'panel' });
+      k.rod([mx, 2.98, mz], [mx, 0.4, mz], 0.022, { paint: BLACK, skin: 'plain' });
+      k.box(0.16, 0.24, 0.16, mx, 1.7, mz, { paint: HAZARD, skin: 'hazard', scale: 3 });
+      k.tube(0.1, 0.1, 0.36, mx, 0.3, mz, fine({ paint: 0xc8402c, skin: 'plain' }), 10);
+      k.box(0.06, 0.07, 0.06, mx, 3.2, mz, { paint: 0xff4a2a, skin: 'lamp', glow: true });
+      flag(k, mx + 0.24, 2.95, mz, 0.62);
+      // The pump: a beam that nods on its trestle, its horse's head over the well, a crank and an engine behind.
+      const [px, py, pz] = [0.1, 0.98, 0.6];
+      k.both((s) => {
+        k.rod([px - 0.24, 0.12, pz + s * 0.13], [px, py, pz + s * 0.05], 0.03, dark);
+        k.rod([px + 0.24, 0.12, pz + s * 0.13], [px, py, pz + s * 0.05], 0.03, dark);
+      });
+      const nod = { rig: Kit.nod(px, py, 0.32) };
+      k.box(1.22, 0.1, 0.1, px - 0.02, py + 0.05, pz, { paint: 'trim', skin: 'panel', ...nod });
+      k.block(0.16, 0.44, 0.13, 0.1, 0.12, 0.04, px - 0.68, py - 0.02, pz, { paint: HAZARD, skin: 'plain', ...nod });
+      k.box(0.2, 0.2, 0.22, px + 0.56, py + 0.02, pz, { paint: DARK, skin: 'panel', ...nod });
+      k.rod([px - 0.75, py - 0.15, pz], [px - 0.75, 0.42, pz], 0.014, { paint: BLACK, skin: 'plain', ...nod });
+      k.tube(0.05, 0.05, 0.32, px - 0.75, 0.26, pz, { paint: 0xc8402c, skin: 'plain' }, 8);
+      k.box(0.18, 0.05, 0.18, px - 0.75, 0.36, pz, fine(steelPlain));
+      k.box(0.34, 0.3, 0.24, px + 0.56, 0.27, pz, { paint: 'body', skin: 'vent', scale: 2.4 });
+      k.tube(0.16, 0.16, 0.05, px + 0.5, 0.42, pz + 0.17, { paint: DARK, skin: 'hub', scale: 'fit', turn: [PI / 2, 0, 0] }, 12);
+      k.rod([px + 0.5, 0.42, pz + 0.17], [px + 0.55, py - 0.02, pz + 0.13], 0.018, fine(steelPlain));
+      // Two tanks of oil with a pipe from the well, the engine house and its flare.
+      silo(k, 0.62, -0.05, 0.25, 0.62, { paint: 'body', skin: 'panel' });
+      k.box(0.44, 0.42, 0.42, 0.66, 0.32, -0.66, { paint: 'body', skin: 'ribs', scale: 2 });
+      k.box(0.5, 0.05, 0.48, 0.66, 0.55, -0.66, trim);
+      k.tube(0.035, 0.035, 0.78, 0.72, 0.88, -0.62, { paint: DARK, skin: 'plain' }, 8);
+      pipe(k, 0.035, { paint: 0x2b2d30, skin: 'plain' }, [px - 0.7, 0.2, pz], [-0.02, 0.2, 0.3], [0.38, 0.2, -0.02]);
+      barrels(k, -0.72, 0.42, 0x2b3a30);
+    },
+  },
+  techHospital: {
+    base: (k) => {
+      slab(k, 3, 3, { paint: 0xb7b8b2, skin: 'concrete' });
+      const white: Look = { paint: PLASTER_WHITE, skin: 'panel', scale: 0.9 };
+      // Two wings: a tall one with the wards, a low one with the entrance.
+      hall(k, 1.5, 1.62, 1.6, -0.6, -0.55, white, { paint: 0xd6d6cf, skin: 'concrete' });
+      hall(k, 1.24, 0.84, 1.5, 0.75, -0.55, white, trim);
+      for (const y of [0.5, 0.95, 1.38]) windows(k, -0.6, y, 0.255, 1.26, 0.22, true);
+      for (const y of [0.5, 0.95, 1.38]) k.box(0.03, 0.2, 1.2, -1.355, y, -0.55, { paint: GLASS, skin: 'glass', scale: 0.8 });
+      k.box(1.56, 0.09, 1.66, -0.6, 1.17, -0.55, trim);
+      k.box(1.56, 0.09, 1.66, -0.6, 0.73, -0.55, trim);
+      // The landing place on the roof, with the cross to be seen from the air.
+      k.tube(0.56, 0.6, 0.2, -0.6, 1.76, -0.55, { paint: DARK, skin: 'vent', scale: 2 }, 22);
+      k.tube(0.7, 0.7, 0.05, -0.6, 1.87, -0.55, { paint: FIRST_AID, skin: 'concrete' }, 22);
+      k.ring(0.665, 0.022, -0.6, 1.9, -0.55, { paint: 0xf4f4ee, skin: 'plain' }, 22);
+      cross(k, -0.6, 1.9, -0.55, 0.86, { paint: 0xfaf9f4, skin: 'plain' });
+      for (let q = 0; q < 4; q++) k.box(0.05, 0.04, 0.05, -0.6 + Math.cos(q * (PI / 2) + PI / 4) * 0.63, 1.905, -0.55 + Math.sin(q * (PI / 2) + PI / 4) * 0.63, fine({ paint: 0x5dff7a, skin: 'lamp', glow: true }));
+      // The entrance: glass doors below a canopy, a lit cross above it.
+      k.box(0.62, 0.52, 0.04, 0.75, 0.38, 0.215, { paint: 0xbfe6ea, skin: 'lamp', glow: true, shade: 0.55 });
+      for (const x of [-0.31, 0, 0.31]) k.box(0.03, 0.54, 0.07, 0.75 + x, 0.38, 0.22, { paint: DARK, skin: 'plain' });
+      k.box(1.02, 0.07, 0.66, 0.75, 0.74, 0.5, trim);
+      k.both((s) => k.tube(0.03, 0.03, 0.62, 0.75 + s * 0.45, 0.42, 0.78, steel, 7));
+      k.box(0.44, 0.44, 0.05, 0.75, 1.06, 0.22, { paint: 0xf4f4ee, skin: 'plain' });
+      cross(k, 0.75, 1.06, 0.25, 0.34, { paint: 0x2ce07c, skin: 'lamp', glow: true }, true);
+      // An ambulance at the kerb.
+      k.at(-0.5, 0.12, 0.98, () => {
+        k.box(0.78, 0.36, 0.4, -0.1, 0.32, 0, { paint: 0xf6f5ef, skin: 'panel', scale: 2 });
+        k.block(0.3, 0.3, 0.39, 0.18, 0.36, -0.06, 0.42, 0.29, 0, { paint: 0xf6f5ef, skin: 'panel', scale: 2 });
+        k.block(0.12, 0.14, 0.34, 0.05, 0.32, -0.04, 0.49, 0.36, 0, { paint: GLASS, skin: 'glass', scale: 'fit' });
+        k.box(1.05, 0.07, 0.41, 0.03, 0.26, 0, { paint: FIRST_AID, skin: 'plain' });
+        k.box(0.1, 0.05, 0.34, 0.2, 0.52, 0, { paint: 0x5aa9ff, skin: 'lamp', glow: true });
+        k.both((s) => {
+          cross(k, -0.18, 0.4, s * 0.205, 0.17, { paint: FIRST_AID, skin: 'plain' }, true);
+          for (const x of [-0.32, 0.34]) k.wheel(0.1, 0.08, x, s * 0.17);
+        });
+      });
+      k.box(1.2, 0.012, 0.5, -0.5, 0.128, 0.98, fine({ paint: HAZARD, skin: 'plain', shade: 0.85 }));
+      // Oxygen bottles, air units, a bench of green, a flag.
+      silo(k, 1.18, 0.52, 0.13, 0.62, { paint: 0xdfe8ea, skin: 'plain' });
+      vent(k, 1.05, 0.9, -0.95, 0.34);
+      vent(k, 0.55, 0.9, -1.0, 0.28);
+      fan(k, 0.62, 0.88, -0.45, 0.16, 1.2);
+      for (const [n, x] of [0.35, 0.72, 1.1].entries()) k.lump(0.13, x, 0.22, 1.22, { paint: n % 2 ? 0x5b7a3c : 0x6c8a44, skin: 'cloth', scale: 3 }, 0.8, n + 2);
+      k.box(1.06, 0.1, 0.24, 0.73, 0.16, 1.22, { paint: 0x8a6a48, skin: 'wood', scale: 2 });
+      flag(k, -1.22, 1.7, 0.12, 0.95);
+      flood(k, 1.32, -1.32, 1.4);
+    },
+  },
+  techOutpost: {
+    base: (k) => {
+      slab(k, 3, 3, { paint: 0x8f8d86, skin: 'concrete' });
+      // The workshop: a wide shed with its doors open, and the control room on its flank.
+      shed(k, 1.7, 1.0, 1.25, -0.5, -0.72, 0.42, { paint: 'body', skin: 'ribs', scale: 1.4 });
+      door(k, -0.5, -0.08, 1.05, 0.72);
+      hall(k, 0.86, 1.45, 0.95, 0.88, -0.86, { paint: 'body', skin: 'panel' }, trim);
+      windows(k, 0.88, 1.16, -0.375, 0.7, 0.26, true);
+      k.box(0.9, 0.1, 0.99, 0.88, 0.86, -0.86, trim);
+      k.box(0.26, 0.5, 0.04, 0.88, 0.37, -0.37, dark);
+      // The dish that looks far over the land, on a mast of its own.
+      mast(k, 0.88, -0.86, 0.46, 0.95, 1.5, { paint: STEEL, skin: 'plain' });
+      dish(k, 0.88, 2.42, -0.86, 0.44, 0.1);
+      k.box(0.05, 0.06, 0.05, 1.22, 1.62, -0.5, { paint: 0xff4a2a, skin: 'lamp', glow: true });
+      // The repair bay: a marked floor, a lifting frame over it with hook and chain.
+      k.box(1.75, 0.02, 1.15, -0.45, 0.13, 0.78, { paint: HAZARD, skin: 'hazard', scale: 0.7 });
+      k.box(1.5, 0.03, 0.92, -0.45, 0.135, 0.78, { paint: 0x6d6f70, skin: 'grate' });
+      k.both((s) => {
+        k.both((t) => k.rod([-0.45 + s * 0.95, 0.12, 0.78 + t * 0.4], [-0.45 + s * 0.85, 1.5, 0.78 + t * 0.06], 0.045, { paint: HAZARD, skin: 'plain' }));
+        k.box(0.2, 0.08, 0.94, -0.45 + s * 0.95, 0.16, 0.78, dark);
+      });
+      k.box(1.9, 0.17, 0.15, -0.45, 1.55, 0.78, { paint: 'trim', skin: 'panel' });
+      k.box(0.24, 0.16, 0.26, -0.62, 1.42, 0.78, dark);
+      k.rod([-0.62, 1.36, 0.78], [-0.62, 0.82, 0.78], 0.014, { paint: BLACK, skin: 'plain' });
+      k.ring(0.05, 0.016, -0.62, 0.78, 0.78, { paint: HAZARD, skin: 'plain', turn: [PI / 2, 0, 0] }, 9);
+      // What is being mended: a tank's turret on a stand.
+      k.box(0.5, 0.14, 0.42, -0.62, 0.22, 0.78, { paint: 0x7a5f3c, skin: 'wood', scale: 4 });
+      k.block(0.52, 0.2, 0.44, 0.34, 0.3, -0.03, -0.62, 0.4, 0.78, { paint: 0x6c7358, skin: 'panel', scale: 2 });
+      k.pipe(0.036, 0.03, 0.5, -0.16, 0.41, 0.78, { paint: DARK, skin: 'plain' }, 9);
+      // The sign over the door: a cog. Tools, tyres, drums and a crate about the yard.
+      gear(k, 0.17, -0.5, 1.12, -0.02);
+      k.box(0.6, 0.42, 0.2, 0.82, 0.33, 0.12, { paint: 0xb83a2a, skin: 'panel', scale: 2 });
+      for (const y of [0.24, 0.34, 0.44]) k.box(0.52, 0.012, 0.02, 0.82, y, 0.225, fine(steelPlain));
+      for (let n = 0; n < 4; n++) k.tube(0.19, 0.19, 0.12, 1.2, 0.19 + n * 0.13, 0.62, { paint: BLACK, skin: 'track', scale: 2 }, 12);
+      barrels(k, 0.8, 1.12);
+      flag(k, -1.32, 0.12, -1.32, 1.9);
+      flood(k, 1.32, 1.3, 1.5);
+      vent(k, 0.62, 1.5, -1.15, 0.26);
+    },
+  },
+};
+
+export const BUILDING_MODELS: Record<string, BuildingModel> = { ...CIVIL, ...MECHANICAL, ...ELECTRICAL, ...CHEMICAL, ...TECH };
 
 /** Poles and planks round a building `w` by `d` tiles that is going up, one tile high; they are stacked as high as it has got. */
 export function scaffold(k: Kit, w: number, d: number): void {

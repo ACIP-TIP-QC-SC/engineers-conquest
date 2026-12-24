@@ -84,7 +84,7 @@ function spotFor(w: World, type: number): [number, number] {
 function addFake(w: World, type: number, tx: number, ty: number): void {
   const b = w.base!;
   const t = BUILDINGS[type]!;
-  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, ghostFor: 0, mState: 0, mProgress: 0, mHp: 0, mAim: 0, link: 0, linkSeen: 0, corroded: 0, off: 0, research: 0, rSpent: 0, charge: 0 });
+  b.buildings.push({ type, owner: 0, tx, ty, state: B_DONE, spent: t.cost * 100, hp: t.hp, queue: [], qSpent: 0, rallyX: -1, rallyY: -1, repairing: 0, paused: 0, working: 0, repairRem: 0, target: -1, reload: 0, aim: 0, aiNext: 0, fought: 0, seenBy: 1, ghostFor: 0, mState: 0, mProgress: 0, mHp: 0, mAim: 0, mOwner: 0, link: 0, linkSeen: 0, corroded: 0, off: 0, research: 0, rSpent: 0, charge: 0 });
 }
 
 /** Places `type` near the HQ; returns the building's number. */
@@ -596,7 +596,7 @@ describe('repair buildings mend vehicles', () => {
     expect([id('motorPool'), id('repairGantry'), id('mainSubstation')]).toEqual([23, 24, 25]);
     expect(BUILDINGS.slice(25, 37).every((b) => b.faction === FACTION_ELECTRICAL)).toBe(true);
     expect(BUILDINGS.slice(37, 49).every((b) => b.faction === FACTION_CHEMICAL)).toBe(true);
-    expect(BUILDINGS.slice(49).map((b) => b.id)).toEqual(['bastionCannon', 'twinHowitzerTurret', 'capacitorBank', 'thickWall', 'helipad', 'pileDriverArray', 'grandTrebuchet', 'blackoutPulseEmitter', 'corrosionPlumeLauncher']);
+    expect(BUILDINGS.slice(49).map((b) => b.id)).toEqual(['bastionCannon', 'twinHowitzerTurret', 'capacitorBank', 'thickWall', 'helipad', 'pileDriverArray', 'grandTrebuchet', 'blackoutPulseEmitter', 'corrosionPlumeLauncher', 'oilDerrick', 'techHospital', 'techOutpost']);
     expect([UNITS.findIndex((u) => u.id === 'bulwark'), UNITS.findIndex((u) => u.id === 'inductionHauler')]).toEqual([9, 10]);
   });
 });
@@ -605,10 +605,10 @@ describe('the catalog', () => {
   it('barracks train infantry, factories harvesters and fighting vehicles; no builders; each side has a wall', () => {
     const unitId = (u: string) => UNITS.findIndex((t) => t.id === u);
     for (const [camp, depot, wall, infantry, vehicles] of [
-      ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', ['hardhat', 'demolitionCrew'], ['dumpHauler', 'compactor']],
-      ['fittersBarracks', 'fabricationBay', 'steelPlateWall', ['rivetman', 'exoTrooper'], ['scrapCrawler', 'strider', 'bulwark']],
-      ['lineworkerDepot', 'motorWorks', 'fencePylon', ['voltRifleman', 'coilgunner'], ['inductionHauler', 'arcRover', 'stormcoilTank']],
-      ['musterHall', 'tankerDepot', 'chainLinkFence', ['maskedTrooper', 'sprayer', 'acidGrenadier', 'stimRunner'], ['slurryTanker', 'fumeCarrier']],
+      ['workerCamp', 'heavyEquipmentDepot', 'concreteWall', ['hardhat', 'demolitionCrew', 'civilEngineer'], ['dumpHauler', 'compactor']],
+      ['fittersBarracks', 'fabricationBay', 'steelPlateWall', ['rivetman', 'exoTrooper', 'mechanicalEngineer'], ['scrapCrawler', 'strider', 'bulwark']],
+      ['lineworkerDepot', 'motorWorks', 'fencePylon', ['voltRifleman', 'coilgunner', 'electricalEngineer'], ['inductionHauler', 'arcRover', 'stormcoilTank']],
+      ['musterHall', 'tankerDepot', 'chainLinkFence', ['maskedTrooper', 'sprayer', 'acidGrenadier', 'stimRunner', 'chemicalEngineer'], ['slurryTanker', 'fumeCarrier']],
     ] as const) {
       // Tier 1; what needs a lab comes after.
       const first = (trains: number[]): number[] => trains.filter((u) => UNITS[u]!.requires.length === 0);

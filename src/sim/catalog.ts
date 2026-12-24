@@ -2,6 +2,7 @@ import civilRaw from '../../data/factions/civil.json';
 import mechanicalRaw from '../../data/factions/mechanical.json';
 import electricalRaw from '../../data/factions/electrical.json';
 import chemicalRaw from '../../data/factions/chemical.json';
+import techRaw from '../../data/tech.json';
 import economyRaw from '../../data/economy.json';
 import combatRaw from '../../data/combat.json';
 import map1Raw from '../../data/maps/map1.json';
@@ -36,7 +37,9 @@ export type BuildingRole =
   | 'bank'
   | 'pad'
   | 'capstone'
-  | 'wall';
+  | 'wall'
+  /** Stands on the map and belongs to whoever has an Engineer in it. */
+  | 'tech';
 /** 'tank' is any fighting unit; its look says how it is drawn. */
 export type UnitRole = 'tank' | 'harvester';
 /** What the Ability button does for a unit ('' for nothing). */
@@ -65,6 +68,8 @@ export interface Weapon {
   type: number;
   damage: number;
   range: number;
+  /** A defense's: it can't fire at anything nearer to its walls than this (0 for no such limit). */
+  minRange: number;
   reload: number;
   /** Shot speed per update; 0 for a charge that is planted (see fuse). */
   speed: number;
@@ -147,6 +152,10 @@ export interface BuildingType {
   scrubTiles: number;
   /** How fast it heals its player's soldiers near it, in tenths of a percent of full HP a second (Catalyst Vats). */
   heals: number;
+  /** 1 when it mends its player's vehicles near it (repair buildings, and the Tech Outpost). */
+  mends: number;
+  /** Scrap a second more for each salvage field its player's harvesters work in (Tech Oil Derrick). */
+  regrow: number;
   /** The wall this one may be drawn over, to thicken it, or -1. */
   replaces: number;
   /** A Capstone's strike, or null. */
@@ -198,8 +207,10 @@ export interface UnitType {
   regen: number;
   /** 1 for a soldier too big to be run over. */
   uncrushable: number;
-  /** HP a second it gives back to a damaged building near it (Concrete Pumper). */
+  /** HP a second it gives back to a damaged building near it (Concrete Pumper, Engineers). */
   patch: number;
+  /** 1 for an Engineer: repairs the building it is sent to, and goes into tech buildings. */
+  engineer: number;
   /** 1 for a Recovery Rig: mends vehicles near it and takes wrecks apart for Scrap. */
   rig: number;
   /** 1 for an aircraft that fires on the move, flying over its target again and again and leaving gas behind it (Crop Duster). */
@@ -269,6 +280,13 @@ export interface FieldDef {
   amount: number;
 }
 
+/** A tech building of a map: its type in BUILDINGS and its top-left tile. */
+export interface TechDef {
+  type: number;
+  x: number;
+  y: number;
+}
+
 export interface MapDef {
   name: string;
   width: number;
@@ -282,6 +300,7 @@ export interface MapDef {
   /** Where each side's army stands in the Battle lab, or null for either side of the middle. */
   lab: readonly [readonly [number, number], readonly [number, number]] | null;
   fields: readonly FieldDef[];
+  tech: readonly TechDef[];
   /** The ground, tile by tile. */
   ground: Ground;
   /** The shapes the ground was made from, for drawing it. */
@@ -300,6 +319,8 @@ export interface MapShapes extends TerrainDef {
   /** For maps whose middle is water: the tiles the two armies of the Battle lab stand round. */
   lab?: readonly [readonly [number, number], readonly [number, number]];
   fields: readonly FieldDef[];
+  /** Tech buildings by id (data/tech.json) and top-left tile. Like the fields, copied for every start; one that is its own copy stands there once. */
+  tech?: readonly { id: string; x: number; y: number }[];
   paved?: readonly Rect[];
   roads?: readonly Shape[];
 }
@@ -308,6 +329,7 @@ interface RawWeapon {
   type: string;
   damage: number;
   range: number;
+  minRange?: number;
   reload: number;
   speed: number;
   splash?: number;
@@ -368,6 +390,7 @@ interface RawFaction {
     regen?: number;
     uncrushable?: number;
     patch?: number;
+    engineer?: number;
     rig?: number;
     passes?: number;
     lifts?: number;
@@ -386,7 +409,7 @@ interface RawFaction {
     requires: string[];
     max?: number;
     /**
-     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0, 4 for 0.17.0, 5 for 0.18.0, 6 for 0.19.0, 7 for 0.20.0, 8 for 0.21.0),
+     * For buildings added after 0.8.5: they go at the end of the list, in this order (1 for 0.8.6, 2 for 0.12.0, 3 for 0.13.0, 4 for 0.17.0, 5 for 0.18.0, 6 for 0.19.0, 7 for 0.20.0, 8 for 0.21.0, 9 for the Engineers),
      * so older saves keep their type numbers. Give anything new the next number.
      */
     later?: number;
@@ -436,6 +459,8 @@ export interface Combat {
   callCrowd: number;
   callCrowdBuilding: number;
   playerUnitCap: number;
+  /** Full health of a bridge in a match where they can be destroyed. */
+  bridgeHp: number;
   /** The most units of all players together, shared out equally. */
   unitsInAll: number;
   /** Fog of war: how often sight is worked out, and sight in tiles for whatever doesn't give its own. */
@@ -516,6 +541,7 @@ function makeWeapon(raw: RawWeapon, index: number, path: string): Weapon {
     type,
     damage: raw.damage,
     range: raw.range,
+    minRange: raw.minRange ?? 0,
     reload: raw.reload,
     speed: raw.speed,
     splash: raw.splash ?? 0,
@@ -589,6 +615,7 @@ export const UNITS: UnitType[] = [
     regen: 0,
     uncrushable: 0,
     patch: 0,
+    engineer: 0,
     rig: 0,
     passes: 0,
     lifts: 0,
@@ -618,6 +645,8 @@ function addBuildingType(raw: RawFaction, f: number, b: RawFaction['buildings'][
     garrison: b.garrison ?? 0,
     scrubTiles: b.scrubTiles ?? 0,
     heals: b.heals ?? 0,
+    mends: b.role === 'repair' ? 1 : 0,
+    regrow: 0,
     replaces: -1, // below
     strike: b.strike ?? null,
   });
@@ -652,6 +681,7 @@ function addUnitType(raw: RawFaction, f: number, u: RawFaction['units'][number])
     regen: u.regen ?? 0,
     uncrushable: u.uncrushable ?? 0,
     patch: u.patch ?? 0,
+    engineer: u.engineer ?? 0,
     rig: u.rig ?? 0,
     passes: u.passes ?? 0,
     lifts: u.lifts ?? 0,
@@ -708,6 +738,37 @@ addLater(5);
 addLater(6);
 addLater(7);
 addLater(8);
+addLater(9);
+// Tech buildings belong to no faction. Units and buildings of later steps go below them.
+checkWhole(techRaw, 'tech');
+export const TECH: { holdPercent: number; restTenths: number } = techRaw;
+for (const b of techRaw.buildings as { id: string; name: string; size: number[]; hp: number; sight: number; heals?: number; mends?: number; regrow?: number }[]) {
+  BUILDINGS.push({
+    index: BUILDINGS.length,
+    id: b.id,
+    name: b.name,
+    faction: -1,
+    role: 'tech',
+    w: b.size[0]!,
+    h: b.size[1]!,
+    cost: 0,
+    power: 0,
+    hp: b.hp,
+    tier: 0,
+    requires: [],
+    max: 0,
+    trains: [],
+    weapon: -1,
+    sight: b.sight,
+    garrison: 1,
+    scrubTiles: 0,
+    heals: b.heals ?? 0,
+    mends: b.mends ?? 0,
+    regrow: b.regrow ?? 0,
+    replaces: -1,
+    strike: null,
+  });
+}
 for (const fac of FACTIONS) fac.hq = BUILDINGS.findIndex((b) => b.faction === fac.index && b.role === 'hq');
 
 // What each building needs and trains, by id (the faction's own, or the test tank).
@@ -774,6 +835,12 @@ export function canGarrison(type: number): boolean {
   return fitsIn(type) && u.weapon >= 0 && !WEAPONS[u.weapon]!.buildingsOnly;
 }
 
+/** Whether a unit of type `unit` can go into building type `building`: Engineers into tech buildings, soldiers with a gun into the others that have room. */
+export function goesInto(unit: number, building: number): boolean {
+  const t = BUILDINGS[building]!;
+  return t.garrison > 0 && (t.role === 'tech' ? UNITS[unit]!.engineer === 1 : canGarrison(unit));
+}
+
 /** Tiles along one side of an HQ. */
 const HQ_TILES = 4;
 /** A field this near its own copy (tiles) is the same field. */
@@ -801,6 +868,16 @@ export function makeMap(raw: MapShapes): MapDef {
       if (fields.every((g) => (g.x - x) * (g.x - x) + (g.y - y) * (g.y - y) > SAME_FIELD * SAME_FIELD)) fields.push({ ...f, x, y });
     }
   }
+  const tech: TechDef[] = [];
+  for (const flip of flips) {
+    for (const d of raw.tech ?? []) {
+      const t = BUILDINGS.find((b) => b.role === 'tech' && b.id === d.id);
+      if (!t) throw new Error(`${raw.name}: unknown tech building ${d.id}`);
+      const [x, y] = flipRect(raw, [d.x, d.y, t.w, t.h], flip);
+      const taken = tech.some((o) => x < o.x + BUILDINGS[o.type]!.w && o.x < x + t.w && y < o.y + BUILDINGS[o.type]!.h && o.y < y + t.h);
+      if (!taken) tech.push({ type: t.index, x, y });
+    }
+  }
   return {
     name: raw.name,
     width,
@@ -810,6 +887,7 @@ export function makeMap(raw: MapShapes): MapDef {
     ally: raw.ally ?? 0,
     lab: raw.lab ?? null,
     fields,
+    tech,
     ground: buildGround(raw),
     shapes: raw,
   };

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ORDER_ATTACK_MOVE } from '../src/sim/commands';
+import { openSetup, pick } from './setup';
 import { lightDrawing } from './light-drawing';
 
 test.use({ storageState: lightDrawing });
@@ -67,9 +68,17 @@ test('a building cannot be placed across the edge of a plateau, and the note say
 
 test('the main menu offers the maps, and the Battle lab offers them and open ground', async ({ page }) => {
   await ready(page);
-  await page.locator('#main-menu-btn').click();
-  await expect(page.locator('#mm-maps button')).toHaveText(['Snowline City', 'Desert Lake', 'Island City', 'Canyon Crossing', 'Timber Valley']);
-  await expect(page.locator('#mm-maps [data-map="0"]')).toHaveAttribute('aria-pressed', 'true');
+  await openSetup(page);
+  const map = page.locator('#setup [data-pick="Map"]');
+  await expect(map).toHaveText('Snowline City2 players');
+  await map.click();
+  await expect(page.locator('.pick-list .words')).toHaveText(['Desert Lake2 players', 'Island City2 players', 'Snowline City2 players', 'Canyon Crossing4 players', 'Timber Valley4 players']);
+  await page.keyboard.press('Escape');
+  await pick(page, 'Sort maps', 'Map name ↓');
+  await map.click();
+  await expect(page.locator('.pick-list .words').first()).toHaveText('Timber Valley4 players');
+  await page.keyboard.press('Escape');
+  await page.locator('#su-back').click();
   await page.locator('#mm-lab').click();
   await expect(page.locator('#lab-maps button')).toHaveText(['Open ground', 'Snowline City', 'Desert Lake', 'Island City', 'Canyon Crossing', 'Timber Valley']);
   // The map for four holds twice the units.
@@ -105,9 +114,9 @@ test('a match saved by an older version is not offered, and the game says so', a
 
 test('a new match starts on the chosen map, and the choice is remembered', async ({ page }) => {
   const errors = await ready(page);
-  await page.locator('#main-menu-btn').click();
-  await page.locator('#mm-maps [data-map="3"]').click();
-  await page.locator('#mm-you [data-faction="1"]').click();
+  await openSetup(page);
+  await pick(page, 'Map', 'Island City');
+  await pick(page, 'Side', 'Mechanical', 0);
   await page.locator('#mm-start').click();
   // Your HQ stands on the home island: its tile is in the middle of the view.
   const mid = await page.evaluate(() => {
@@ -121,6 +130,7 @@ test('a new match starts on the chosen map, and the choice is remembered', async
   await expect.poll(() => page.locator('body').getAttribute('data-saved-tick')).not.toBeNull();
   await page.reload();
   await expect(page.locator('#main-menu')).toBeVisible();
-  await expect(page.locator('#mm-maps [data-map="3"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#mm-skirmish').click();
+  await expect(page.locator('#setup [data-pick="Map"]')).toContainText('Island City');
   expect(errors).toEqual([]);
 });

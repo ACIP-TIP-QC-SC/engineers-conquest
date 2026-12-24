@@ -399,6 +399,8 @@ const RECIPES = {
     for (let k = 0; k < 7; k++) t.metal(820 - k * 70, 0.12, 0.5, k * 0.075, k);
     return t.noise(80, 900, (x) => fall(0.5, 0.05)(x) * 0.9, 0.3).specks(20, 300, 1500, (x) => 0.4 * fall(1)(x), 0.35, 1).room(0.6, 0.25).done(0.5);
   }),
+  // A lid pried off, and a glint.
+  crate: one((s) => new Track(0.9, s).crack(0.35).noise(300, 2600, fall(0.07, 0.001)).tone(glide(260, 120, 0.05), fall(0.1), 0.3).specks(8, 400, 1400, fall(0.25), 0.02, 0.3).bell(880, 2.01, 1.2, (t) => (t < 0.12 ? 0 : fall(0.4)(t - 0.12) * 0.5)).room(0.4, 0.25).done(0.5)),
   whoosh: one((s) => new Track(1.6, s).noise(60, (t) => 300 + 3200 * Math.min(1, t * 1.6), (t) => Math.min(1, t / 0.25) * Math.exp(-2.2 * t) * 1.5).tone((t) => 60 + 70 * t, (t) => Math.min(1, t / 0.1) * Math.exp(-2.4 * t) * 0.6, 0.5).drive(1.5).done(0.85)),
   siren: one((s) => new Track(2.8, s).tone((t) => 520 + 210 * Math.sin(t * TAU * 0.72 - 1.4), (t) => Math.min(1, t / 0.15) * Math.min(1, (2.8 - t) / 0.4) * 0.6, 0.5).tone((t) => 524 + 212 * Math.sin(t * TAU * 0.72 - 1.4), (t) => Math.min(1, t / 0.15) * Math.min(1, (2.8 - t) / 0.4) * 0.3, 0.2).echo(0.21, 0.4).done(0.6)),
   quake: one((s) => {
