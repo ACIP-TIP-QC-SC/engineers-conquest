@@ -13,6 +13,14 @@ Results go in as the owner reports them. Newest version first.
 - [ ] **35-2 Speed test, up close:** tap Play again, and move and zoom around close to the fight. *The same numbers. v0.30.0 had 32 and 24.*
 - [ ] **35-3 Look:** during both, and in a small fight up close. *Soldiers, buildings and shadows should look as before. Say if you notice shadows with a rough edge, or the picture getting less sharp.*
 
+### v0.34.0: maps for five, six and eight players (about 15 minutes without the full matches)
+
+- [ ] **34-1 The new maps:** Main menu, Battle lab, Fog of war Off, enemy army Holds, then Crater Basin, River Delta and Grand Junction one after the other. Start each and look around. *A crater lake on a green plateau in dark ground; six river arms with bridges and an island; an autumn country with a city in the middle. Do they look right, and is anything in the way?*
+- [ ] **34-2 Eight players:** a match on Grand Junction against seven computers, Game type Free for all. *Every base builds up, players go out one after the other, and the match ends.*
+- [ ] **34-3 Five and six players:** a match on Crater Basin and one on River Delta, with or without teams. *Is any start clearly better or worse than the others?*
+- [ ] **34-4 Speed with eight:** in 34-2, note the frame rate and the rules time after about 5 and 10 minutes (Menu > Stress panel). *Do units move evenly, without halting?*
+- [ ] **34-5 Unit limit:** with eight players you can have 125 units. *Is that enough for you?*
+
 ### v0.33.0: skirmish setup and match options (about 15 minutes)
 
 - [ ] **33-1 The screen:** Main menu, Skirmish. Change sides, colors, starting spots and teams, and choose Canyon Crossing. *Everything fits the screen, every list opens and closes with a tap, and the map picture shows who starts where. Is anything unclear?*
