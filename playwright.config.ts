@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // served by `vite preview`, in Chromium and in WebKit (the engine behind iPad Safari).
 export default defineConfig({
   testDir: 'e2e',
-  // GitHub's computers draw without a graphics chip, and some of them are several times slower than others.
+  // GitHub's computers draw a 3D picture several times slower than usual.
   timeout: process.env.CI ? 90_000 : 30_000,
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   retries: process.env.CI ? 1 : 0,

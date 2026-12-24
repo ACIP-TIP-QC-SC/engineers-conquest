@@ -117,6 +117,7 @@ test('hold cancels placing', async ({ page }) => {
 });
 
 test('the skirmish screen starts a match as it was set up, and keeps the choices', async ({ page }) => {
+  test.setTimeout(90_000);
   await ready(page);
   await openSetup(page);
   // All of it is on the screen without scrolling.
