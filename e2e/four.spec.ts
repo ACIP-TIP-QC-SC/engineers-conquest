@@ -20,7 +20,7 @@ const ec = <T>(page: Page, fn: (ec: Ec) => T): Promise<T> => page.evaluate(`(${f
 async function ready(page: Page, saved = false): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   // With a saved match, the main menu opens and the new match waits.
   if (saved) return errors;
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);

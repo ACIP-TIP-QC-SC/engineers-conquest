@@ -17,7 +17,7 @@ test('an Engineer occupies a Tech Hospital and leaves it again; another repairs 
   }, save);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   await page.locator('#mm-continue').click();
   await expect(page.locator('#main-menu')).toBeHidden();
   await expect.poll(() => ec<number[]>(page, 'e.mine()').then((all) => all.length)).toBe(3);

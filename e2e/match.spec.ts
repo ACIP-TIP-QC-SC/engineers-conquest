@@ -19,7 +19,7 @@ interface Ec {
 const ec = <T>(page: Page, fn: (ec: Ec) => T): Promise<T> => page.evaluate(`(${fn.toString()})(window.__ec)`) as Promise<T>;
 
 async function ready(page: Page): Promise<void> {
-  await page.goto('./');
+  await page.goto('./?quick');
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);
   await expect.poll(() => ec(page, (e) => e.scrap())).toBe(5000);
 }

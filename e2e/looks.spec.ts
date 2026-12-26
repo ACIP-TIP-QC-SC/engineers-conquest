@@ -7,7 +7,7 @@ test('cards, panels and the Battle lab show pictures taken from the models, and 
   test.setTimeout(60_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);
   await page.locator('#production-btn').click();
   const waiting = (where: string) => page.locator(`${where} .pic:not([src^="data:image/png"])`);

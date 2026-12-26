@@ -19,7 +19,7 @@ test('opens, runs the rules and draws', async ({ page }) => {
 test('works with no network after the first visit', async ({ page, context, browserName }) => {
   // Playwright's WebKit on Linux does not run service workers; Chromium covers this check.
   test.skip(browserName === 'webkit', 'service workers need Chromium in CI');
-  await page.goto('./');
+  await page.goto('./?quick');
   await expect(page.locator('body')).toHaveAttribute('data-offline-ready', 'true', { timeout: 15_000 });
 
   await context.setOffline(true);
@@ -29,7 +29,7 @@ test('works with no network after the first visit', async ({ page, context, brow
 });
 
 test('has the Home Screen install details', async ({ page, request }) => {
-  await page.goto('./');
+  await page.goto('./?quick');
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1);
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   expect(href).toBeTruthy();

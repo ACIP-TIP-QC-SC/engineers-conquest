@@ -22,7 +22,7 @@ for (const [map, players] of [
     test.setTimeout(90_000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('./');
+    await page.goto('./?quick');
     await expect.poll(() => ticks(page), { timeout: 10_000 }).toBeGreaterThan(5);
     await openSetup(page);
     await pick(page, 'Map', map);

@@ -15,6 +15,27 @@
     <title>Engineer's Conquest</title>
   </head>
   <body>
+    <div id="loading" role="status">
+      <img alt="" />
+      <p></p>
+      <i></i>
+    </div>
+    <script>
+      // Opened from the Home Screen icon rather than a Safari tab.
+      if (navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) document.documentElement.classList.add('home-screen');
+      // The first loading screen shows before the game's code is read: the next vehicle at each start.
+      (() => {
+        let n = 1;
+        try {
+          n = (Number(localStorage.getItem('ec-loading')) % 8) + 1;
+          localStorage.setItem('ec-loading', String(n));
+        } catch {}
+        const el = document.querySelector('#loading');
+        el.dataset.picture = n;
+        if (/[?&](quick|mode)\b/.test(location.search)) el.hidden = true;
+        else el.querySelector('img').src = `./loading/${n}.webp`;
+      })();
+    </script>
     <canvas id="game" aria-label="Battlefield"></canvas>
     <div id="box" hidden></div>
     <div id="hold-ring" aria-hidden="true" hidden>

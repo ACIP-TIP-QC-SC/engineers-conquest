@@ -15,7 +15,7 @@ test('the first tap wakes the sound, volumes and captions are kept, and lines sh
   test.setTimeout(60_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);
   // What is said also shows as text, with or without sound.
   await expect(page.locator('#caption')).toContainText('Site office');
@@ -55,7 +55,7 @@ test('the first tap wakes the sound, volumes and captions are kept, and lines sh
 
 test('the four volume steps of older versions become percentages', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('ec-settings', '{"shadows":false,"detail":false,"fps30":true,"music":1,"effects":3,"voices":0}'));
-  await page.goto('./');
+  await page.goto('./?quick');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(page.locator('#sound-settings output')).toHaveText(['30%', '100%', 'Off']);
 });

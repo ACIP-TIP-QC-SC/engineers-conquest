@@ -1,4 +1,4 @@
-# Engineer's Conquest: game rules as built (v0.35.0)
+# Engineer's Conquest: game rules as built (v0.37.0)
 
 What the game does today, taken from `data/` and `src/sim/`. The full design, including everything not built yet, is in `docs/02-DEVELOPMENT-PLAN.md` (Appendix A). When the two differ on something already built, this file and the data files win. Numbers live in `data/`; if you change one there, change it here too.
 
@@ -11,6 +11,11 @@ What the game does today, taken from `data/` and `src/sim/`. The full design, in
 - **Winning:** destroy the enemy HQ. Losing your HQ loses, even with units left (unless Instant capture is off, see Match options). With four, a player whose HQ falls is out and everything they had left is destroyed within seconds (one building and 8 units an update). The last side standing wins. In 2 v 2 your ally fights on when you are out: you watch, can't give orders, win if they win, and can leave. In a free for all the match ends when you are out.
 - The match holds 512 units, at most 250 a side, harvesters included; a map for four players holds 1,024. With more players the 1,000 units of a match are shared out equally: 200 each with five, 166 with six, 142 with seven, 125 with eight. There is no selection limit.
 - The rules run 15 updates a second. Distances are sub-tiles, 1,024 to a tile.
+
+### Opening the app
+
+- A loading screen shows for three seconds or more: a drawing of a vehicle, the next of eight at each start. Then the main menu opens. Its picture is of the faction of the match under way or saved, or of all four without one.
+- Starting, continuing or restarting a match shows a vehicle of the player's faction the same way. The match begins when it goes. The Battle lab and the Controls test have none.
 
 ### Setting up a match
 

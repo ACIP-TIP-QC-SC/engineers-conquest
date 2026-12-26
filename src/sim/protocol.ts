@@ -12,6 +12,8 @@ export interface StartMessage {
   factions?: number[];
   /** For 'match': a base match or a Battle lab fight, the map and the computer side (default: a base match on Map 1). */
   setup?: MatchSetup;
+  /** Makes one update and then pauses, for a match behind a loading screen. */
+  once?: boolean;
 }
 
 /** Player orders, applied at the start of the next rules update. */
@@ -39,6 +41,8 @@ export interface LoadMessage {
   save: WorldSave;
   /** Starts paused (a menu is open). */
   paused: boolean;
+  /** Makes one update and then pauses, for a match behind a loading screen. */
+  once?: boolean;
 }
 
 export type ToWorker = StartMessage | CommandMessage | PauseMessage | SaveRequest | LoadMessage;

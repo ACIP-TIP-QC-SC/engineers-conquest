@@ -6,7 +6,7 @@ test.use({ storageState: lightDrawing });
 /** Phase 4 combat on screen: the Battle lab, the end of a match and its screen. */
 
 async function ready(page: Page): Promise<void> {
-  await page.goto('./');
+  await page.goto('./?quick');
   await expect.poll(async () => Number(await page.locator('body').getAttribute('data-tick')), { timeout: 10_000 }).toBeGreaterThan(5);
 }
 

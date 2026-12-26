@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.37.0: menu pictures and loading screens
+
+- **Main menu:** new pictures by the owner. With no saved match it shows the engineers of all four factions; with one it
+  shows that match's faction, and that picture moves.
+- **Opening the app** now always leads to the main menu. Without a saved match it used to start one at once.
+- **Loading screens:** eight drawings of vehicles, two for each faction. One shows for three seconds or more when the app
+  opens, the next one each time, and one of your faction when a match starts, goes on or starts again. The match waits
+  behind it. The Battle lab and the Controls test start without one.
+- All of it is stored on the iPad with the game and works offline. No rules changed, and saved matches still load.
+
 ## 0.36.1: the app opens with a running match for every faction
 
 - **Fixed:** with Electrical or Chemical as the last side played and no saved match, the app opened on a battlefield

@@ -7,7 +7,8 @@ import { Controls, GROUP_COUNT, type ControlsHost, type Spot } from './ui/contro
 import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRICAL, FACTION_MECHANICAL, MAPS, MAP_CANYON, MAP_OPEN, UNITS, WEAPONS, canGarrison, fullHp, labCapOf, placesFor, sidesOn, type MapDef } from './sim/catalog';
 import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, ORDER_MEND, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
-import { menuPicture } from './ui/menu-pictures';
+import { LoadingScreen } from './ui/loading-screen';
+import { MenuPicture } from './ui/menu-pictures';
 import { playerLooks, shortName, type PlayerLook } from './ui/players';
 import { closeDropdown } from './ui/dropdown';
 import { setupScreen } from './ui/setup-screen';
@@ -188,6 +189,8 @@ interface Settings {
 }
 
 const params = new URLSearchParams(location.search);
+/** `?quick` opens straight on a match, without menu or loading screens: browser tests start with it. */
+const quick = params.has('quick') || params.has('mode');
 const BUSES = ['music', 'effects', 'voices'] as const;
 const settings: Settings = {
   units: 300,
@@ -236,11 +239,8 @@ function saveSettings(): void {
 
 // ---- screen ----------------------------------------------------------------
 
-/** True when opened from the Home Screen icon rather than a Safari tab. */
-const homeScreen =
-  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-  matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
-if (homeScreen) document.documentElement.classList.add('home-screen');
+/** True when opened from the Home Screen icon rather than a Safari tab (index.html finds out). */
+const homeScreen = document.documentElement.classList.contains('home-screen');
 
 /** Viewport and screen sizes, so a report shows whether the game fills the screen. */
 function describeScreen(): string {
@@ -299,7 +299,10 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   }
   if (msg.type === 'failed') {
     document.body.dataset.failed = msg.error;
-    toast(`The match stopped at ${playTime(msg.tick)} because of an error in the game: ${msg.error}. Please report this. Continue in the main menu goes back to the last save.`, 60000);
+    behind = 0; // No first update will come.
+    loadingScreen.then(() =>
+      toast(`The match stopped at ${playTime(msg.tick)} because of an error in the game: ${msg.error}. Please report this. Continue in the main menu goes back to the last save.`, 60000),
+    );
     return;
   }
   const now = performance.now();
@@ -361,10 +364,17 @@ worker.onmessage = (event: MessageEvent<FromWorker>) => {
   hud.checksum = msg.checksum;
   hud.shells = msg.shells;
   document.body.dataset.tick = String(msg.tick);
+  if (loadingScreen.open && behind === 'waits') {
+    behind = 0;
+    setPaused(true);
+  }
 };
 
 let mode: WorldMode = params.get('mode') === 'play' ? 'play' : 'match';
 let paused = false;
+const loadingScreen = new LoadingScreen(quick);
+/** What the loading screen still needs: the first rules update of the match behind it, then pictures drawn of it (how many so far). */
+let behind: 'waits' | number = 'waits';
 
 // ---- match state from the latest snapshot ------------------------------------
 
@@ -532,7 +542,6 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   hideGestureMarks();
   matchFaction = load ? load.factions[0]! : (factions?.[0] ?? settings.faction);
   document.documentElement.style.setProperty('--accent', uiColour(matchFaction));
-  mainMenuEl.style.setProperty('--art', `url("${menuPicture(matchFaction)}")`);
   matchFactions = load ? [...load.factions] : (factions ?? [matchFaction, matchFaction === 1 ? 0 : 1]);
   setup = load?.setup ?? newSetup ?? newMatchSetup(mode === 'match' ? 2 : 0);
   looks = playerLooks(setup.sides ?? [0, 1], setup.colours);
@@ -552,10 +561,10 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   if (load) {
     // The worker answers with the reload check, then carries on from the saved update.
     loading = true;
-    const paused = !menuEl.hidden || !mainMenuEl.hidden || !setupEl.hidden || !helpEl.hidden;
-    worker.postMessage({ type: 'load', save: load, paused } satisfies ToWorker);
+    const paused = covered();
+    worker.postMessage({ type: 'load', save: load, paused, once: loadingScreen.open } satisfies ToWorker);
   } else {
-    const start: ToWorker = { type: 'start', seed: newMode === 'match' && setup.crates ? Math.floor(Math.random() * 0x7fffffff) : SEED, unitCount: settings.units, mode, factions: matchFactions, setup };
+    const start: ToWorker = { type: 'start', seed: newMode === 'match' && setup.crates ? Math.floor(Math.random() * 0x7fffffff) : SEED, unitCount: settings.units, mode, factions: matchFactions, setup, once: loadingScreen.open };
     worker.postMessage(start);
   }
   lastAutosave = performance.now();
@@ -593,10 +602,34 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
     scene.rig.jumpTo(homeSpot().x / SUB, homeSpot().y / SUB, scene.rig.options.distances.normal);
   }
   else scene.rig.jumpTo(CONFIG.map.tiles / 2, CONFIG.map.tiles / 2, scene.rig.options.distances.wide);
-  if (!load) news('start');
-  // Restarting from the Menu keeps the battle paused until the Menu closes.
-  if (!menuEl.hidden || !mainMenuEl.hidden || !setupEl.hidden || !helpEl.hidden) setPaused(true);
+  if (!load) {
+    loadingScreen.then(() => {
+      if (mainMenuEl.hidden) news('start');
+    });
+  }
+  // Restarting from the Menu keeps the battle paused until the Menu closes. Behind a loading screen it pauses by itself.
+  if (covered() && !loadingScreen.open) setPaused(true);
   refreshPlayUi();
+}
+
+/** Whether a menu lies over the battlefield. */
+function covered(): boolean {
+  return [menuEl, mainMenuEl, setupEl, helpEl].some((el) => !el.hidden);
+}
+
+/**
+ * Shows a loading screen over a match of yours that is about to start or to go on. Behind it the match makes
+ * its first update, so that it can be drawn, and then waits for the screen to go.
+ */
+function showLoading(faction: number): void {
+  loadingScreen.show(faction);
+  waitBehindLoading();
+}
+
+function waitBehindLoading(): void {
+  if (!loadingScreen.open) return;
+  behind = 'waits';
+  loadingScreen.then(() => setPaused(covered() || overShown));
 }
 
 function setPaused(on: boolean): void {
@@ -679,10 +712,14 @@ function canSave(): boolean {
 /** The lines of the main menu that depend on the match behind it and on the saved one. */
 function refreshContinue(): void {
   const s = readSave();
+  // The faction of the match under way, or of the saved one, or else all four.
+  menuPicture.show(canSave() ? matchFaction : (s?.save.factions[0] ?? null));
   $('#mm-save').hidden = !canSave();
   $('#mm-continue').hidden = !s;
   // In a match, its own save is a way back and not a way on.
   $('#mm-continue-name').textContent = canSave() ? 'Load save' : 'Continue';
+  // One main button: with nothing to go back to, it is Skirmish.
+  $('#mm-skirmish').classList.toggle('primary', !s && $('#mm-resume').hidden === true);
   if (s) $('#mm-saved').textContent = `${shortName(s.save.factions[0]!)}, ${playTime(s.save.tick, s.save.setup)} played`;
 }
 
@@ -693,6 +730,7 @@ function continueMatch(): void {
     return;
   }
   if (run.running) run.end('stopped');
+  showLoading(s.save.factions[0]!);
   closeOverlays();
   startWorld('match', s.save);
 }
@@ -702,17 +740,19 @@ function loaded(msg: Extract<FromWorker, { type: 'loaded' }>): void {
   loading = false;
   if (msg.error) {
     document.body.dataset.reload = 'error';
-    toast('This saved match cannot be loaded; starting a new one', 6000);
+    loadingScreen.then(() => toast('This saved match cannot be loaded; starting a new one', 6000));
     startWorld('match');
     return;
   }
   runNumber = msg.run;
   document.body.dataset.reload = msg.ok ? 'pass' : 'fail';
-  toast(
-    msg.ok
-      ? `Match loaded at ${playTime(msg.tick)}: reload check passed`
-      : `Reload check FAILED: checksum ${msg.checksum}, saved ${msg.expected}. Please report this.`,
-    msg.ok ? 3000 : 10000,
+  loadingScreen.then(() =>
+    toast(
+      msg.ok
+        ? `Match loaded at ${playTime(msg.tick)}: reload check passed`
+        : `Reload check FAILED: checksum ${msg.checksum}, saved ${msg.expected}. Please report this.`,
+      msg.ok ? 3000 : 10000,
+    ),
   );
 }
 
@@ -1027,6 +1067,12 @@ function loop(now: number): void {
   scene.updateUnits(prev, next, unitCount, t, now);
   scene.render();
   perf.frame(now, () => scene.stats());
+  if (loadingScreen.open) {
+    // Behind a menu nothing runs, so there is no update to wait for.
+    if (behind === 'waits' && covered()) behind = 0;
+    // The first picture of a match takes longest: models and landscape go to the graphics chip.
+    if (behind !== 'waits' && ++behind === 3) loadingScreen.ready();
+  }
 }
 requestAnimationFrame(loop);
 
@@ -1449,6 +1495,7 @@ function pictureOf(what: 'unit' | 'building', type: number): HTMLImageElement {
 }
 const menuEl = $('#menu');
 const mainMenuEl = $('#main-menu');
+const menuPicture = new MenuPicture(mainMenuEl);
 const setupEl = $('#setup');
 const helpEl = $('#help');
 const hudEl = $('#hud');
@@ -2257,6 +2304,7 @@ function matchOver(winner: number, tick: number): void {
 
 $('#over-again').addEventListener('click', () => {
   overEl.hidden = true;
+  if (!isLab()) showLoading(matchFaction);
   startWorld('match', undefined, setup, matchFactions);
   closeOverlays();
 });
@@ -2504,8 +2552,10 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#mm-continue, #mm-
 }
 $('#restart-btn').addEventListener('click', () => {
   if (run.running) run.end('stopped');
-  if (mode === 'match') startWorld('match', undefined, setup, matchFactions);
-  else startWorld(mode === 'stress' ? 'play' : mode);
+  if (mode === 'match') {
+    if (!isLab()) showLoading(matchFaction);
+    startWorld('match', undefined, setup, matchFactions);
+  } else startWorld(mode === 'stress' ? 'play' : mode);
   closeOverlays();
 });
 $('#mm-continue').addEventListener('click', continueMatch);
@@ -2521,6 +2571,7 @@ $('#su-back').addEventListener('click', () => openOverlay(mainMenuEl));
 $('#mm-start').addEventListener('click', () => {
   if (run.running) run.end('stopped');
   const { setup: chosen, factions } = matchOf(skirmish);
+  showLoading(factions[0]!);
   startWorld('match', undefined, chosen, factions);
   closeOverlays();
 });
@@ -2872,18 +2923,22 @@ function toast(message: string, ms = 3000): void {
 
 enableOffline((message) => {
   // Not over a message that is still being read.
-  if (!toastEl.classList.contains('show')) toast(message);
+  loadingScreen.then(() => {
+    if (!toastEl.classList.contains('show')) toast(message);
+  });
   document.body.dataset.offlineReady = 'true';
 });
 
 startWorld(mode);
 refreshButtons();
 refreshContinue();
-// A saved match waits: the app opens on the main menu with Continue.
-if (mode === 'match' && readSave()) {
+// The app opens on the main menu. The match behind it is only for show, unless it was opened with `?quick`.
+if (mode === 'match' && (!quick || readSave())) {
   saveAllowed = false;
   $('#mm-resume').hidden = true;
   openOverlay(mainMenuEl);
-} else if (mode === 'match' && outdatedSave()) {
-  toast('Your saved match is from an older version, before hills came to the maps, and cannot be continued. This is a new match.', 9000);
+}
+waitBehindLoading();
+if (mode === 'match' && outdatedSave()) {
+  loadingScreen.then(() => toast('Your saved match is from an older version, before hills came to the maps, and cannot be continued.', 9000));
 }

@@ -3,14 +3,21 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.36.1** (the main menu shows the version). Everything below can be done in it.
+**Test in: v0.37.0** (the main menu shows the version). Everything below can be done in it.
 
 ## To test now
+
+### v0.37.0: menu pictures and loading screens (about 5 minutes)
+
+- [ ] **37-1 Opening the app:** close it fully and open it three times. *A drawing of a vehicle, another one each time, shows for about three seconds with a line filling up below. Then the main menu comes.*
+- [ ] **37-2 Main menu picture:** start a match with each faction, open the main menu, then close the app and open it again. *The picture is of that faction, and it moves without stutter or a visible jump. In the iPad's Low Power Mode it may stand still until you touch the menu.*
+- [ ] **37-3 Starting a match:** Skirmish, Start game; then Continue; then Restart. *Each time a vehicle of your faction shows, and nothing has happened in the match when it goes.*
+- [ ] **37-4 Three seconds:** *is that the right length, also when a match starts?*
+- [ ] **37-5 Offline:** in Airplane Mode, open the app. *Pictures and loading screens show, and the menu picture moves.*
 
 ### v0.36.0: plainer menus and panels (about 5 minutes)
 
 - [ ] **36-1 Menus:** open the main menu, Skirmish, Battle lab, Menu and Help. *Everything fits the screen, nothing is cut off at the corners, and all text is easy to read.*
-- [ ] **36-2 Main menu picture:** start a match with each faction and open the main menu. *The picture shows that faction.*
 - [ ] **36-3 In a match:** build something, train units, use the commands and the minimap. *Every button is easy to hit, also those at the bottom edge, and you can see at a glance what is switched on.*
 - [ ] **36-4 Colors:** *is the green-grey of the panels right for you, or should it be lighter, darker or another color?*
 

@@ -1380,12 +1380,29 @@ body[data-winner='1'] #over-title {
   background: var(--panel);
 }
 
-/* A picture from the game, of the faction you play; main.ts sets it. */
+/* The picture of a faction or of all four, with the moving one over it: menu-pictures.ts sets them. */
 #main-menu {
   background: var(--deep) var(--art, none) right center / cover no-repeat;
 }
 
+#mm-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+
+#mm-film.on {
+  opacity: 1;
+}
+
 .mm-panel {
+  position: relative;
   box-sizing: border-box;
   width: calc(384px + env(safe-area-inset-left, 0px));
   padding: 44px 0 calc(var(--foot) + 14px) env(safe-area-inset-left, 0px);
@@ -1960,4 +1977,49 @@ body[data-winner='1'] #over-title {
 /* Until it is taken there is nothing to show. */
 .pic:not([src]) {
   visibility: hidden;
+}
+
+/* ---- loading screens: the drawing of a vehicle, its name in the plain foot of the drawing, and a bar ---- */
+
+#loading {
+  position: fixed;
+  z-index: 15;
+  inset: var(--top-strip) 0 0;
+  overflow: hidden;
+  background: var(--deep);
+}
+
+#loading img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#loading p {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 24px);
+  bottom: calc(var(--foot) + 10px);
+  margin: 0;
+  font: 700 24px/1 var(--signs);
+}
+
+#loading span {
+  margin-left: 10px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+#loading i {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--foot);
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+#loading.runs i {
+  transform: none;
+  transition: transform 3s linear;
 }

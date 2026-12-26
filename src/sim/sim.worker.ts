@@ -25,6 +25,8 @@ let paused = false;
 let freshFog = true;
 /** The rules hit an error: the match stands still, and must not be saved over the last good save. */
 let failed = false;
+/** Stop after the next update: a loading screen covers the match. */
+let once = false;
 /** Orders waiting for the next update; the world logs each with its update number. */
 let pending: Command[] = [];
 
@@ -46,6 +48,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       pending = [];
       failed = false;
       paused = false;
+      once = msg.once ?? false;
       if (timer !== null) clearInterval(timer);
       timer = setInterval(tick, tickMs(world.setup));
       break;
@@ -77,6 +80,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       self.postMessage(reply);
       if (reply.error) break;
       paused = msg.paused;
+      once = msg.once ?? false;
       if (timer !== null) clearInterval(timer);
       timer = setInterval(tick, tickMs(msg.save.setup));
       break;
@@ -102,6 +106,8 @@ function tick(): void {
     return;
   }
   const stepMs = performance.now() - started;
+  if (once) paused = true;
+  once = false;
 
   const units = new Int32Array(world.unitCount * UNIT_STRIDE);
   // In a match the screen gets only what the player's side can see.

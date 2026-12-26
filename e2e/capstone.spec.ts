@@ -18,7 +18,7 @@ test('a ready Capstone is aimed by touch and strikes', async ({ page }) => {
   }, save);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   await page.locator('#mm-continue').click();
   await expect(page.locator('#main-menu')).toBeHidden();
 
@@ -49,7 +49,7 @@ test('a ready Capstone is aimed by touch and strikes', async ({ page }) => {
 });
 
 test('Capstones can be left out of a match', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?quick');
   const start = async (on: boolean): Promise<void> => {
     await openSetup(page);
     await page.locator('[data-option="capstones"]').click();

@@ -17,7 +17,7 @@ test('Burrow and Leap wait for a tap on the ground', async ({ page }) => {
   }, save);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   await page.locator('#mm-continue').click();
   await expect(page.locator('#main-menu')).toBeHidden();
 

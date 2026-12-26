@@ -30,7 +30,7 @@ test('Electrical: the EMP Van needs its lab, Pulse stops the tanks near it, and 
   }, save);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   const [van] = (await continueSave(page, 1)) as [number];
 
   // Pulse.
@@ -75,7 +75,7 @@ test('Mechanical: a Recovery Rig turns wrecks into Scrap, and the Machine Shop r
   }, save);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   await continueSave(page, 2);
 
   // The four wrecks hold a quarter of two Compactors and two Concrete Pumpers.
@@ -106,7 +106,7 @@ test('Civil: a Sky Crane lifts a tank, sets it down, and drops a Pillbox', async
   }, save);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./');
+  await page.goto('./?quick');
   const [tank, crane] = (await continueSave(page, 2)) as [number, number];
   await ec(page, 'e.look(35, 151, 24)');
   const tap = async (u: number): Promise<void> => {
