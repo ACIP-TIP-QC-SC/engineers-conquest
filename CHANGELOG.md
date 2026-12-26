@@ -1,5 +1,10 @@
 # Changelog
 
+## Not published yet
+
+- **Fixed:** with Electrical or Chemical as the last side played and no saved match, the app opened on a battlefield
+  where nothing moved, until a new match was started. It now opens with a running match for them too.
+
 ## 0.36.0: plainer menus and panels
 
 - **The look:** flat painted panels in one green-grey instead of brushed steel, bolts, hazard tape, squared paper and

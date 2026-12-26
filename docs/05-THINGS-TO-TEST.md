@@ -49,18 +49,13 @@ Results go in as the owner reports them. Newest version first.
 - [ ] **32-7 Fight over one:** attack a tech building the enemy holds. *At the end its Engineer comes out and it turns grey, so yours can go in. The computer also tries to take yours.*
 - [ ] **32-8 Unload:** tap your tech building, then Unload. *Your Engineer comes out and the building is grey again.*
 
-### v0.31.1: units no longer stop moving (about 5 minutes)
+### v0.31.1: units no longer stop moving (about 2 minutes)
 
-- [ ] **31-5 Force fire:** in a match, select a few soldiers together with a harvester, tap Force fire, then a spot of open ground close by. *The soldiers fire, the harvester goes on with its work, and everything else keeps moving.*
-- [ ] **31-6 The match that stopped:** if it is still under Continue, open it. *Units move again when you give an order.*
 - [ ] **31-7 Units far apart:** put units at your base and units near the middle of the map in one group, and send them to one spot. *Both halves set off at once.*
 
-### v0.31.0: volume sliders, enemy health bars, trees, Bastion Cannon (about 5 minutes)
+## Results of 2026-12-26
 
-- [ ] **31-1 Sliders:** Menu, then drag Music, Sound effects and Voices. *The knob follows your finger, also when you tap beside it. The volume changes while you drag, and is still set after you close and open the app.*
-- [ ] **31-2 Timber Valley:** Battle lab, Timber Valley, fog of war off, look around. *Trees all over the map, alone and in small groves. Is it enough, too many, or right? Send an army across: it goes round them without getting stuck.*
-- [ ] **31-3 Enemy health bars:** any fight. *Every enemy unit and building you can see has its bar. In a big crowd, do the bars help or hide too much?*
-- [ ] **31-4 Bastion Cannon:** in a match as Civil with a Materials Testing Lab, place one, then tap it. *An orange circle shows how far it reaches, a red one what is too close. It fires at nothing inside the red one. Is that circle the right size?*
+- **OK:** 31-1 (sliders), 31-2 (trees on Timber Valley), 31-3 (enemy health bars), 31-4 (Bastion Cannon), 31-5 (Force fire) and 31-6 (the match that stopped).
 
 ## Results of 2026-12-24 (tested in v0.30.0)
 

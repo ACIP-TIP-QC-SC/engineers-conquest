@@ -161,6 +161,23 @@ test('the skirmish screen starts a match as it was set up, and keeps the choices
   await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([['mainSubstation', 3]]);
 });
 
+for (const [side, hq] of [
+  ['Electrical', 'mainSubstation'],
+  ['Chemical', 'processControlCenter'],
+] as const) {
+  test(`the app opens with a running match when ${side} was played last and nothing is saved`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(
+      (faction) => localStorage.setItem('ec-settings', JSON.stringify({ shadows: false, detail: false, fps30: true, faction })),
+      side === 'Electrical' ? 2 : 3,
+    );
+    await ready(page);
+    await expect.poll(() => ec(page, (e) => e.buildings())).toEqual([[hq, 3]]);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('a match with every option on runs, saves and carries on', async ({ page }) => {
   test.setTimeout(60_000);
   const errors: string[] = [];

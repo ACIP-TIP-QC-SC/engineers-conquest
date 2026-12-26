@@ -533,7 +533,7 @@ function startWorld(newMode: WorldMode = 'match', load?: WorldSave, newSetup?: M
   matchFaction = load ? load.factions[0]! : (factions?.[0] ?? settings.faction);
   document.documentElement.style.setProperty('--accent', uiColour(matchFaction));
   mainMenuEl.style.setProperty('--art', `url("${menuPicture(matchFaction)}")`);
-  matchFactions = load ? [...load.factions] : (factions ?? [matchFaction, 1 - matchFaction]);
+  matchFactions = load ? [...load.factions] : (factions ?? [matchFaction, matchFaction === 1 ? 0 : 1]);
   setup = load?.setup ?? newSetup ?? newMatchSetup(mode === 'match' ? 2 : 0);
   looks = playerLooks(setup.sides ?? [0, 1], setup.colours);
   updateMs = tickMs(setup);
