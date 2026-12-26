@@ -1,6 +1,6 @@
 # Changelog
 
-## Not published yet
+## 0.36.1: the app opens with a running match for every faction
 
 - **Fixed:** with Electrical or Chemical as the last side played and no saved match, the app opened on a battlefield
   where nothing moved, until a new match was started. It now opens with a running match for them too.
