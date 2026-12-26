@@ -7,6 +7,7 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.36.0 | 2026-12-26 13:19 | Plainer menus and panels: flat green-grey instead of steel, bolts and hazard tape, a main menu with a picture of the faction you play, skirmish setup and Battle lab that fill the screen, buttons that join the screen edges in a match, and help sorted into eight topics |
 | 0.35.0 | 2026-12-24 19:28 | Faster big battles: plainer models for shadows and far crowds, faster rules with the same results, and a picture that loses a little sharpness before models get simpler. Also put v0.34.0 live |
 | 0.34.0 | 2026-12-24 19:28 (with 0.35.0) | Three maps: Crater Basin for five players, River Delta for six and Grand Junction for eight, with 1,000 units a match shared out equally |
 | 0.33.0 | 2026-12-24 18:56 | The skirmish setup screen: a row for each player with side, color, starting spot and team, maps in a list, and match options (short game, crates, Superweapons, build off allies, destroyable bridges, instant capture, game speed, credits). Also put v0.31.0, v0.31.1 and v0.32.0 live |
