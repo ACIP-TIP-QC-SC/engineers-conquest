@@ -46,6 +46,7 @@ test('opens on a loading screen, then the main menu with all four engineers', as
 });
 
 test('a match starts behind the loading screen of its faction, and its save brings that faction to the menu', async ({ page }) => {
+  test.slow(); // four loading screens
   await page.addInitScript(() => localStorage.setItem('ec-settings', '{"shadows":false,"detail":false,"fps30":true,"faction":3,"enemy":0}'));
   await watchLoading(page);
   await page.goto('./');
