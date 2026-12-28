@@ -3,17 +3,18 @@
 The running list of what the owner still has to check on the iPad. Claude updates it with every release.
 Results go in as the owner reports them. Newest version first.
 
-**Test in: v0.37.0** (the main menu shows the version). Everything below can be done in it.
+**Test in: v0.38.0** (the main menu shows the version). Everything below can be done in it.
 
 ## To test now
 
-### v0.37.0: menu pictures and loading screens (about 5 minutes)
+### v0.38.0: menu pictures and loading screens (about 5 minutes; these replace the tests of v0.37.0)
 
 - [ ] **37-1 Opening the app:** close it fully and open it three times. *A drawing of a vehicle, another one each time, shows for about three seconds with a line filling up below. Then the main menu comes.*
-- [ ] **37-2 Main menu picture:** start a match with each faction, open the main menu, then close the app and open it again. *The picture is of that faction, and it moves without stutter or a visible jump. In the iPad's Low Power Mode it may stand still until you touch the menu.*
+- [ ] **37-2 Main menu picture:** start a match with each faction, open the main menu, then close the app and open it again. *The new picture is of that faction, and it stands still. Before the first match it shows all four engineers.*
 - [ ] **37-3 Starting a match:** Skirmish, Start game; then Continue; then Restart. *Each time a vehicle of your faction shows, and nothing has happened in the match when it goes.*
 - [ ] **37-4 Three seconds:** *is that the right length, also when a match starts?*
-- [ ] **37-5 Offline:** in Airplane Mode, open the app. *Pictures and loading screens show, and the menu picture moves.*
+- [ ] **38-1 Loading screens:** look at each of the eight drawings. *Are the labels easy to read, and is the name at the bottom left clear of the drawing?*
+- [ ] **37-5 Offline:** in Airplane Mode, open the app. *Pictures and loading screens show.*
 
 ### v0.36.0: plainer menus and panels (about 5 minutes)
 

@@ -8,7 +8,7 @@ import { ECONOMY, BUILDINGS, COMBAT, FACTIONS, FACTION_CHEMICAL, FACTION_ELECTRI
 import { CMD_CANCEL_REPAIR, CMD_DEQUEUE, CMD_MOVE, CMD_PAUSE, CMD_QUEUE, CMD_REPAIR, CMD_RESEARCH, CMD_SELL, MOVE_ATTACK, ORDER_ENTER, ORDER_MEND, type Command } from './sim/commands';
 import { Minimap } from './ui/minimap';
 import { LoadingScreen } from './ui/loading-screen';
-import { MenuPicture } from './ui/menu-pictures';
+import { showMenuPicture } from './ui/menu-pictures';
 import { playerLooks, shortName, type PlayerLook } from './ui/players';
 import { closeDropdown } from './ui/dropdown';
 import { setupScreen } from './ui/setup-screen';
@@ -713,7 +713,7 @@ function canSave(): boolean {
 function refreshContinue(): void {
   const s = readSave();
   // The faction of the match under way, or of the saved one, or else all four.
-  menuPicture.show(canSave() ? matchFaction : (s?.save.factions[0] ?? null));
+  showMenuPicture(mainMenuEl, canSave() ? matchFaction : (s?.save.factions[0] ?? null));
   $('#mm-save').hidden = !canSave();
   $('#mm-continue').hidden = !s;
   // In a match, its own save is a way back and not a way on.
@@ -1495,7 +1495,6 @@ function pictureOf(what: 'unit' | 'building', type: number): HTMLImageElement {
 }
 const menuEl = $('#menu');
 const mainMenuEl = $('#main-menu');
-const menuPicture = new MenuPicture(mainMenuEl);
 const setupEl = $('#setup');
 const helpEl = $('#help');
 const hudEl = $('#hud');

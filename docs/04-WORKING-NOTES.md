@@ -82,7 +82,7 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 - To look at models, bundle a small page with `npx rolldown` that draws them in rows, and take a picture with Playwright.
 
 - **The look of menus and panels** (since v0.36.0, top of `src/style.css`): flat paint, no gradients, bevels, glow, textures or bolts. `--accent` only for the main button (one a screen) and a command waiting for its tap; `--plate` for what is switched on; panels join the screen's edges. Say a thing once, in few words.
-- **Menu pictures and loading screens** (since v0.37.0) are the owner's. `menu-pictures.ts` shows a still picture and, over it, a film; the film is read whole into memory, because Safari asks for films in parts and the offline store can't answer that. `loading-screen.ts` covers the start of the app and of a match; index.html picks the first drawing, so that it shows before the code is read. The worker makes one update for the picture behind it, then waits.
+- **Menu pictures and loading screens** (since v0.37.0) are the owner's. `menu-pictures.ts` picks the one behind the main menu. The moving ones of v0.37.0 are in its commit; Safari needs a film read whole into memory, because it asks for films in parts and the offline store can't answer that. `loading-screen.ts` covers the start of the app and of a match; index.html picks the first drawing, so that it shows before the code is read. The worker makes one update for the picture behind it, then waits.
 - `./?quick` opens straight on a match, without menu or loading screens. Browser tests start with it, all but `opening.spec.ts`.
 - A bar as wide as the battlefield must let a little through (`--bar-paint`): behind a solid one, Chromium leaves a gap at the top of the 3D picture.
 

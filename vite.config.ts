@@ -43,7 +43,7 @@ export default defineConfig({
       },
       workbox: {
         // Cache every built file so the whole game works in Airplane Mode.
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,mp4,json,webmanifest,glb,ktx2,ogg,mp3,m4a,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,json,webmanifest,glb,ktx2,ogg,mp3,m4a,woff2}'],
         maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',

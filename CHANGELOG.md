@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0: new menu pictures and loading screens
+
+- **Main menu:** five new pictures by the owner, one for each faction and one of all four engineers. They stand still:
+  the moving ones of v0.37.0 are gone.
+- **Loading screens:** eight new drawings of the same vehicles. The vehicle's name below them is smaller, clear of the drawing.
+- The game takes about a third of the space it took on the iPad. No rules changed, and saved matches still load.
+
 ## 0.37.0: menu pictures and loading screens
 
 - **Main menu:** new pictures by the owner. With no saved match it shows the engineers of all four factions; with one it
