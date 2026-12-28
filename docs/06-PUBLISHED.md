@@ -7,6 +7,7 @@ Live game: https://acip-tip-qc-sc.github.io/engineers-conquest/
 
 | Version | Live since | What was published |
 | --- | --- | --- |
+| 0.38.0 | 2026-12-29 01:52 | New pictures by the owner: five for the main menu, all still, in place of the moving ones, and eight new loading screens. Updates now get one full test run instead of two |
 | 0.37.0 | 2026-12-27 03:35 | The owner's pictures: a main menu with the engineers of all four factions or, moving, the faction of the saved match, and eight loading screens of three seconds or more when the app opens and when a match starts. The app now opens on the main menu |
 | 0.36.1 | 2026-12-26 23:26 | A fix: with Electrical or Chemical as the last side played and no saved match, the app opened on a battlefield where nothing moved |
 | 0.36.0 | 2026-12-26 13:19 | Plainer menus and panels: flat green-grey instead of steel, bolts and hazard tape, a main menu with a picture of the faction you play, skirmish setup and Battle lab that fill the screen, buttons that join the screen edges in a match, and help sorted into eight topics |
