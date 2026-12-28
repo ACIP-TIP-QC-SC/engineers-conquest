@@ -90,7 +90,7 @@ scripts/             Icon and angle-table generators, rules lint
 public/icons/        App icons (made by scripts/make_icons.py)
 tests/unit/          Rules, gesture, camera and controls tests
 e2e/                 Browser tests: touch controls, stress test, offline reload
-.github/workflows/   Tests on every push; publishes main to GitHub Pages
+.github/workflows/   Tests each version once; publishes main to GitHub Pages
 ```
 
 ## Originality

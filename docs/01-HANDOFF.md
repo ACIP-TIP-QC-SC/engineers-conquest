@@ -149,7 +149,7 @@ Built in Phases 0 to 3 and Phase 4 steps 4A1, 4A2, 4A3a, 4A3b, 4B1 and 4B2, the 
 | `src/ui/` (others) | Panel, 15-minute test run and report, offline registration |
 | `scripts/lint-sim.mjs` | Blocks decimal math, `Math.random` and the clock in `src/sim/` (`npm run lint`, in CI) |
 | `tests/unit/`, `e2e/` | 388 unit tests (rules, Electrical (`electrical.test.ts`), Chemical (`chemical.test.ts`), terrain and real maps (`terrain-rules.test.ts`, `maps.test.ts`, `map-play.test.ts`), battle systems and fog (`battle.test.ts`), orders and replay, large-group routes, blocked ways and back rows (`routing.test.ts`), match economy, production, sell, repair, walls, saving, combat and counters, opponent, Battle lab, placement, gestures, camera, controls, test run); 46 browser tests in iPad WebKit and Chromium |
-| `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; browser install limited to 10 minutes |
+| `.github/workflows/ci.yml` | Lint, build, tests and publish to GitHub Pages on `main`; a commit that has passed a run started by hand isn't tested again there; browser install limited to 10 minutes |
 | `SPEC.md`, `docs/` | The rules as built; this hand-off, the development plan, the history and the working notes |
 
 ### Commands
@@ -171,7 +171,7 @@ Since 2026-12-22 the owner wants building, pushing and publishing to go on autom
 
 1. Build it with tests, and update `SPEC.md`, `CHANGELOG.md` and the files in `docs/`. Raise the version.
 2. Run every check here (see the working notes), push the working branch, and start GitHub's checks on it by hand.
-3. When they pass, push to `main`. Watch that run too: it checks again and then deploys. If only the browser download stalled, rerun the failed job.
+3. When they pass, push that same commit to `main`, as a fast-forward and with nothing added. That run sees the passed one, so it only builds and deploys, in about 2 minutes. Any other commit gets the full tests there first. If only the browser download stalled, rerun the failed job. One full test run for each update is the owner's choice (2026-12-29).
 4. Check that the live page holds the new version number. Only then is it published.
 5. Update the owner's test list, `docs/05-THINGS-TO-TEST.md`, and add a line to the published record, `docs/06-PUBLISHED.md`. Send both to the owner.
 6. Go on with the next step. Read new results from the owner first and fix those before anything new.

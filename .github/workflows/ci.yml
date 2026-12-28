@@ -14,9 +14,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Each version gets one full test run: start this workflow by hand on the
+  # working branch, then push that same commit to main. The push finds the passed
+  # run and only builds and publishes. Without a passed run of exactly this
+  # commit, the push runs all tests itself, and a failure stops the publish.
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
+      - name: Look for a full test run this commit has passed
+        id: earlier
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          if run=$(gh api "$runs?event=workflow_dispatch&status=success&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty') && [[ "$run" =~ ^[0-9]+$ ]]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "Already tested in run $run: building and publishing without testing again." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No passed run of this commit: running all tests." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -28,12 +48,15 @@ jobs:
       - name: Type check and build
         run: npm run build
       - name: Rules tests
+        if: steps.earlier.outputs.passed != 'true'
         run: npm test
       - name: Install test browsers
+        if: steps.earlier.outputs.passed != 'true'
         # A stalled download should fail fast, not hang for hours.
         timeout-minutes: 10
         run: npx playwright install --with-deps chromium webkit
       - name: Browser tests (iPad WebKit and Chromium)
+        if: steps.earlier.outputs.passed != 'true'
         run: npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()

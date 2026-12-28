@@ -12,14 +12,14 @@ Lessons for whoever continues, person or AI assistant. They cost time to learn a
 ## Building and checking
 
 - Run all of these before every publish: `npx tsc --noEmit -p .`, `npm run lint`, `npm test`, `npm run build`, then the browser tests. `npm test` runs the speed checks (`tests/speed/`) alone at the end; `npx vitest run` runs them beside the others, where they can fail for no reason.
-- To run GitHub's checks without publishing, start the workflow by hand on the working branch. Do this before pushing to `main`: `gh api -X POST repos/ACIP-TIP-QC-SC/engineers-conquest/actions/workflows/ci.yml/dispatches -f ref=<branch>`. It takes about 10 minutes and doesn't deploy.
+- To run GitHub's checks without publishing, start the workflow by hand on the working branch. Do this before pushing to `main`: `gh api -X POST repos/ACIP-TIP-QC-SC/engineers-conquest/actions/workflows/ci.yml/dispatches -f ref=<branch>`. It takes 20 to 30 minutes and doesn't deploy.
 - **Check that the build succeeded before the browser tests.** They run against `dist/`; when a type error stops the build, they silently test the old version. A type error in `e2e/` stops the build too.
 - A leftover `vite preview` blocks the browser tests' own server. Stop yours first.
 - In the cloud sandbox: `CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test --project=chromium --trace off --workers=4 --fully-parallel` (about 2 minutes). WebKit runs in CI only.
 - Sometimes GitHub stalls while downloading its test browsers and stops after 10 minutes, before any browser test ran (v0.12.0). Nothing is wrong with the game: rerun the failed job with `gh api -X POST repos/ACIP-TIP-QC-SC/engineers-conquest/actions/runs/<run>/rerun-failed-jobs`.
 - To prove that old saves still load: check out the old version, run a match for some minutes, write `saveState()` and the checksum 900 updates later to a file outside the repository; load it with the new code and compare. Use a temporary test, and remove it before building.
 - CI machines are slow. Browser tests must not depend on speed: use ranges and polling, and do two-finger touches in one page call.
-- Publishing is a push to `main`: CI lints, tests, builds and deploys, in about 10 minutes, and up to 20 when downloads are slow. Then check that the live page's script holds the new version number. Never publish while the owner runs a timed test.
+- Publishing is a push to `main` of the very commit that passed the run started by hand: CI finds that run, builds and deploys without testing again. A commit without one (a merge commit, or a changed line in `docs/`) gets all tests first, 20 to 30 minutes, and goes live only if they pass. Then check that the live page's script holds the new version number. Never publish while the owner runs a timed test.
 
 ## Rules code
 
